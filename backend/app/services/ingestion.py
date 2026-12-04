@@ -83,6 +83,11 @@ def _save_reviews(
         if reviewer_name == "":
             reviewer_name = None
 
+        # Product-detail reviews retain their exact source URL. The current
+        # Review model has no product_id column, so do not incorrectly attach
+        # those records to the category page that initiated the crawl.
+        review_page_id = page_id if source_url == default_source_url else None
+
         review = db.query(Review).filter(
             Review.website_id == website_id,
             Review.source_url == source_url,
@@ -93,14 +98,14 @@ def _save_reviews(
         if review is None:
             review = Review(
                 website_id=website_id,
-                page_id=page_id,
+                page_id=review_page_id,
                 source_url=source_url,
                 reviewer_name=reviewer_name,
                 review_text=review_text.strip(),
             )
             db.add(review)
 
-        review.page_id = page_id
+        review.page_id = review_page_id
         review.rating = _parse_review_rating(item.get("rating"))
         review.review_date = _parse_review_date(item.get("review_date"))
         processed_count += 1
