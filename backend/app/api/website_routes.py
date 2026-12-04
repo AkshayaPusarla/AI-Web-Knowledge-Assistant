@@ -1,0 +1,247 @@
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from urllib.parse import urlparse
+
+from app.database.database import get_db
+from app.models.website import Website
+from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
+
+from app.services.ingestion import ingest_website
+
+from app.models.website_access_log import WebsiteAccessLog
+from app.models.scraped_page import ScrapedPage
+from app.models.website_image import WebsiteImage
+
+
+router = APIRouter(
+    prefix="/websites",
+    tags=["Website Management"]
+)
+
+
+@router.post(
+    "/",
+    response_model=WebsiteResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def add_website(
+    website_data: WebsiteCreate,
+    db: Session = Depends(get_db)
+):
+
+    url = str(website_data.url).rstrip("/")
+
+    # Check whether the URL already exists
+    existing_website = db.query(Website).filter(
+        Website.url == url
+    ).first()
+
+    if existing_website:
+        raise HTTPException(
+            status_code=409,
+            detail="This website has already been registered."
+        )
+
+    # Extract domain from URL
+    domain = urlparse(url).netloc
+
+    # Create a new website record
+    new_website = Website(
+        url=url,
+        domain=domain,
+        status="pending"
+    )
+
+    try:
+        db.add(new_website)
+        db.commit()
+        db.refresh(new_website)
+
+        return new_website
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to register website."
+        )
+
+
+
+@router.post("/{website_id}/refresh")
+def refresh_website(
+    website_id: int,
+    db: Session = Depends(get_db)
+):
+
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=404,
+            detail="Website not found."
+        )
+
+    website.status = "pending"
+
+    db.commit()
+    db.refresh(website)
+
+    return {
+        "message": "Website marked for refresh successfully",
+        "website_id": website.id,
+        "status": website.status
+    }
+
+
+@router.post("/{website_id}/ingest")
+def ingest_website_endpoint(
+    website_id: int,
+    db: Session = Depends(get_db)
+):
+    try:
+        result = ingest_website(website_id, db)
+        return result
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=str(e)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+
+
+# Get all registered websites
+
+@router.get("/", response_model=list[WebsiteResponse])
+def get_all_websites(db: Session = Depends(get_db)):
+
+    websites = db.query(Website).order_by(
+        Website.id.desc()
+    ).all()
+
+    return websites
+
+
+# Get a specific website by ID
+
+@router.get("/{website_id}", response_model=WebsiteResponse)
+def get_website(
+    website_id: int,
+    db: Session = Depends(get_db)
+):
+
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=404,
+            detail="Website not found."
+        )
+
+    return website
+
+
+
+@router.delete("/{website_id}")
+def delete_website(
+    website_id: int,
+    db: Session = Depends(get_db)
+):
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=404,
+            detail="Website not found."
+        )
+
+    try:
+        # 1. Delete images associated with this website.
+        db.query(WebsiteImage).filter(
+            WebsiteImage.website_id == website_id
+        ).delete(synchronize_session=False)
+
+        # 2. Delete scraped pages.
+        db.query(ScrapedPage).filter(
+            ScrapedPage.website_id == website_id
+        ).delete(synchronize_session=False)
+
+        # 3. Delete access history.
+        db.query(WebsiteAccessLog).filter(
+            WebsiteAccessLog.website_id == website_id
+        ).delete(synchronize_session=False)
+
+        # 4. Delete the website itself.
+        db.delete(website)
+
+        db.commit()
+
+        return {
+            "message": "Website and associated records deleted successfully",
+            "website_id": website_id
+        }
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete website and associated records."
+        )
+
+
+@router.get("/{website_id}/pages")
+def get_website_pages(
+    website_id: int,
+    db: Session = Depends(get_db)
+):
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=404,
+            detail="Website not found"
+        )
+
+    pages = db.query(ScrapedPage).filter(
+        ScrapedPage.website_id == website_id
+    ).all()
+
+    return pages
+
+
+@router.get("/{website_id}/images")
+def get_website_images(
+    website_id: int,
+    db: Session = Depends(get_db)
+):
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=404,
+            detail="Website not found"
+        )
+
+    images = db.query(WebsiteImage).filter(
+        WebsiteImage.website_id == website_id
+    ).all()
+
+    return images
