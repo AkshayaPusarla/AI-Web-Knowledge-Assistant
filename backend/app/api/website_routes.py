@@ -1,11 +1,12 @@
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from urllib.parse import urlparse
 
 from app.database.database import get_db
 from app.models.website import Website
+from app.models.review import Review
 from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
+from app.schemas.review_schema import ReviewListResponse
 
 from app.services.ingestion import ingest_website
 
@@ -29,7 +30,6 @@ def add_website(
     website_data: WebsiteCreate,
     db: Session = Depends(get_db)
 ):
-
     url = str(website_data.url).rstrip("/")
 
     # Check whether the URL already exists
@@ -57,7 +57,6 @@ def add_website(
         db.add(new_website)
         db.commit()
         db.refresh(new_website)
-
         return new_website
 
     except Exception:
@@ -68,13 +67,11 @@ def add_website(
         )
 
 
-
 @router.post("/{website_id}/refresh")
 def refresh_website(
     website_id: int,
     db: Session = Depends(get_db)
 ):
-
     website = db.query(Website).filter(
         Website.id == website_id
     ).first()
@@ -86,7 +83,6 @@ def refresh_website(
         )
 
     website.status = "pending"
-
     db.commit()
     db.refresh(website)
 
@@ -119,27 +115,19 @@ def ingest_website_endpoint(
         )
 
 
-
-# Get all registered websites
-
 @router.get("/", response_model=list[WebsiteResponse])
 def get_all_websites(db: Session = Depends(get_db)):
-
     websites = db.query(Website).order_by(
         Website.id.desc()
     ).all()
-
     return websites
 
-
-# Get a specific website by ID
 
 @router.get("/{website_id}", response_model=WebsiteResponse)
 def get_website(
     website_id: int,
     db: Session = Depends(get_db)
 ):
-
     website = db.query(Website).filter(
         Website.id == website_id
     ).first()
@@ -149,9 +137,7 @@ def get_website(
             status_code=404,
             detail="Website not found."
         )
-
     return website
-
 
 
 @router.delete("/{website_id}")
@@ -170,6 +156,11 @@ def delete_website(
         )
 
     try:
+        # Delete dependent reviews before their parent pages and website.
+        db.query(Review).filter(
+            Review.website_id == website_id
+        ).delete(synchronize_session=False)
+
         # 1. Delete images associated with this website.
         db.query(WebsiteImage).filter(
             WebsiteImage.website_id == website_id
@@ -187,7 +178,6 @@ def delete_website(
 
         # 4. Delete the website itself.
         db.delete(website)
-
         db.commit()
 
         return {
@@ -218,11 +208,9 @@ def get_website_pages(
             detail="Website not found"
         )
 
-    pages = db.query(ScrapedPage).filter(
+    return db.query(ScrapedPage).filter(
         ScrapedPage.website_id == website_id
     ).all()
-
-    return pages
 
 
 @router.get("/{website_id}/images")
@@ -240,8 +228,50 @@ def get_website_images(
             detail="Website not found"
         )
 
-    images = db.query(WebsiteImage).filter(
+    return db.query(WebsiteImage).filter(
         WebsiteImage.website_id == website_id
     ).all()
 
-    return images
+
+@router.get(
+    "/{website_id}/reviews",
+    response_model=ReviewListResponse,
+    tags=["Review Management"],
+)
+def get_website_reviews(
+    website_id: int,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """Return stored reviews for a website, newest first, with pagination."""
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Website with ID {website_id} was not found.",
+        )
+
+    query = db.query(Review).filter(
+        Review.website_id == website_id
+    )
+    total_records = query.count()
+
+    reviews = (
+        query
+        .order_by(Review.scraped_at.desc(), Review.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "website_id": website_id,
+        "total_records": total_records,
+        "limit": limit,
+        "offset": offset,
+        "reviews": reviews,
+    }
