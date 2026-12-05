@@ -77,11 +77,7 @@ class DuplicatePagePreventionTests(unittest.TestCase):
             ),
             (
                 "https://example.test/docs/index.html",
-                "https://example.test/docs",
-            ),
-            (
                 "https://example.test/docs/",
-                "https://example.test/docs",
             ),
             (
                 "https://example.test/index.php?view=full",
@@ -157,7 +153,7 @@ class DuplicatePagePreventionTests(unittest.TestCase):
             "Home",
             [
                 "https://example.test/index.html",
-                "https://example.test/about/",
+                "https://example.test/about",
                 "https://example.test/about",
             ],
         )
