@@ -141,5 +141,45 @@ class InternalCrawlPersistenceTests(unittest.TestCase):
         self.assertEqual(self.db.query(ScrapedPage).count(), 2)
 
 
+    def test_product_detail_links_are_added_to_bounded_internal_crawl(self):
+        product_url = "https://example.test/products/item-1"
+        specs_url = "https://example.test/products/item-1/specifications"
+        root = self.page_result(self.website.url, "Home")
+        root["products"] = [{"name": "Example item", "url": product_url}]
+        root["product_details"] = [
+            {
+                "name": "Example item",
+                "url": product_url,
+                "title": "Example item",
+                "main_heading": "Example item",
+                "description": "A useful product.",
+                "content": "Example item specifications and product information " * 5,
+                "headings": ["Example item", "Specifications"],
+                "images": [],
+                "reviews": [],
+                "internal_links": [specs_url],
+                "product_metadata": {
+                    "name": "Example item",
+                    "product_url": product_url,
+                    "description": "A useful product.",
+                },
+            }
+        ]
+        specifications = self.page_result(specs_url, "Product specifications")
+
+        with patch(
+            "app.services.ingestion.access_website",
+            side_effect=[root, specifications],
+        ) as access_mock:
+            response = ingest_website(self.website.id, self.db)
+
+        saved_urls = {
+            page.page_url for page in self.db.query(ScrapedPage).all()
+        }
+        self.assertIn(self.website.url, saved_urls)
+        self.assertIn(specs_url, saved_urls)
+        self.assertEqual(access_mock.call_count, 2)
+        self.assertEqual(response["internal_links_discovered"], 1)
+
 if __name__ == "__main__":
     unittest.main()
