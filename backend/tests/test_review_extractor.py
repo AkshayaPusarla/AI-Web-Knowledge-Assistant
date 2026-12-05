@@ -64,6 +64,73 @@ class ReviewExtractorTests(unittest.TestCase):
         self.assertEqual(reviews[0]["review_text"], "The item matched the description.")
         self.assertEqual(reviews[0]["review_date"], "2026-11-22")
 
+    def test_extracts_judgeme_review_widget(self):
+        html = """
+        <div class="jdgm-rev">
+          <span class="jdgm-rev__author">Morgan</span>
+          <span class="jdgm-rev__rating" aria-label="Rated 5 out of 5 stars"></span>
+          <div class="jdgm-rev__body">Exactly what I expected.</div>
+        </div>
+        """
+        reviews = extract_reviews(BeautifulSoup(html, "html.parser"), "https://shop.test/item")
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0]["reviewer_name"], "Morgan")
+        self.assertEqual(reviews[0]["rating"], 5.0)
+        self.assertEqual(reviews[0]["review_text"], "Exactly what I expected.")
+
+    def test_extracts_yotpo_review_widget(self):
+        html = """
+        <div class="yotpo-review">
+          <span class="yotpo-user-name">Casey</span>
+          <span class="yotpo-review-stars" aria-label="4 out of 5 stars"></span>
+          <div class="yotpo-review-content">
+            <div class="content-review">Comfortable and well made.</div>
+          </div>
+        </div>
+        """
+        reviews = extract_reviews(BeautifulSoup(html, "html.parser"), "https://shop.test/item")
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0]["reviewer_name"], "Casey")
+        self.assertEqual(reviews[0]["rating"], 4.0)
+        self.assertEqual(reviews[0]["review_text"], "Comfortable and well made.")
+
+    def test_extracts_bazaarvoice_review_widget(self):
+        html = """
+        <div class="bv-content-item">
+          <span class="bv-author">Jamie</span>
+          <span class="bv-rating-stars" aria-label="3 out of 5 stars"></span>
+          <div class="bv-content-summary-body-text">Works as described.</div>
+        </div>
+        """
+        reviews = extract_reviews(BeautifulSoup(html, "html.parser"), "https://shop.test/item")
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0]["reviewer_name"], "Jamie")
+        self.assertEqual(reviews[0]["rating"], 3.0)
+        self.assertEqual(reviews[0]["review_text"], "Works as described.")
+
+    def test_extracts_woocommerce_review_widget(self):
+        html = """
+        <li class="review">
+          <div class="comment_container">
+            <div class="comment-text">
+              <div class="star-rating" title="Rated 5 out of 5">
+                <span>Rated <strong>5</strong> out of 5</span>
+              </div>
+              <p class="meta">
+                <strong class="woocommerce-review__author">Alex</strong>
+                <time datetime="2026-11-26">November 26, 2026</time>
+              </p>
+              <div class="description"><p>Good quality and fast delivery.</p></div>
+            </div>
+          </div>
+        </li>
+        """
+        reviews = extract_reviews(BeautifulSoup(html, "html.parser"), "https://shop.test/item")
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0]["reviewer_name"], "Alex")
+        self.assertEqual(reviews[0]["rating"], 5.0)
+        self.assertEqual(reviews[0]["review_text"], "Good quality and fast delivery.")
+
     def test_does_not_turn_aggregate_rating_into_a_review(self):
         html = """
         <div class="aggregate-rating">
