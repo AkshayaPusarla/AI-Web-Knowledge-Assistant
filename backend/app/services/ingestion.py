@@ -259,14 +259,16 @@ def ingest_website(website_id: int, db: Session):
         )
 
         # 6. Save reviews found on the ingested page and successful product pages.
-        reviews_to_save = list(result.get("reviews") or [])
+        page_reviews = list(result.get("reviews") or [])
+        product_reviews = []
         for product_detail in product_details:
             if (
                 isinstance(product_detail, dict)
                 and not product_detail.get("scrape_error")
             ):
-                reviews_to_save.extend(product_detail.get("reviews") or [])
+                product_reviews.extend(product_detail.get("reviews") or [])
 
+        reviews_to_save = page_reviews + product_reviews
         reviews_saved = _save_reviews(
             website_id=website_id,
             page_id=page.id,
@@ -289,6 +291,9 @@ def ingest_website(website_id: int, db: Session):
             "title": result.get("title"),
             "images_saved": len(images),
             "products_saved": products_saved,
+            "reviews_found": len(reviews_to_save),
+            "page_reviews_found": len(page_reviews),
+            "product_reviews_found": len(product_reviews),
             "reviews_saved": reviews_saved,
             "access_method": result.get("access_method"),
             "products_found": len(result.get("products", [])),
