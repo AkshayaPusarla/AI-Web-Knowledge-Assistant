@@ -477,7 +477,7 @@ def _get_httpx_response_with_retries(url, website_id, db):
     raise httpx.RequestError("HTTPX request failed without a response.")
 
 
-def access_website(url: str, website_id: int, db):
+def access_website(url: str, website_id: int, db, crawl_products: bool = True):
     """
     Check robots.txt, try HTTPX with limited transient retries, then use
     Selenium if browser rendering is required.
@@ -571,7 +571,7 @@ def access_website(url: str, website_id: int, db):
             else:
                 result = _build_result(response.text, final_url)
 
-                if result.get("products"):
+                if crawl_products and result.get("products"):
                     _scrape_product_details_httpx(result, website_id, db, limit=2)
 
                 needs_review_rendering = _needs_javascript_review_rendering(result)
@@ -636,7 +636,7 @@ def access_website(url: str, website_id: int, db):
 
     # HTTPX did not produce usable HTML. Try the existing Selenium workflow.
     try:
-        result = scrape_website(url)
+        result = scrape_website(url, crawl_products=crawl_products)
 
         if not _is_useful_result(result):
             raise WebsiteAccessError(
