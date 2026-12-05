@@ -15,7 +15,15 @@ def _type_names(value):
 def _text(element):
     if element is None:
         return None
-    value = element.get("content") or element.get("datetime")
+    # Review widgets often store values in attributes instead of visible text.
+    value = (
+        element.get("content")
+        or element.get("datetime")
+        or element.get("data-rating")
+        or element.get("data-score")
+        or element.get("aria-label")
+        or element.get("title")
+    )
     if value is None:
         value = element.get_text(" ", strip=True)
     value = str(value).strip()
@@ -32,15 +40,26 @@ def _first_text(container, selectors):
 
 
 def _rating_from_container(container):
-    rating = _first_text(container, [
-        '[itemprop="ratingValue"]',
-        '[data-testid*="rating"]',
-        '[aria-label*="out of"]',
-        '[class*="rating-value"]',
-        '[class*="ratingValue"]',
-        '[class*="review-rating"]',
-        '[data-hook="review-star-rating"]',
-    ])
+    rating = (
+        container.get("data-rating")
+        or container.get("data-score")
+        or container.get("data-rating-value")
+    )
+    if rating is None:
+        rating = _first_text(container, [
+            '[itemprop="ratingValue"]',
+            '[data-testid*="rating"]',
+            '[data-hook="review-star-rating"]',
+            '[aria-label*="out of"]',
+            '[class*="rating-value"]',
+            '[class*="ratingValue"]',
+            '[class*="review-rating"]',
+            '[class*="review__rating"]',
+            '[class*="review-stars"]',
+            '[class*="rating-stars"]',
+            '.bv-rating-stars',
+            '.star-rating',
+        ])
     if rating is None:
         return None
 
@@ -172,12 +191,26 @@ def extract_reviews(soup, page_url):
     # Selectors are deliberately scoped to individual cards, not aggregate
     # rating summaries or generic page sections.
     card_selectors = [
-        '[data-testid*="review-card"]',
-        '[data-testid="review"]',
+        # Amazon-style and generic data hooks
         '[data-hook="review"]',
         '[data-hook="review-collapsed"]',
+        '[data-testid*="review-card"]',
+        '[data-testid="review"]',
         '[data-testid*="review-item"]',
         '[data-automation*="review"]',
+        '[data-review-id]',
+        '[data-reviewid]',
+
+        # Common review providers
+        '.jdgm-rev',                         # Judge.me
+        '.yotpo-review',                     # Yotpo
+        '.bv-content-item',                  # Bazaarvoice
+        'li.review',                         # WooCommerce
+        '.woocommerce-review',
+        'li.comment',
+        '.comment_container',
+
+        # Generic patterns
         '.review-item',
         '.review-card',
         '.customer-review',
@@ -204,8 +237,18 @@ def extract_reviews(soup, page_url):
         '[itemprop="reviewBody"]',
         '[data-testid*="review-text"]',
         '[data-hook="review-body"]',
+        # Judge.me
+        '.jdgm-rev__body',
+        # Yotpo
+        '.content-review',
+        '.yotpo-review-content',
+        # Bazaarvoice
+        '.bv-content-summary-body-text',
+        '.bv-content-reviewText',
+        # Generic/provider fallbacks
         '[class*="reviewText"]',
         '[class*="review-text"]',
+        '[class*="review-body"]',
         '.review-content',
         '.review-description',
         '.description',
@@ -214,6 +257,16 @@ def extract_reviews(soup, page_url):
         '[itemprop="author"]',
         '[data-testid*="review-author"]',
         '[data-hook="review-author"]',
+        # Judge.me
+        '.jdgm-rev__author',
+        # Yotpo
+        '.yotpo-user-name',
+        '.yotpo-reviewer-name',
+        # Bazaarvoice
+        '.bv-author',
+        # WooCommerce
+        '.woocommerce-review__author',
+        # Generic/provider fallbacks
         '[class*="reviewer"]',
         '[class*="review-author"]',
         '.author',
@@ -222,6 +275,13 @@ def extract_reviews(soup, page_url):
     date_selectors = [
         '[itemprop="datePublished"]',
         'time',
+        # Judge.me
+        '.jdgm-rev__timestamp',
+        # Yotpo
+        '.yotpo-review-date',
+        # Bazaarvoice
+        '.bv-content-datetime',
+        # Generic/provider fallbacks
         '[class*="review-date"]',
         '[class*="date"]',
     ]
