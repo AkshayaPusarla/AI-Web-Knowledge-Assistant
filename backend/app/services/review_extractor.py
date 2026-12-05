@@ -179,7 +179,6 @@ def extract_reviews(soup, page_url):
         '[data-testid*="review-item"]',
         '[data-automation*="review"]',
         '.review-item',
-        '.review',
         '.review-card',
         '.customer-review',
         '.customerReview',
