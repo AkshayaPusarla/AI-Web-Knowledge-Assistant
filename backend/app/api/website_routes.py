@@ -9,6 +9,7 @@ from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
 from app.schemas.review_schema import ReviewListResponse
 
 from app.services.ingestion import ingest_website
+from app.services.access_manager import WebsiteAccessError
 
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
@@ -106,6 +107,29 @@ def ingest_website_endpoint(
         raise HTTPException(
             status_code=404,
             detail=str(e)
+        )
+
+    except WebsiteAccessError as e:
+        status_by_access_status = {
+            "rate_limited": status.HTTP_429_TOO_MANY_REQUESTS,
+            "blocked": status.HTTP_403_FORBIDDEN,
+            "access_denied": status.HTTP_403_FORBIDDEN,
+            "captcha": status.HTTP_403_FORBIDDEN,
+            "login_required": status.HTTP_401_UNAUTHORIZED,
+            "robots_disallowed": status.HTTP_403_FORBIDDEN,
+            "robots_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
+            "timeout": status.HTTP_503_SERVICE_UNAVAILABLE,
+            "connection_error": status.HTTP_503_SERVICE_UNAVAILABLE,
+            "incomplete": status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "unsupported_content_type": status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+        }
+        response_status = e.status_code or status_by_access_status.get(
+            e.access_status,
+            status.HTTP_502_BAD_GATEWAY,
+        )
+        raise HTTPException(
+            status_code=response_status,
+            detail=str(e),
         )
 
     except Exception as e:
