@@ -937,7 +937,7 @@ def scrape_product_pages(
     product_details = []
     selected_products = products[:limit]
 
-    print("\\n========== AUTOMATIC PRODUCT PAGE CRAWLING ==========")
+    print("\n========== AUTOMATIC PRODUCT PAGE CRAWLING ==========")
     print(f"Products found: {len(products)}")
     print(f"Products selected for crawling: {len(selected_products)}")
 
