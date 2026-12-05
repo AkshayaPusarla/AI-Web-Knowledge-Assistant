@@ -659,11 +659,6 @@ def extract_page_data(html, page_url):
     internal_links = extract_internal_links(soup, page_url)
 
     # Keep structured metadata and images already extracted before cleanup.
-    for element in soup([
-        "script", "style", "nav", "header", "footer"
-    ]):
-        element.decompose()
-
     title = soup.title.get_text(strip=True) if soup.title else None
 
     meta = soup.find("meta", attrs={"name": "description"})
@@ -678,27 +673,71 @@ def extract_page_data(html, page_url):
         if heading.get_text(strip=True)
     ))
 
-    # Extract readable text from the page's main content area. Many sites
-    # (including Books to Scrape) put product titles, prices, and availability
-    # inside article/div elements rather than paragraph tags.
-    content_root = (
-        soup.select_one("main")
-        or soup.select_one('[role="main"]')
-        or soup.body
+    # Prefer a real content container. Books to Scrape does not use a <main>
+    # element: its catalogue content is inside the Bootstrap content column,
+    # while the category menu lives in a separate sidebar.
+    content_root = None
+    for selector in (
+        "main",
+        '[role="main"]',
+        "#main-content",
+        ".main-content",
+        "#content_inner",
+        "#content",
+        ".page-content",
+        ".col-sm-8.col-md-9",
+    ):
+        content_root = soup.select_one(selector)
+        if content_root:
+            break
+
+    if content_root is None:
+        content_root = soup.body or soup
+
+    # Remove interface and navigation elements from the selected content area.
+    # Keep product cards and their descriptive text intact.
+    unwanted_content_selectors = (
+        "script",
+        "style",
+        "noscript",
+        "template",
+        "nav",
+        "header",
+        "footer",
+        "aside",
+        "form",
+        '[role="navigation"]',
+        '[aria-label*="navigation" i]',
+        ".side_categories",
+        ".breadcrumb",
+        ".navbar",
+        ".site-navigation",
+        ".main-navigation",
+        ".sidebar",
+        '[class*="sidebar"]',
+        '[id*="sidebar"]',
+        ".pager",
+        ".pagination",
+        "button",
+        '[role="button"]',
+        "input",
+        "select",
+        "textarea",
     )
+    for element in content_root.select(", ".join(unwanted_content_selectors)):
+        element.decompose()
 
     content_lines = []
-    if content_root:
-        raw_content = content_root.get_text("\n", strip=True)
-        for raw_line in raw_content.splitlines():
-            line = re.sub(r"\s+", " ", raw_line).strip()
-            if not line:
-                continue
+    raw_content = content_root.get_text("\n", strip=True)
+    for raw_line in raw_content.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
+            continue
 
-            # Remove only consecutive duplicates. Repeated values elsewhere
-            # may be meaningful (for example, identical prices on different cards).
-            if not content_lines or line != content_lines[-1]:
-                content_lines.append(line)
+        # Remove only consecutive duplicates. Repeated values elsewhere
+        # may be meaningful (for example, identical prices on different cards).
+        if not content_lines or line != content_lines[-1]:
+            content_lines.append(line)
 
     content = "\n".join(content_lines)
 
