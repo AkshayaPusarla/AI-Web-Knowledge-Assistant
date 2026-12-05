@@ -43,6 +43,49 @@ class PageContentExtractionTests(unittest.TestCase):
         self.assertNotIn("script text", result["content"])
         self.assertNotIn("display: none", result["content"])
 
+    def test_books_to_scrape_layout_excludes_category_sidebar_and_controls(self):
+        html = """
+        <html>
+          <head><title>Travel | Books catalogue</title></head>
+          <body>
+            <div class="sidebar">
+              <div class="side_categories">
+                <ul class="nav nav-list">
+                  <li><a href="/books">Books</a></li>
+                  <li><a href="/travel">Travel</a></li>
+                  <li><a href="/mystery">Mystery</a></li>
+                </ul>
+              </div>
+            </div>
+            <div class="col-sm-8 col-md-9">
+              <div class="page-header"><h1>Travel</h1></div>
+              <p>11 results.</p>
+              <article class="product_pod">
+                <h3><a href="/book-one">It's Only the Himalayas</a></h3>
+                <p class="price_color">£45.17</p>
+                <p class="availability">In stock</p>
+                <button>Add to basket</button>
+              </article>
+              <div class="pager">Page 1 of 2 <a href="/page-2">next</a></div>
+            </div>
+            <footer>Footer links</footer>
+          </body>
+        </html>
+        """
+
+        result = extract_page_data(html, "https://books.example.test/travel")
+
+        self.assertIn("Travel", result["content"])
+        self.assertIn("11 results.", result["content"])
+        self.assertIn("It's Only the Himalayas", result["content"])
+        self.assertIn("£45.17", result["content"])
+        self.assertIn("In stock", result["content"])
+        self.assertNotIn("Mystery", result["content"])
+        self.assertNotIn("Books", result["content"])
+        self.assertNotIn("Add to basket", result["content"])
+        self.assertNotIn("Page 1 of 2", result["content"])
+        self.assertNotIn("Footer links", result["content"])
+
     def test_extracts_text_from_div_and_list_based_layouts(self):
         html = """
         <html><body>
