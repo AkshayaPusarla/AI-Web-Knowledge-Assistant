@@ -39,6 +39,7 @@ def _rating_from_container(container):
         '[class*="rating-value"]',
         '[class*="ratingValue"]',
         '[class*="review-rating"]',
+        '[data-hook="review-star-rating"]',
     ])
     if rating is None:
         return None
@@ -172,9 +173,13 @@ def extract_reviews(soup, page_url):
     # rating summaries or generic page sections.
     card_selectors = [
         '[data-testid*="review-card"]',
+        '[data-testid="review"]',
+        '[data-hook="review"]',
+        '[data-hook="review-collapsed"]',
         '[data-testid*="review-item"]',
         '[data-automation*="review"]',
         '.review-item',
+        '.review',
         '.review-card',
         '.customer-review',
         '.customerReview',
@@ -199,6 +204,7 @@ def extract_reviews(soup, page_url):
     body_selectors = [
         '[itemprop="reviewBody"]',
         '[data-testid*="review-text"]',
+        '[data-hook="review-body"]',
         '[class*="reviewText"]',
         '[class*="review-text"]',
         '.review-content',
@@ -208,6 +214,7 @@ def extract_reviews(soup, page_url):
     author_selectors = [
         '[itemprop="author"]',
         '[data-testid*="review-author"]',
+        '[data-hook="review-author"]',
         '[class*="reviewer"]',
         '[class*="review-author"]',
         '.author',
