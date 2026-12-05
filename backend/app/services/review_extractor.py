@@ -86,6 +86,19 @@ def _normalise_author(author):
     return str(author).strip() or None
 
 
+
+REVIEW_WIDGET_MARKERS = (
+    "jdgm", "judgeme", "yotpo", "bazaarvoice", "bv-content",
+    "stamped", "loox", "okendo", "reviews.io",
+    "shopify-product-reviews", "review-widget", "reviews-widget",
+)
+
+
+def has_review_widget(html):
+    """Detect common third-party review widgets that may render after page load."""
+    lowered = (html or "").lower()
+    return any(marker in lowered for marker in REVIEW_WIDGET_MARKERS)
+
 def extract_reviews(soup, page_url):
     """
     Extract individual reviews from structured data and review elements
