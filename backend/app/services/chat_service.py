@@ -235,7 +235,7 @@ def chat_with_website(
         )
 
     knowledge = retrieve_website_knowledge(db, website_id, question)
-    answer = generate_grounded_answer(question, knowledge, history)
+    answer = generate_grounded_answer(question, knowledge, history=history)
 
     sources = []
     seen_urls = set()
