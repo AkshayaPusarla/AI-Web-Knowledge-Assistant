@@ -357,6 +357,31 @@ def _scrape_product_details_httpx(result, website_id, db, limit=2):
     return result
 
 
+
+def _needs_javascript_review_rendering(result):
+    """
+    Decide whether HTTPX likely missed reviews rendered by a third-party widget.
+    Only product pages are considered; a category page may load review scripts
+    globally without actually containing product reviews.
+    """
+    if (
+        result.get("page_type") == "product_page"
+        and result.get("review_widget_detected")
+        and not result.get("reviews")
+    ):
+        return True
+
+    for detail in result.get("product_details") or []:
+        if (
+            isinstance(detail, dict)
+            and not detail.get("scrape_error")
+            and detail.get("review_widget_detected")
+            and not detail.get("reviews")
+        ):
+            return True
+
+    return False
+
 def _is_useful_result(result):
     """Require meaningful body content or useful structured information."""
     content = (result.get("content") or "").strip()
@@ -542,7 +567,9 @@ def access_website(url: str, website_id: int, db):
                 if result.get("products"):
                     _scrape_product_details_httpx(result, website_id, db, limit=2)
 
-                if _is_useful_result(result):
+                needs_review_rendering = _needs_javascript_review_rendering(result)
+
+                if _is_useful_result(result) and not needs_review_rendering:
                     _write_access_log(
                         db, website_id, "httpx", "success",
                         status_code, final_url, None
@@ -550,10 +577,21 @@ def access_website(url: str, website_id: int, db):
                     result["access_method"] = "httpx"
                     return result
 
-                httpx_error = (
-                    "HTTPX retrieved HTML, but it did not contain enough "
-                    "meaningful page content. Selenium fallback is required."
-                )
+                if needs_review_rendering:
+                    httpx_error = (
+                        "A third-party review widget was detected, but HTTPX "
+                        "did not receive individual review cards. Selenium "
+                        "fallback is required to render the widget."
+                    )
+                    _write_access_log(
+                        db, website_id, "httpx", "review_widget_js_fallback",
+                        status_code, final_url, httpx_error
+                    )
+                else:
+                    httpx_error = (
+                        "HTTPX retrieved HTML, but it did not contain enough "
+                        "meaningful page content. Selenium fallback is required."
+                    )
                 _write_access_log(
                     db, website_id, "httpx", "incomplete",
                     status_code, final_url, httpx_error
