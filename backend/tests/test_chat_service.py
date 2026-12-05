@@ -13,6 +13,7 @@ from app.models.review import Review
 from app.services.chat_service import (
     retrieve_website_knowledge,
     chat_with_website,
+    understand_question,
 )
 
 
@@ -115,6 +116,86 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("Price: £51.77", results[0]["text"])
         self.assertIn("Availability: In stock", results[0]["text"])
 
+    def test_product_entity_excludes_other_products_and_finds_listing_page(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="All products",
+            content=(
+                "A Light in the ... £51.77 In stock "
+                "Tipping the Velvet £53.74 In stock"
+            ),
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light-in-the-attic",
+            price=None,
+            availability=None,
+            description="A collection of poetry and drawings.",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Tipping the Velvet",
+            product_url="https://example.test/tipping-the-velvet",
+            price="£53.74",
+            availability="In stock",
+        ))
+        self.db.commit()
+
+        plan = {
+            "intent": "product_attributes",
+            "entities": ["A Light in the Attic"],
+            "keywords": ["price", "availability", "A Light in the Attic"],
+            "semantic_terms": ["cost", "stock", "A Light in the Attic"],
+            "requested_fields": ["price", "availability"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What is the price and availability of A Light in the Attic?",
+            query_plan=plan,
+        )
+
+        self.assertTrue(any(item["type"] == "page" for item in results))
+        self.assertFalse(any(item.get("title") == "Tipping the Velvet" for item in results))
+
+    def test_policy_question_does_not_retrieve_product_without_policy_evidence(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light-in-the-attic",
+            description="A collection of poetry and drawings.",
+        ))
+        self.db.commit()
+
+        plan = {
+            "intent": "policy",
+            "entities": ["A Light in the Attic"],
+            "keywords": ["delivery", "return", "policy"],
+            "semantic_terms": ["shipping", "refund", "exchange"],
+            "requested_fields": ["delivery", "returns"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What is the delivery time and return policy for A Light in the Attic?",
+            query_plan=plan,
+        )
+
+        self.assertEqual(results, [])
+
+    def test_understand_question_uses_fallback_without_api_key(self):
+        import os
+        with patch.dict(os.environ, {}, clear=True):
+            plan = understand_question(
+                "What is the price and availability of A Light in the Attic?"
+            )
+
+        self.assertIn("price", plan["requested_fields"])
+        self.assertIn("availability", plan["requested_fields"])
+        self.assertIn("light", plan["keywords"])
+
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
@@ -139,6 +220,15 @@ class ChatServiceTests(unittest.TestCase):
         self.db.commit()
 
         with patch(
+            "app.services.chat_service.understand_question",
+            return_value={
+                "intent": "general",
+                "entities": [],
+                "keywords": ["holes", "course"],
+                "semantic_terms": ["holes", "course"],
+                "requested_fields": [],
+            },
+        ), patch(
             "app.services.chat_service.generate_grounded_answer",
             return_value="The course has 18 holes and a practice range.",
         ) as generate:
