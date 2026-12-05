@@ -964,7 +964,7 @@ def wait_for_dynamic_content(driver, timeout=25):
     return driver.page_source
 
 
-def scrape_website(url: str):
+def scrape_website(url: str, crawl_products: bool = True):
     options = Options()
 
     # Do not wait for every image, analytics call, or third-party resource.
@@ -1029,7 +1029,7 @@ def scrape_website(url: str):
         page_data = extract_page_data(html, current_url)
 
         product_details = []
-        if page_type == "category_page" and products:
+        if crawl_products and page_type == "category_page" and products:
             product_details = scrape_product_pages(
                 driver=driver,
                 products=products,
