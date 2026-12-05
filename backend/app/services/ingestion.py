@@ -212,10 +212,8 @@ def _canonicalize_page_url(url: str) -> str:
     filename = path.rsplit("/", 1)[-1].lower()
 
     if filename in DEFAULT_INDEX_FILENAMES:
-        path = path.rsplit("/", 1)[0] or "/"
-
-    if path != "/":
-        path = path.rstrip("/") or "/"
+        parent_path = path.rsplit("/", 1)[0]
+        path = (parent_path.rstrip("/") + "/") if parent_path else "/"
 
     return urlunparse(
         parsed._replace(
@@ -496,7 +494,7 @@ def ingest_website(website_id: int, db: Session):
                 website_id=website_id,
                 page_id=page.id,
                 reviews=page_review_items,
-                default_source_url=page_url,
+                default_source_url=page_result.get("url") or page_url,
                 db=db,
             )
 
