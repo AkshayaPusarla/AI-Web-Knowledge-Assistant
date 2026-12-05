@@ -1,6 +1,6 @@
 import json
 import re
-from urllib.parse import urldefrag, urljoin, urlparse
+from urllib.parse import urldefrag, urljoin, urlparse, urlunparse
 
 from bs4 import BeautifulSoup
 from selenium import webdriver
@@ -32,6 +32,65 @@ def _same_host(url_a, url_b):
     host_a = (urlparse(url_a).hostname or "").lower()
     host_b = (urlparse(url_b).hostname or "").lower()
     return bool(host_a and host_b and host_a == host_b)
+
+
+def extract_internal_links(soup, page_url):
+    """
+    Discover unique, crawlable links on the same hostname as page_url.
+
+    This function only discovers links. It does not request them; every
+    discovered URL must still pass its own robots.txt and access checks.
+    """
+    excluded_extensions = {
+        ".7z", ".avi", ".css", ".csv", ".doc", ".docx", ".eot",
+        ".gif", ".ico", ".jpeg", ".jpg", ".js", ".json", ".m4a",
+        ".m4v", ".mov", ".mp3", ".mp4", ".mpeg", ".mpg", ".pdf",
+        ".png", ".ppt", ".pptx", ".rar", ".rss", ".svg", ".tar",
+        ".tgz", ".ttf", ".txt", ".wav", ".webm", ".webp", ".woff",
+        ".woff2", ".xls", ".xlsx", ".xml", ".zip",
+    }
+    excluded_path_segments = {
+        "account", "accounts", "cart", "checkout", "login", "logout",
+        "register", "signin", "signout",
+    }
+
+    links = []
+    seen = set()
+    source = urlparse(page_url)
+    source_path = source.path.rstrip("/") or "/"
+    source_url = urlunparse(source._replace(path=source_path, fragment=""))
+
+    for anchor in soup.find_all("a", href=True):
+        href = (anchor.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+
+        target_url = _normalise_url(href, page_url)
+        parsed = urlparse(target_url)
+
+        if not _is_http_url(target_url) or not _same_host(page_url, target_url):
+            continue
+        if parsed.username or parsed.password:
+            continue
+
+        path = parsed.path.rstrip("/") or "/"
+        normalised_target = urlunparse(parsed._replace(path=path, fragment=""))
+
+        if normalised_target == source_url or normalised_target in seen:
+            continue
+
+        segments = {segment.lower() for segment in path.split("/") if segment}
+        if segments.intersection(excluded_path_segments):
+            continue
+
+        suffix = path.lower().rsplit("/", 1)[-1]
+        if any(suffix.endswith(extension) for extension in excluded_extensions):
+            continue
+
+        seen.add(normalised_target)
+        links.append(normalised_target)
+
+    return links
 
 
 def _schema_types(value):
@@ -597,6 +656,7 @@ def extract_page_data(html, page_url):
     images = extract_images(soup, page_url)
     reviews = extract_reviews(soup, page_url)
     review_widget_detected = has_review_widget(html)
+    internal_links = extract_internal_links(soup, page_url)
 
     # Keep structured metadata and images already extracted before cleanup.
     for element in soup([
@@ -678,6 +738,7 @@ def extract_page_data(html, page_url):
         "images": images,
         "reviews": reviews,
         "review_widget_detected": review_widget_detected,
+        "internal_links": internal_links,
         "page_type": page_type,
         "product_metadata": product_metadata
     }
