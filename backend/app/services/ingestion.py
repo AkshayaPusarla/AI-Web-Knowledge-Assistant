@@ -182,6 +182,135 @@ def _save_products(website_id: int, product_details: list, db: Session) -> int:
     return saved_count
 
 
+MAX_CRAWL_PAGES = 10  # Includes the submitted/root page.
+MAX_CRAWL_DEPTH = 2  # Root links are depth 1; their links are depth 2.
+
+
+def _save_scraped_page(
+    website_id: int,
+    page_url: str,
+    page_result: dict,
+    db: Session,
+):
+    """Insert or update one scraped page and replace its previously saved images."""
+    content = page_result.get("content") or ""
+    content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+    page = db.query(ScrapedPage).filter(
+        ScrapedPage.website_id == website_id,
+        ScrapedPage.page_url == page_url,
+    ).first()
+
+    if page is None:
+        page = ScrapedPage(
+            website_id=website_id,
+            page_url=page_url,
+        )
+        db.add(page)
+        db.flush()
+
+    page.title = page_result.get("title")
+    page.meta_description = page_result.get("description")
+    page.headings = json.dumps(page_result.get("headings", []))
+    page.content = content
+    page.content_hash = content_hash
+    page.scraped_at = datetime.now(timezone.utc)
+
+    db.query(WebsiteImage).filter(
+        WebsiteImage.page_id == page.id
+    ).delete()
+
+    images = page_result.get("images") or []
+    for image in images:
+        image_url = image.get("image_url")
+        if not image_url:
+            continue
+        db.add(WebsiteImage(
+            website_id=website_id,
+            page_id=page.id,
+            image_url=image_url,
+            alt_text=image.get("alt_text"),
+            caption=image.get("caption"),
+        ))
+
+    return page, len([image for image in images if image.get("image_url")])
+
+
+def _crawl_internal_pages(
+    root_result: dict,
+    website_id: int,
+    db: Session,
+):
+    """
+    Breadth-first crawl of same-host internal links.
+
+    Every child URL goes through access_website(), which checks robots.txt
+    before making a page request. Child failures are isolated: they are
+    counted and the crawler continues with other queued URLs.
+    """
+    from urllib.parse import urlparse
+
+    root_url = root_result.get("url") or ""
+    root_host = (urlparse(root_url).hostname or "").lower()
+    queue = [
+        (url, 1)
+        for url in (root_result.get("internal_links") or [])
+        if (urlparse(url).hostname or "").lower() == root_host
+    ]
+
+    visited = {root_url}
+    queued = {url for url, _depth in queue}
+    discovered = set(queued)
+    successful_pages = []
+    failed_pages = 0
+
+    while queue and (len(successful_pages) + 1) < MAX_CRAWL_PAGES:
+        page_url, depth = queue.pop(0)
+        queued.discard(page_url)
+
+        if page_url in visited:
+            continue
+        visited.add(page_url)
+
+        try:
+            page_result = access_website(
+                url=page_url,
+                website_id=website_id,
+                db=db,
+                crawl_products=False,
+            )
+            final_url = page_result.get("url") or page_url
+            final_host = (urlparse(final_url).hostname or "").lower()
+
+            # Do not persist or follow redirects that leave the submitted host.
+            if final_host != root_host or final_url in visited and final_url != page_url:
+                failed_pages += 1
+                continue
+
+            visited.add(final_url)
+            successful_pages.append((final_url, page_result))
+
+            if depth < MAX_CRAWL_DEPTH:
+                for child_url in page_result.get("internal_links") or []:
+                    child_host = (urlparse(child_url).hostname or "").lower()
+                    if (
+                        child_host == root_host
+                        and child_url not in visited
+                        and child_url not in queued
+                    ):
+                        queue.append((child_url, depth + 1))
+                        queued.add(child_url)
+                        discovered.add(child_url)
+
+        except Exception:
+            # access_website records access/robots failures. A child page must
+            # not make an otherwise successful root ingestion fail.
+            failed_pages += 1
+            continue
+
+    return successful_pages, failed_pages, len(discovered)
+
+
 def ingest_website(website_id: int, db: Session):
     website = db.query(Website).filter(
         Website.id == website_id
@@ -191,115 +320,140 @@ def ingest_website(website_id: int, db: Session):
         raise ValueError("Website not found")
 
     try:
-        # 1. Retrieve the website through HTTPX first, with Selenium fallback.
-        result = access_website(
+        # The submitted URL is mandatory. If it is blocked, ingestion fails
+        # clearly and no child links are attempted.
+        root_result = access_website(
             url=website.url,
             website_id=website_id,
-            db=db
-        )
-
-        # 2. Generate a hash of the extracted content.
-        content = result.get("content") or ""
-        content_hash = hashlib.sha256(
-            content.encode("utf-8")
-        ).hexdigest()
-
-        # 3. Check whether this page already exists.
-        page = db.query(ScrapedPage).filter(
-            ScrapedPage.website_id == website_id,
-            ScrapedPage.page_url == website.url
-        ).first()
-
-        if page:
-            page.title = result.get("title")
-            page.meta_description = result.get("description")
-            page.headings = json.dumps(result.get("headings", []))
-            page.content = content
-            page.content_hash = content_hash
-            page.scraped_at = datetime.now(timezone.utc)
-
-            # Remove old images before saving the latest ones.
-            db.query(WebsiteImage).filter(
-                WebsiteImage.page_id == page.id
-            ).delete()
-
-        else:
-            page = ScrapedPage(
-                website_id=website_id,
-                page_url=website.url,
-                title=result.get("title"),
-                meta_description=result.get("description"),
-                headings=json.dumps(result.get("headings", [])),
-                content=content,
-                content_hash=content_hash
-            )
-
-            db.add(page)
-            db.flush()
-
-        # 4. Save extracted images.
-        images = result.get("images", [])
-        for image in images:
-            db.add(
-                WebsiteImage(
-                    website_id=website_id,
-                    page_id=page.id,
-                    image_url=image["image_url"],
-                    alt_text=image.get("alt_text"),
-                    caption=image.get("caption")
-                )
-            )
-
-        # 5. Save successfully extracted product details.
-        product_details = result.get("product_details", [])
-        products_saved = _save_products(
-            website_id=website_id,
-            product_details=product_details,
-            db=db
-        )
-
-        # 6. Save reviews found on the ingested page and successful product pages.
-        page_reviews = list(result.get("reviews") or [])
-        product_reviews = []
-        for product_detail in product_details:
-            if (
-                isinstance(product_detail, dict)
-                and not product_detail.get("scrape_error")
-            ):
-                product_reviews.extend(product_detail.get("reviews") or [])
-
-        reviews_to_save = page_reviews + product_reviews
-        reviews_saved = _save_reviews(
-            website_id=website_id,
-            page_id=page.id,
-            reviews=reviews_to_save,
-            default_source_url=website.url,
             db=db,
         )
 
-        # 7. Update website status and metadata.
-        website.title = result.get("title")
-        website.content_hash = content_hash
+        child_pages, child_pages_failed, links_discovered = _crawl_internal_pages(
+            root_result=root_result,
+            website_id=website_id,
+            db=db,
+        )
+
+        # The root page plus every successfully fetched child page is saved.
+        pages_to_save = [(website.url, root_result)] + child_pages
+        images_saved = 0
+        page_reviews = []
+        product_reviews = []
+        all_product_details = []
+
+        for page_url, page_result in pages_to_save:
+            page, page_image_count = _save_scraped_page(
+                website_id=website_id,
+                page_url=page_url,
+                page_result=page_result,
+                db=db,
+            )
+            images_saved += page_image_count
+
+            # Attach page-level reviews to the ScrapedPage that produced them.
+            page_review_items = list(page_result.get("reviews") or [])
+            page_reviews.extend(page_review_items)
+            _save_reviews(
+                website_id=website_id,
+                page_id=page.id,
+                reviews=page_review_items,
+                default_source_url=page_url,
+                db=db,
+            )
+
+            product_details = page_result.get("product_details") or []
+            all_product_details.extend(product_details)
+
+            for product_detail in product_details:
+                if (
+                    isinstance(product_detail, dict)
+                    and not product_detail.get("scrape_error")
+                ):
+                    product_reviews.extend(product_detail.get("reviews") or [])
+
+        products_saved = _save_products(
+            website_id=website_id,
+            product_details=all_product_details,
+            db=db,
+        )
+
+        # Product reviews keep their product source URL and are not attached
+        # to a category/root ScrapedPage.
+        product_reviews_saved = _save_reviews(
+            website_id=website_id,
+            page_id=None,
+            reviews=product_reviews,
+            default_source_url=website.url,
+            db=db,
+        )
+        reviews_saved = sum(
+            _save_reviews(
+                website_id=website_id,
+                page_id=None,
+                reviews=[],
+                default_source_url=website.url,
+                db=db,
+            )
+            for _ in ()
+        )
+        # Count page-level and product-level review upserts separately.
+        page_reviews_saved = 0
+        for page_url, page_result in pages_to_save:
+            page = db.query(ScrapedPage).filter(
+                ScrapedPage.website_id == website_id,
+                ScrapedPage.page_url == page_url,
+            ).first()
+            if page:
+                # _save_reviews above already performed the upsert; this count
+                # reflects valid review records rather than raw widget entries.
+                page_reviews_saved += sum(
+                    1 for item in (page_result.get("reviews") or [])
+                    if isinstance(item, dict)
+                    and isinstance(item.get("review_text"), str)
+                    and item.get("review_text", "").strip()
+                )
+        reviews_saved = page_reviews_saved + product_reviews_saved
+
+        root_content = root_result.get("content") or ""
+        website.title = root_result.get("title")
+        website.content_hash = hashlib.sha256(
+            root_content.encode("utf-8")
+        ).hexdigest()
         website.status = "completed"
         website.last_scraped_at = datetime.now(timezone.utc)
 
         db.commit()
 
+        products_found = sum(
+            len(page_result.get("products") or [])
+            for _page_url, page_result in pages_to_save
+        )
+        products_scraped = sum(
+            page_result.get("products_scraped", 0)
+            for _page_url, page_result in pages_to_save
+        )
+        products_failed = sum(
+            page_result.get("products_failed", 0)
+            for _page_url, page_result in pages_to_save
+        )
+
         return {
             "message": "Website ingestion completed successfully",
             "website_id": website_id,
-            "title": result.get("title"),
-            "images_saved": len(images),
+            "title": root_result.get("title"),
+            "pages_crawled": len(pages_to_save),
+            "pages_failed": child_pages_failed,
+            "images_saved": images_saved,
             "products_saved": products_saved,
-            "reviews_found": len(reviews_to_save),
+            "reviews_found": len(page_reviews) + len(product_reviews),
             "page_reviews_found": len(page_reviews),
             "product_reviews_found": len(product_reviews),
             "reviews_saved": reviews_saved,
-            "access_method": result.get("access_method"),
-            "products_found": len(result.get("products", [])),
-            "internal_links_discovered": len(result.get("internal_links", [])),
-            "products_scraped": result.get("products_scraped", 0),
-            "products_failed": result.get("products_failed", 0)
+            "access_method": root_result.get("access_method"),
+            "products_found": products_found,
+            "internal_links_discovered": links_discovered,
+            "products_scraped": products_scraped,
+            "products_failed": products_failed,
         }
 
     except Exception as error:
