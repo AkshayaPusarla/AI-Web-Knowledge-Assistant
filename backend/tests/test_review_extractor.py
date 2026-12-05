@@ -1,7 +1,7 @@
 import unittest
 from bs4 import BeautifulSoup
 
-from app.services.review_extractor import extract_reviews
+from app.services.review_extractor import extract_reviews, has_review_widget
 
 
 class ReviewExtractorTests(unittest.TestCase):
@@ -130,6 +130,14 @@ class ReviewExtractorTests(unittest.TestCase):
         self.assertEqual(reviews[0]["reviewer_name"], "Alex")
         self.assertEqual(reviews[0]["rating"], 5.0)
         self.assertEqual(reviews[0]["review_text"], "Good quality and fast delivery.")
+
+    def test_detects_common_javascript_review_widgets(self):
+        for marker in ("jdgm", "yotpo", "bazaarvoice", "stamped", "loox"):
+            with self.subTest(marker=marker):
+                self.assertTrue(has_review_widget(f'<script src="https://cdn.test/{marker}.js"></script>'))
+
+    def test_does_not_flag_page_without_review_widget(self):
+        self.assertFalse(has_review_widget("<html><body><h1>Product</h1></body></html>"))
 
     def test_does_not_turn_aggregate_rating_into_a_review(self):
         html = """
