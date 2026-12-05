@@ -1,6 +1,7 @@
 import hashlib
 import json
 from datetime import date, datetime, timezone
+from urllib.parse import urlparse, urlunparse
 
 from sqlalchemy.orm import Session
 
@@ -182,6 +183,50 @@ def _save_products(website_id: int, product_details: list, db: Session) -> int:
     return saved_count
 
 
+DEFAULT_INDEX_FILENAMES = {
+    "index.html",
+    "index.htm",
+    "index.php",
+    "default.html",
+    "default.htm",
+    "default.aspx",
+}
+
+
+def _canonicalize_page_url(url: str) -> str:
+    """
+    Normalize common URL aliases so one page is crawled only once.
+
+    Examples:
+    - https://example.test and https://example.test/ -> same URL
+    - https://example.test/index.html -> https://example.test/
+    - https://example.test/docs/index.html -> https://example.test/docs/
+
+    Query strings are preserved because they may identify different content.
+    """
+    if not isinstance(url, str) or not url.strip():
+        return url
+
+    parsed = urlparse(url.strip())
+    path = parsed.path or "/"
+    filename = path.rsplit("/", 1)[-1].lower()
+
+    if filename in DEFAULT_INDEX_FILENAMES:
+        path = path.rsplit("/", 1)[0] or "/"
+
+    if path != "/":
+        path = path.rstrip("/") or "/"
+
+    return urlunparse(
+        parsed._replace(
+            scheme=parsed.scheme.lower(),
+            netloc=parsed.netloc.lower(),
+            path=path,
+            fragment="",
+        )
+    )
+
+
 MAX_CRAWL_PAGES = 10  # Includes the submitted/root page.
 MAX_CRAWL_DEPTH = 2  # Root links are depth 1; their links are depth 2.
 
@@ -250,10 +295,10 @@ def _crawl_internal_pages(
     """
     from urllib.parse import urlparse
 
-    root_url = root_result.get("url") or ""
+    root_url = _canonicalize_page_url(root_result.get("url") or "")
     root_host = (urlparse(root_url).hostname or "").lower()
     queue = [
-        (url, 1)
+        (_canonicalize_page_url(url), 1)
         for url in (root_result.get("internal_links") or [])
         if (urlparse(url).hostname or "").lower() == root_host
     ]
@@ -279,7 +324,9 @@ def _crawl_internal_pages(
                 db=db,
                 crawl_products=False,
             )
-            final_url = page_result.get("url") or page_url
+            final_url = _canonicalize_page_url(
+                page_result.get("url") or page_url
+            )
             final_host = (urlparse(final_url).hostname or "").lower()
 
             # Do not persist or follow redirects that leave the submitted host.
@@ -292,15 +339,18 @@ def _crawl_internal_pages(
 
             if depth < MAX_CRAWL_DEPTH:
                 for child_url in page_result.get("internal_links") or []:
-                    child_host = (urlparse(child_url).hostname or "").lower()
+                    canonical_child_url = _canonicalize_page_url(child_url)
+                    child_host = (
+                        urlparse(canonical_child_url).hostname or ""
+                    ).lower()
                     if (
                         child_host == root_host
-                        and child_url not in visited
-                        and child_url not in queued
+                        and canonical_child_url not in visited
+                        and canonical_child_url not in queued
                     ):
-                        queue.append((child_url, depth + 1))
-                        queued.add(child_url)
-                        discovered.add(child_url)
+                        queue.append((canonical_child_url, depth + 1))
+                        queued.add(canonical_child_url)
+                        discovered.add(canonical_child_url)
 
         except Exception:
             # access_website records access/robots failures. A child page must
@@ -335,7 +385,10 @@ def ingest_website(website_id: int, db: Session):
         )
 
         # The root page plus every successfully fetched child page is saved.
-        pages_to_save = [(website.url, root_result)] + child_pages
+        root_page_url = _canonicalize_page_url(
+            root_result.get("url") or website.url
+        )
+        pages_to_save = [(root_page_url, root_result)] + child_pages
         images_saved = 0
         page_reviews = []
         product_reviews = []
