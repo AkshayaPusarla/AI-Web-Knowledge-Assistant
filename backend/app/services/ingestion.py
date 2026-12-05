@@ -9,7 +9,7 @@ from app.models.scraped_page import ScrapedPage
 from app.models.website_image import WebsiteImage
 from app.models.product import Product
 from app.models.review import Review
-from app.services.access_manager import access_website
+from app.services.access_manager import access_website, WebsiteAccessError
 
 
 def _parse_review_date(value):
@@ -297,6 +297,7 @@ def ingest_website(website_id: int, db: Session):
             "reviews_saved": reviews_saved,
             "access_method": result.get("access_method"),
             "products_found": len(result.get("products", [])),
+            "internal_links_discovered": len(result.get("internal_links", [])),
             "products_scraped": result.get("products_scraped", 0),
             "products_failed": result.get("products_failed", 0)
         }
@@ -312,5 +313,10 @@ def ingest_website(website_id: int, db: Session):
         if website:
             website.status = "failed"
             db.commit()
+
+        # Preserve expected access failures so the API can return the
+        # appropriate HTTP status (for example, 429 instead of 500).
+        if isinstance(error, WebsiteAccessError):
+            raise
 
         raise Exception(f"Ingestion failed: {str(error)}") from error
