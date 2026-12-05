@@ -447,8 +447,7 @@ def detect_page_issue(html):
             "choose a country",
             "select your country"
         ],
-        "captcha": [
-            "verify you are human",
+        "captcha": [            "verify you are human",
             "complete the captcha",
             "checking your browser"
         ],
@@ -897,7 +896,6 @@ def extract_page_data(html, page_url):
         "product_metadata": product_metadata
     }
 
-
 def _is_meaningful_product_page(page_data, current_url):
     """Prevent Chrome error pages or empty pages from being marked successful."""
     title = (page_data.get("title") or "").strip()
@@ -996,18 +994,26 @@ def _click_product_link_from_category(
     timeout=25,
 ):
     """
-    Retry product navigation by clicking its category-page link.
+    Click the matching product link and return detailed navigation diagnostics.
 
-    If a previous product attempt left the browser on a product page, reload
-    the original category page first so the next product link is available.
+    This does not bypass site restrictions. It only inspects the rendered
+    category-page anchor and performs a normal browser click.
     """
     current_page_type = detect_page_type(
         BeautifulSoup(driver.page_source, "html.parser"),
         driver.current_url,
     )
+
     if current_page_type != "category_page":
         if not category_url:
-            return False
+            return {
+                "success": False,
+                "reason": "Browser is not on a category page and no category URL was supplied.",
+                "current_url": driver.current_url,
+                "page_type": current_page_type,
+            }
+
+        print("Reloading the original category page before link-click fallback...")
         _navigate_with_timeout(
             driver,
             category_url,
@@ -1016,32 +1022,124 @@ def _click_product_link_from_category(
         wait_for_human_intervention(driver, timeout=180)
         wait_for_category_content(driver, timeout=30)
 
+        current_page_type = detect_page_type(
+            BeautifulSoup(driver.page_source, "html.parser"),
+            driver.current_url,
+        )
+        if current_page_type != "category_page":
+            return {
+                "success": False,
+                "reason": "The original category page did not return after reload.",
+                "current_url": driver.current_url,
+                "page_type": current_page_type,
+            }
+
     original_handles = list(driver.window_handles)
 
-    clicked = driver.execute_script(
+    click_result = driver.execute_script(
         """
-        const target = new URL(arguments[0], window.location.href);
-        const links = Array.from(document.querySelectorAll("a[href]"));
-        const link = links.find((anchor) => {
+        const requested = new URL(arguments[0], window.location.href);
+        const normalisePath = (value) => value.replace(/\\/$/, "");
+        const anchors = Array.from(document.querySelectorAll("a[href]"));
+        const matches = anchors.filter((anchor) => {
             try {
                 const candidate = new URL(anchor.href, window.location.href);
-                return candidate.hostname === target.hostname &&
-                       candidate.pathname.replace(/\\/$/, "") ===
-                       target.pathname.replace(/\\/$/, "");
+                return candidate.hostname === requested.hostname &&
+                       normalisePath(candidate.pathname) ===
+                       normalisePath(requested.pathname);
             } catch (_) {
                 return false;
             }
         });
-        if (!link) return false;
+
+        const productCandidates = anchors
+            .filter((anchor) => {
+                try {
+                    const candidate = new URL(anchor.href, window.location.href);
+                    return candidate.hostname === requested.hostname &&
+                           candidate.pathname.toLowerCase().includes("/product/");
+                } catch (_) {
+                    return false;
+                }
+            })
+            .slice(0, 8)
+            .map((anchor) => ({
+                href: anchor.href,
+                text: (anchor.innerText || anchor.getAttribute("aria-label") || "")
+                    .trim().slice(0, 160),
+                target: anchor.getAttribute("target"),
+                className: String(anchor.className || "").slice(0, 160)
+            }));
+
+        if (!matches.length) {
+            return {
+                found: false,
+                requestedUrl: requested.href,
+                requestedPath: requested.pathname,
+                totalAnchors: anchors.length,
+                productCandidates
+            };
+        }
+
+        const link = matches[0];
+        const result = {
+            found: true,
+            matchCount: matches.length,
+            hrefAttribute: link.getAttribute("href"),
+            resolvedHref: link.href,
+            target: link.getAttribute("target"),
+            ariaLabel: link.getAttribute("aria-label"),
+            className: String(link.className || "").slice(0, 200),
+            linkText: (link.innerText || "").trim().slice(0, 200),
+            anchorHtml: link.outerHTML.slice(0, 1000),
+            parentHtml: link.parentElement
+                ? link.parentElement.outerHTML.slice(0, 1400)
+                : null
+        };
+
         link.scrollIntoView({ block: "center" });
         link.click();
-        return true;
+        result.clickTriggered = true;
+        return result;
         """,
         product_url,
     )
 
-    if not clicked:
-        return False
+    print("--- Product link match diagnostics ---")
+    print(f"Requested product URL: {product_url}")
+    print(f"Browser URL before click: {driver.current_url}")
+    print(f"Anchor found: {click_result.get('found', False)}")
+
+    if not click_result.get("found"):
+        print(f"Anchors inspected: {click_result.get('totalAnchors', 0)}")
+        print(f"Similar product-link candidates: {click_result.get('productCandidates', [])}")
+        print("--------------------------------------")
+        return {
+            "success": False,
+            "reason": "No rendered anchor matched the requested product hostname and path.",
+            "diagnostics": click_result,
+            "current_url": driver.current_url,
+        }
+
+    print(f"Matching anchors: {click_result.get('matchCount')}")
+    print(f"Anchor href attribute: {click_result.get('hrefAttribute')}")
+    print(f"Resolved href: {click_result.get('resolvedHref')}")
+    print(f"Anchor target: {click_result.get('target')}")
+    print(f"Anchor aria-label: {click_result.get('ariaLabel')}")
+    print(f"Anchor class: {click_result.get('className')}")
+    print(f"Anchor text: {click_result.get('linkText')}")
+    print(f"Click triggered: {click_result.get('clickTriggered', False)}")
+    print(f"Anchor HTML: {click_result.get('anchorHtml')}")
+    print(f"Parent/card HTML: {click_result.get('parentHtml')}")
+    print("--------------------------------------")
+
+    if not click_result.get("clickTriggered"):
+        return {
+            "success": False,
+            "reason": "The matching anchor was found, but the click was not triggered.",
+            "diagnostics": click_result,
+            "current_url": driver.current_url,
+        }
 
     try:
         WebDriverWait(driver, timeout).until(
@@ -1053,23 +1151,59 @@ def _click_product_link_from_category(
                 ) == "product_page"
             )
         )
-
-        new_handles = [
-            handle for handle in driver.window_handles
-            if handle not in original_handles
-        ]
-        if new_handles:
-            driver.switch_to.window(new_handles[-1])
-
-        WebDriverWait(driver, timeout).until(
-            lambda current_driver: detect_page_type(
-                BeautifulSoup(current_driver.page_source, "html.parser"),
-                current_driver.current_url,
-            ) == "product_page"
-        )
-        return True
     except TimeoutException:
-        return False
+        pass
+
+    new_handles = [
+        handle for handle in driver.window_handles
+        if handle not in original_handles
+    ]
+    if new_handles:
+        driver.switch_to.window(new_handles[-1])
+
+    final_url = driver.current_url
+    final_page_type = detect_page_type(
+        BeautifulSoup(driver.page_source, "html.parser"),
+        final_url,
+    )
+
+    if final_page_type == "product_page":
+        print(f"Product link click succeeded. Final URL: {final_url}")
+        return {
+            "success": True,
+            "final_url": final_url,
+            "page_type": final_page_type,
+            "new_tab_opened": bool(new_handles),
+            "diagnostics": click_result,
+        }
+
+    try:
+        final_title = driver.title
+    except WebDriverException:
+        final_title = "<unavailable>"
+
+    failure = {
+        "success": False,
+        "reason": "The matching link was clicked, but the browser did not reach a product page before the timeout.",
+        "requested_url": product_url,
+        "final_url": final_url,
+        "final_title": final_title,
+        "final_page_type": final_page_type,
+        "window_handles_before": original_handles,
+        "window_handles_after": list(driver.window_handles),
+        "new_tab_opened": bool(new_handles),
+        "anchor": click_result,
+    }
+
+    print("--- Product link click outcome ---")
+    print(f"Click event triggered: {click_result.get('clickTriggered', False)}")
+    print(f"Final browser URL: {final_url}")
+    print(f"Final browser title: {final_title}")
+    print(f"Final page type: {final_page_type}")
+    print(f"Window handles before click: {original_handles}")
+    print(f"Window handles after click: {list(driver.window_handles)}")
+    print("----------------------------------")
+    return failure
 
 
 def scrape_product_pages(
@@ -1119,15 +1253,18 @@ def scrape_product_pages(
                     "Direct navigation did not reach a product page. "
                     "Trying the product link from the category page..."
                 )
-                if not _click_product_link_from_category(
+                click_outcome = _click_product_link_from_category(
                     driver,
                     product_url,
                     category_url=category_url,
                     timeout=25,
-                ):
+                )
+                if not click_outcome.get("success"):
                     raise Exception(
-                        "Direct navigation returned to a non-product page, "
-                        "and clicking the product link did not open its detail page."
+                        "Product-link fallback failed: "
+                        + click_outcome.get("reason", "Unknown navigation failure.")
+                        + " Diagnostics: "
+                        + json.dumps(click_outcome, ensure_ascii=False, default=str)
                     )
 
             wait_for_human_intervention(driver, timeout=180)
