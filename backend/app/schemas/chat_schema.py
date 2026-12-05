@@ -1,0 +1,40 @@
+from pydantic import BaseModel, Field, field_validator
+
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, value: str) -> str:
+        if value not in {"user", "assistant"}:
+            raise ValueError("Chat history roles must be 'user' or 'assistant'.")
+        return value
+
+
+class WebsiteChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=12)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Message cannot be empty.")
+        return value
+
+
+class ChatSource(BaseModel):
+    type: str
+    title: str | None = None
+    url: str | None = None
+    excerpt: str | None = None
+
+
+class WebsiteChatResponse(BaseModel):
+    website_id: int
+    answer: str
+    sources: list[ChatSource]
+    retrieved_items: int
