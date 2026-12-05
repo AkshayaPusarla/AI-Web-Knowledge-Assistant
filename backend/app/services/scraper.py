@@ -149,7 +149,126 @@ def extract_product_metadata(soup, page_url):
         # expose the title, price, availability, rating and UPC in HTML.
         product_main = soup.select_one(".product_main")
         if not product_main:
-            return None
+            # Generic ecommerce fallback for product pages without Product
+            # JSON-LD. Keep it gated by page classification so category cards
+            # are never mistaken for one product.
+            if detect_page_type(soup, page_url) != "product_page":
+                return None
+
+            def first_element(selectors):
+                for selector in selectors:
+                    element = soup.select_one(selector)
+                    if element:
+                        return element
+                return None
+
+            def element_value(element):
+                if not element:
+                    return None
+                return (
+                    element.get("content")
+                    or element.get("value")
+                    or element.get_text(" ", strip=True)
+                    or None
+                )
+
+            name_element = first_element([
+                "h1",
+                "[itemprop='name']",
+                "[data-testid*='product-title']",
+                "[class*='sku-title']",
+                "[class*='product-title']",
+            ])
+            name = element_value(name_element)
+            if not name:
+                return None
+
+            description_element = first_element([
+                "[itemprop='description']",
+                "[data-testid*='description']",
+                "[class*='product-description']",
+                "[class*='productDescription']",
+                "#description",
+                ".description",
+            ])
+            description = element_value(description_element)
+
+            price_element = first_element([
+                "meta[property='product:price:amount']",
+                "meta[itemprop='price']",
+                "[itemprop='price']",
+                "[data-testid*='price']",
+                ".priceView-customer-price",
+                "[class*='priceView']",
+                "[class*='product-price']",
+                ".price",
+            ])
+            price = element_value(price_element)
+
+            availability_element = first_element([
+                "[itemprop='availability']",
+                "[data-testid*='availability']",
+                "[class*='availability']",
+                "[class*='fulfillment']",
+            ])
+            availability = element_value(availability_element)
+
+            rating_element = first_element([
+                "[itemprop='ratingValue']",
+                "[aria-label*='out of 5']",
+                "[aria-label*='stars']",
+                "[class*='rating']",
+            ])
+            rating_text = (
+                rating_element.get("content")
+                or rating_element.get("aria-label")
+                or rating_element.get_text(" ", strip=True)
+                if rating_element else None
+            )
+            rating_match = re.search(
+                r"([0-5](?:\\.[0-9]+)?)", rating_text or ""
+            )
+            rating_value = rating_match.group(1) if rating_match else None
+
+            brand_element = first_element([
+                "[itemprop='brand']",
+                "[data-testid*='brand']",
+                "[class*='product-brand']",
+            ])
+            sku_element = first_element([
+                "[itemprop='sku']",
+                "[data-testid*='sku']",
+                "[class*='sku']",
+            ])
+
+            image_elements = soup.select(
+                "[class*='product-image'] img, "
+                "[class*='productImage'] img, "
+                "[class*='gallery'] img, "
+                "[data-testid*='product-image'] img"
+            )
+            image_urls = []
+            for image in image_elements:
+                source = image.get("src") or image.get("data-src")
+                if source:
+                    image_url = _normalise_url(source, page_url)
+                    if _is_http_url(image_url) and image_url not in image_urls:
+                        image_urls.append(image_url)
+
+            return {
+                "name": name,
+                "description": description,
+                "brand": element_value(brand_element),
+                "sku": element_value(sku_element),
+                "mpn": None,
+                "product_url": page_url,
+                "images": image_urls,
+                "price": price,
+                "price_currency": None,
+                "availability": availability,
+                "rating_value": rating_value,
+                "review_count": None,
+            }
 
         name_element = product_main.find("h1")
         name = name_element.get_text(" ", strip=True) if name_element else None
@@ -945,7 +1064,7 @@ def scrape_product_pages(
         product_url = product["url"]
         product_name = product["name"]
 
-        print(f"\\n[{index}/{len(selected_products)}] Opening: {product_name}")
+        print(f"\n[{index}/{len(selected_products)}] Opening: {product_name}")
         print(f"Product URL: {product_url}")
 
         if not _same_host(category_url, product_url):
@@ -1038,7 +1157,7 @@ def scrape_product_pages(
     )
     failed = len(product_details) - successful
 
-    print("\\n========== PRODUCT CRAWLING SUMMARY ==========")
+    print("\n========== PRODUCT CRAWLING SUMMARY ==========")
     print(f"Successfully scraped: {successful}")
     print(f"Failed or skipped: {failed}")
 
