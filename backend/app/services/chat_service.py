@@ -209,14 +209,37 @@ def _detect_product_entities(
         if not title_tokens:
             continue
 
-        exact_phrase = _normalise(product.title or "") in _normalise(question)
+        normalised_title = _normalise(product.title or "")
+        normalised_question = _normalise(question)
+        exact_phrase = bool(
+            normalised_title
+            and re.search(
+                rf"(?<![a-z0-9]){re.escape(normalised_title)}(?![a-z0-9])",
+                normalised_question,
+            )
+        )
         question_overlap = len(title_tokens.intersection(question_tokens)) / len(title_tokens)
         entity_overlap = (
             len(title_tokens.intersection(plan_entity_tokens)) / len(title_tokens)
             if plan_entity_tokens else 0
         )
 
-        if exact_phrase or question_overlap >= 0.6 or entity_overlap >= 0.6:
+        # Avoid treating broad topic overlap as a named product. For example,
+        # "golf lesson" in a question must not lock retrieval to a product named
+        # "Premium golf lesson" when the user is asking about golf-course content.
+        # A multiword product must have at least 80% of its meaningful title
+        # tokens present; a one-token title must match exactly and be distinctive.
+        distinctive_single_token = (
+            len(title_tokens) == 1
+            and len(next(iter(title_tokens))) >= 5
+            and title_tokens.issubset(question_tokens | plan_entity_tokens)
+        )
+        if (
+            exact_phrase
+            or distinctive_single_token
+            or question_overlap >= 0.8
+            or entity_overlap >= 0.8
+        ):
             matches.append(product)
 
     # Prefer the most specific product-title match, not every product sharing
