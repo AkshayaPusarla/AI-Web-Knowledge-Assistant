@@ -297,14 +297,22 @@ def _crawl_internal_pages(
 
     root_url = _canonicalize_page_url(root_result.get("url") or "")
     root_host = (urlparse(root_url).hostname or "").lower()
-    queue = [
-        (_canonicalize_page_url(url), 1)
-        for url in (root_result.get("internal_links") or [])
-        if (urlparse(url).hostname or "").lower() == root_host
-    ]
+    queue = []
+    queued = set()
+
+    for url in root_result.get("internal_links") or []:
+        canonical_url = _canonicalize_page_url(url)
+        link_host = (urlparse(canonical_url).hostname or "").lower()
+
+        if (
+            link_host == root_host
+            and canonical_url != root_url
+            and canonical_url not in queued
+        ):
+            queue.append((canonical_url, 1))
+            queued.add(canonical_url)
 
     visited = {root_url}
-    queued = {url for url, _depth in queue}
     discovered = set(queued)
     successful_pages = []
     failed_pages = 0
