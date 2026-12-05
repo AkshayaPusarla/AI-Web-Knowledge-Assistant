@@ -1,0 +1,127 @@
+import unittest
+from unittest.mock import patch, MagicMock
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database.database import Base
+from app.models.website import Website
+from app.models.scraped_page import ScrapedPage
+from app.models.product import Product
+from app.models.review import Review
+from app.services.chat_service import (
+    retrieve_website_knowledge,
+    chat_with_website,
+)
+
+
+class ChatServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=self.engine)
+        self.Session = sessionmaker(bind=self.engine, autoflush=False, autocommit=False)
+        self.db = self.Session()
+        self.website = Website(
+            url="https://example.test/",
+            domain="example.test",
+            status="completed",
+        )
+        self.db.add(self.website)
+        self.db.commit()
+        self.db.refresh(self.website)
+
+    def tearDown(self):
+        self.db.close()
+        Base.metadata.drop_all(bind=self.engine)
+        self.engine.dispose()
+
+    def test_retrieves_relevant_page_product_and_review(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/golf",
+            title="Golf course information",
+            content="The golf course has an 18-hole championship layout and practice range.",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Premium golf lesson",
+            product_url="https://example.test/lesson",
+            price="$80",
+            description="A private golf lesson with a professional instructor.",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url="https://example.test/reviews",
+            reviewer_name="Taylor",
+            rating=5,
+            review_text="Excellent golf lesson and friendly instructor.",
+        ))
+        self.db.commit()
+
+        results = retrieve_website_knowledge(
+            self.db, self.website.id, "golf lesson instructor"
+        )
+
+        self.assertEqual({item["type"] for item in results}, {"page", "product", "review"})
+        self.assertTrue(all(item["score"] > 0 for item in results))
+
+    def test_no_matching_knowledge_returns_empty_list(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Golf course",
+            content="An 18-hole golf course.",
+        ))
+        self.db.commit()
+
+        results = retrieve_website_knowledge(
+            self.db, self.website.id, "airport shuttle service"
+        )
+        self.assertEqual(results, [])
+
+    def test_chat_returns_sources_and_uses_groq_answer(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/golf",
+            title="Golf course",
+            content="The course has 18 holes and a practice range.",
+        ))
+        self.db.commit()
+
+        with patch(
+            "app.services.chat_service.generate_grounded_answer",
+            return_value="The course has 18 holes and a practice range.",
+        ) as generate:
+            response = chat_with_website(
+                self.db,
+                self.website.id,
+                "How many holes does the course have?",
+                [{"role": "user", "content": "Tell me about the course."}],
+            )
+
+        self.assertIn("18 holes", response["answer"])
+        self.assertEqual(response["retrieved_items"], 1)
+        self.assertEqual(response["sources"][0]["url"], "https://example.test/golf")
+        self.assertEqual(generate.call_args.kwargs["history"][0]["role"], "user")
+
+    def test_chat_rejects_website_that_has_not_been_ingested(self):
+        self.website.status = "pending"
+        self.db.commit()
+
+        with self.assertRaisesRegex(ValueError, "not been successfully ingested"):
+            chat_with_website(
+                self.db, self.website.id, "What is available?"
+            )
+
+    def test_chat_rejects_unknown_website(self):
+        with self.assertRaisesRegex(ValueError, "Website not found"):
+            chat_with_website(self.db, 9999, "What is available?")
+
+
+if __name__ == "__main__":
+    unittest.main()
