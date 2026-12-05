@@ -19,6 +19,7 @@ def _text(element):
     value = (
         element.get("content")
         or element.get("datetime")
+        or element.get("data-content")
         or element.get("data-rating")
         or element.get("data-score")
         or element.get("aria-label")
