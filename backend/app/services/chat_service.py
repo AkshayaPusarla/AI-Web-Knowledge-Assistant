@@ -18,11 +18,12 @@ STOP_WORDS = {
     "do", "does", "for", "from", "how", "i", "in", "is", "it", "me",
     "of", "on", "or", "our", "please", "the", "their", "this", "to",
     "was", "we", "what", "when", "where", "which", "who", "with",
-    "would", "you", "your",
+    "would", "you", "your", "type", "types", "website",
 }
 
 MAX_CONTEXT_CHARS = 12000
 DEFAULT_TOP_K = 6
+MIN_QUERY_TERM_COVERAGE = 0.5
 
 
 def _tokens(value: str) -> set[str]:
@@ -34,10 +35,17 @@ def _tokens(value: str) -> set[str]:
 
 
 def _score_text(question_tokens: set[str], text: str) -> int:
+    """Score text only when it matches a sufficient share of the question terms."""
     if not question_tokens or not text:
         return 0
-    text_tokens = _tokens(text)
-    return sum(2 if token in text_tokens else 0 for token in question_tokens)
+
+    matched_tokens = question_tokens.intersection(_tokens(text))
+    coverage = len(matched_tokens) / len(question_tokens)
+
+    if coverage < MIN_QUERY_TERM_COVERAGE:
+        return 0
+
+    return len(matched_tokens) * 2
 
 
 def _make_excerpt(text: str, question_tokens: set[str], max_length: int = 900) -> str:
@@ -95,11 +103,20 @@ def retrieve_website_knowledge(
         Product.website_id == website_id
     ).all()
     for product in products:
+        # Include field names so questions such as "What is the price?"
+        # can match the corresponding structured product data.
+        product_fields = [
+            ("Title", product.title),
+            ("Description", product.description),
+            ("Price", product.price),
+            ("Availability", product.availability),
+            ("Rating", product.rating),
+            ("UPC", product.upc),
+        ]
         text = "\n".join(
-            str(part) for part in [
-                product.title, product.description, product.price,
-                product.availability, product.rating, product.upc,
-            ] if part
+            f"{label}: {value}"
+            for label, value in product_fields
+            if value is not None and str(value).strip()
         )
         score = _score_text(question_tokens, text)
         if score:
