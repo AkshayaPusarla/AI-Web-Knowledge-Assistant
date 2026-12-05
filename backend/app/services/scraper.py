@@ -8,7 +8,7 @@ from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 
-from app.services.review_extractor import extract_reviews
+from app.services.review_extractor import extract_reviews, has_review_widget
 
 
 MAX_PRODUCTS_TO_CRAWL = 2
@@ -546,6 +546,48 @@ def validate_page(html, current_url):
         )
 
 
+
+REVIEW_CARD_WAIT_SELECTORS = (
+    ".jdgm-rev, .yotpo-review, .bv-content-item, li.review, "
+    ".woocommerce-review, [data-hook='review'], "
+    "[data-testid*='review-card'], [data-review-id], "
+    ".review-card, .customer-review"
+)
+
+
+def wait_for_review_widget(driver, html, timeout=12):
+    """
+    Wait for a detected third-party review widget to populate its review cards.
+
+    HTTP document readiness does not guarantee that widgets loaded by a
+    separate JavaScript request have finished rendering.
+    """
+    if not has_review_widget(html):
+        return html
+
+    try:
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: current_driver.execute_script(
+                """
+                const selectors = arguments[0];
+                const hasCards = document.querySelector(selectors) !== null;
+                const bodyText = (document.body?.innerText || '').toLowerCase();
+                const explicitlyEmpty =
+                    bodyText.includes('no reviews') ||
+                    bodyText.includes('be the first to review');
+                return hasCards || explicitlyEmpty;
+                """,
+                REVIEW_CARD_WAIT_SELECTORS,
+            )
+        )
+    except (TimeoutException, WebDriverException):
+        print(
+            "Review widget was detected, but no review cards appeared "
+            f"within {timeout} seconds. Continuing with available HTML."
+        )
+
+    return driver.page_source
+
 def extract_page_data(html, page_url):
     """Extract common page content plus structured product metadata."""
     soup = BeautifulSoup(html, "html.parser")
@@ -554,6 +596,7 @@ def extract_page_data(html, page_url):
     product_metadata = extract_product_metadata(soup, page_url)
     images = extract_images(soup, page_url)
     reviews = extract_reviews(soup, page_url)
+    review_widget_detected = has_review_widget(html)
 
     # Keep structured metadata and images already extracted before cleanup.
     for element in soup([
@@ -634,6 +677,7 @@ def extract_page_data(html, page_url):
         "content": content,
         "images": images,
         "reviews": reviews,
+        "review_widget_detected": review_widget_detected,
         "page_type": page_type,
         "product_metadata": product_metadata
     }
@@ -766,6 +810,8 @@ def scrape_product_pages(
             )
 
             wait_for_human_intervention(driver, timeout=180)
+            # Wait for third-party review widgets that load after document.readyState.
+            html = wait_for_review_widget(driver, driver.page_source)
             # Refresh the HTML after any permitted manual interaction.
             html = driver.page_source
 
@@ -914,6 +960,10 @@ def scrape_website(url: str):
         )
 
         print(f"Product links extracted: {len(products)}")
+
+        if page_type == 'product_page':
+            html = wait_for_review_widget(driver, html)
+            soup = BeautifulSoup(html, 'html.parser')
 
         page_data = extract_page_data(html, current_url)
 
