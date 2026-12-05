@@ -386,16 +386,6 @@ def ingest_website(website_id: int, db: Session):
             default_source_url=website.url,
             db=db,
         )
-        reviews_saved = sum(
-            _save_reviews(
-                website_id=website_id,
-                page_id=None,
-                reviews=[],
-                default_source_url=website.url,
-                db=db,
-            )
-            for _ in ()
-        )
         # Count page-level and product-level review upserts separately.
         page_reviews_saved = 0
         for page_url, page_result in pages_to_save:
