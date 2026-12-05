@@ -3,6 +3,9 @@ import re
 from typing import Any
 
 from sqlalchemy.orm import Session
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from app.models.website import Website
 from app.models.scraped_page import ScrapedPage
