@@ -245,7 +245,7 @@ def _save_scraped_page(
     ).first()
 
     # Reuse an older record stored under an equivalent URL alias, such as
-    # /index.html or a trailing-slash variant, instead of creating another row.
+    # /index.html, instead of creating another row.
     if page is None:
         existing_pages = db.query(ScrapedPage).filter(
             ScrapedPage.website_id == website_id,
