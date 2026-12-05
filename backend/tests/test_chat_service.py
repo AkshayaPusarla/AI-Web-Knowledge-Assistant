@@ -64,11 +64,56 @@ class ChatServiceTests(unittest.TestCase):
         self.db.commit()
 
         results = retrieve_website_knowledge(
-            self.db, self.website.id, "golf lesson instructor"
+            self.db, self.website.id, "golf course lesson instructor"
         )
 
         self.assertEqual({item["type"] for item in results}, {"page", "product", "review"})
         self.assertTrue(all(item["score"] > 0 for item in results))
+
+    def test_filters_records_that_only_match_product_name(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="All products",
+            content="A Light in the Attic £51.77 In stock.",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light-in-the-attic",
+            price="£51.77",
+            availability="In stock",
+        ))
+        self.db.commit()
+
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What is the delivery time and return policy for A Light in the Attic?",
+        )
+
+        self.assertEqual(results, [])
+
+    def test_product_field_labels_help_retrieve_price_and_availability(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light-in-the-attic",
+            price="£51.77",
+            availability="In stock",
+        ))
+        self.db.commit()
+
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What is the price and availability of A Light in the Attic?",
+        )
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["type"], "product")
+        self.assertIn("Price: £51.77", results[0]["text"])
+        self.assertIn("Availability: In stock", results[0]["text"])
 
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
