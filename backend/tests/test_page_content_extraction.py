@@ -140,5 +140,53 @@ class PageContentExtractionTests(unittest.TestCase):
         self.assertIn("Available now.", result["content"])
 
 
+    def test_extracts_product_fields_and_internal_links_without_json_ld(self):
+        html = """
+        <html>
+          <head><title>Sample Laptop | Store</title></head>
+          <body>
+            <main>
+              <h1>Sample Laptop</h1>
+              <p>Add to cart</p>
+              <p>Customer reviews</p>
+              <div itemprop="description">
+                A lightweight laptop with 16 GB memory and 512 GB storage.
+              </div>
+              <div class="priceView-customer-price">$899.99</div>
+              <div class="availability">In stock</div>
+              <span aria-label="4.6 out of 5 stars"></span>
+              <div class="product-image">
+                <img src="/images/laptop-front.jpg" alt="Sample Laptop front">
+              </div>
+              <section id="specifications">
+                <h2>Specifications</h2>
+                <p>Memory: 16 GB</p>
+                <p>Storage: 512 GB</p>
+                <a href="/support/shipping">Shipping information</a>
+              </section>
+            </main>
+          </body>
+        </html>
+        """
+
+        result = extract_page_data(html, "https://store.example.test/product/laptop")
+
+        self.assertEqual(result["page_type"], "product_page")
+        metadata = result["product_metadata"]
+        self.assertEqual(metadata["name"], "Sample Laptop")
+        self.assertIn("lightweight laptop", metadata["description"])
+        self.assertIn("$899.99", metadata["price"])
+        self.assertEqual(metadata["availability"], "In stock")
+        self.assertEqual(metadata["rating_value"], "4.6")
+        self.assertEqual(
+            metadata["images"],
+            ["https://store.example.test/images/laptop-front.jpg"],
+        )
+        self.assertIn("Memory: 16 GB", result["content"])
+        self.assertIn(
+            "https://store.example.test/support/shipping",
+            result["internal_links"],
+        )
+
 if __name__ == "__main__":
     unittest.main()
