@@ -859,6 +859,68 @@ def _print_product_page_diagnostics(driver, html):
     print("-------------------------------")
 
 
+def _click_product_link_from_category(driver, product_url, timeout=25):
+    """
+    Retry product navigation by clicking the matching link in the current
+    category page. This preserves the browser session and any site-selected
+    locale/cookies when a direct URL navigation returns to the category page.
+    """
+    original_handles = list(driver.window_handles)
+
+    clicked = driver.execute_script(
+        """
+        const target = new URL(arguments[0], window.location.href);
+        const links = Array.from(document.querySelectorAll("a[href]"));
+        const link = links.find((anchor) => {
+            try {
+                const candidate = new URL(anchor.href, window.location.href);
+                return candidate.hostname === target.hostname &&
+                       candidate.pathname.replace(/\\/$/, "") ===
+                       target.pathname.replace(/\\/$/, "");
+            } catch (_) {
+                return false;
+            }
+        });
+        if (!link) return false;
+        link.scrollIntoView({ block: "center" });
+        link.click();
+        return true;
+        """,
+        product_url,
+    )
+
+    if not clicked:
+        return False
+
+    try:
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: (
+                len(current_driver.window_handles) > len(original_handles)
+                or detect_page_type(
+                    BeautifulSoup(current_driver.page_source, "html.parser"),
+                    current_driver.current_url,
+                ) == "product_page"
+            )
+        )
+
+        new_handles = [
+            handle for handle in driver.window_handles
+            if handle not in original_handles
+        ]
+        if new_handles:
+            driver.switch_to.window(new_handles[-1])
+
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: detect_page_type(
+                BeautifulSoup(current_driver.page_source, "html.parser"),
+                current_driver.current_url,
+            ) == "product_page"
+        )
+        return True
+    except TimeoutException:
+        return False
+
+
 def scrape_product_pages(
     driver,
     products,
@@ -866,13 +928,16 @@ def scrape_product_pages(
     limit=MAX_PRODUCTS_TO_CRAWL
 ):
     """
-    Visit up to `limit` product pages using the existing Selenium session.
-    Failed pages are recorded and do not stop the remaining products.
+    Visit a bounded number of product pages.
+
+    Direct navigation is attempted first. If the site redirects the browser
+    back to its category/search page, retry by clicking the matching product
+    link in the existing category page and preserving the current session.
     """
     product_details = []
     selected_products = products[:limit]
 
-    print("\n========== AUTOMATIC PRODUCT PAGE CRAWLING ==========")
+    print("\\n========== AUTOMATIC PRODUCT PAGE CRAWLING ==========")
     print(f"Products found: {len(products)}")
     print(f"Products selected for crawling: {len(selected_products)}")
 
@@ -880,7 +945,7 @@ def scrape_product_pages(
         product_url = product["url"]
         product_name = product["name"]
 
-        print(f"\n[{index}/{len(selected_products)}] Opening: {product_name}")
+        print(f"\\n[{index}/{len(selected_products)}] Opening: {product_name}")
         print(f"Product URL: {product_url}")
 
         if not _same_host(category_url, product_url):
@@ -893,14 +958,29 @@ def scrape_product_pages(
             html = _navigate_with_timeout(
                 driver, product_url, label=f"product {index}"
             )
-
             wait_for_human_intervention(driver, timeout=180)
-            # Wait for third-party review widgets that load after document.readyState.
-            html = wait_for_review_widget(driver, driver.page_source)
-            # Refresh the HTML after any permitted manual interaction.
-            html = driver.page_source
 
             current_url = _normalise_url(driver.current_url)
+            page_data = extract_page_data(driver.page_source, current_url)
+
+            if page_data.get("page_type") != "product_page":
+                print(
+                    "Direct navigation did not reach a product page. "
+                    "Trying the product link from the category page..."
+                )
+                if not _click_product_link_from_category(
+                    driver, product_url, timeout=25
+                ):
+                    raise Exception(
+                        "Direct navigation returned to a non-product page, "
+                        "and clicking the product link did not open its detail page."
+                    )
+
+            wait_for_human_intervention(driver, timeout=180)
+            html = wait_for_dynamic_content(driver, timeout=20)
+            html = wait_for_review_widget(driver, html)
+            current_url = _normalise_url(driver.current_url)
+
             if not _same_host(category_url, current_url):
                 raise Exception(
                     "The product page redirected to a different website host."
@@ -908,7 +988,6 @@ def scrape_product_pages(
 
             html = driver.page_source
             validate_page(html, current_url)
-
             page_data = extract_page_data(html, current_url)
 
             if not _is_meaningful_product_page(page_data, current_url):
@@ -926,6 +1005,7 @@ def scrape_product_pages(
             print("Product page scraped successfully.")
             print(f"Title: {page_data['title']}")
             print(f"Product name: {page_data['main_heading']}")
+            print(f"Internal links: {len(page_data['internal_links'])}")
             print(f"Images: {len(page_data['images'])}")
             print(f"Reviews extracted: {len(page_data['reviews'])}")
 
@@ -942,7 +1022,6 @@ def scrape_product_pages(
                 "scrape_error": error_message
             })
 
-            # Avoid repeating long waits if ChromeDriver itself stopped responding.
             if (
                 "HTTPConnectionPool" in error_message
                 or "Read timed out" in error_message
@@ -959,7 +1038,7 @@ def scrape_product_pages(
     )
     failed = len(product_details) - successful
 
-    print("\n========== PRODUCT CRAWLING SUMMARY ==========")
+    print("\\n========== PRODUCT CRAWLING SUMMARY ==========")
     print(f"Successfully scraped: {successful}")
     print(f"Failed or skipped: {failed}")
 
