@@ -40,9 +40,10 @@ HTTP_HEADERS = {
 
 
 class WebsiteAccessError(Exception):
-    def __init__(self, message, access_status="failed"):
+    def __init__(self, message, access_status="failed", status_code=None):
         super().__init__(message)
         self.access_status = access_status
+        self.status_code = status_code
 
 
 def _write_access_log(
@@ -500,7 +501,9 @@ def access_website(url: str, website_id: int, db):
                 db, website_id, "httpx", "login_required",
                 status_code, final_url, message
             )
-            raise WebsiteAccessError(message, "login_required")
+            raise WebsiteAccessError(
+                message, "login_required", status_code=status_code
+            )
 
         if status_code in (403, 429):
             message = f"HTTP {status_code}: access denied or rate limited."
@@ -508,7 +511,11 @@ def access_website(url: str, website_id: int, db):
                 db, website_id, "httpx", "blocked",
                 status_code, final_url, message
             )
-            raise WebsiteAccessError(message, "blocked")
+            raise WebsiteAccessError(
+                message,
+                "rate_limited" if status_code == 429 else "blocked",
+                status_code=status_code,
+            )
 
         if status_code >= 400:
             httpx_error = f"HTTP {status_code} returned by the website."
