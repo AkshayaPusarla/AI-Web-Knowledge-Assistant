@@ -7,7 +7,12 @@ class FakeDriver:
     def __init__(self):
         self.current_url = "https://store.example.test/site/searchpage.jsp?st=laptop"
         self.page_source = """
-        <html><body><main><h1>Search results</h1></main></body></html>
+        <html><body><main>
+          <h1>Search results</h1>
+          <a href="https://store.example.test/product/sample-laptop">
+            Sample Laptop
+          </a>
+        </main></body></html>
         """
         self.window_handles = ["main"]
 
