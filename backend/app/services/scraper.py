@@ -1,6 +1,6 @@
 import json
 import re
-from urllib.parse import urldefrag, urljoin, urlparse
+from urllib.parse import urldefrag, urljoin, urlparse, urlunparse
 
 from bs4 import BeautifulSoup
 from selenium import webdriver
@@ -8,7 +8,7 @@ from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 
-from app.services.review_extractor import extract_reviews
+from app.services.review_extractor import extract_reviews, has_review_widget
 
 
 MAX_PRODUCTS_TO_CRAWL = 2
@@ -32,6 +32,65 @@ def _same_host(url_a, url_b):
     host_a = (urlparse(url_a).hostname or "").lower()
     host_b = (urlparse(url_b).hostname or "").lower()
     return bool(host_a and host_b and host_a == host_b)
+
+
+def extract_internal_links(soup, page_url):
+    """
+    Discover unique, crawlable links on the same hostname as page_url.
+
+    This function only discovers links. It does not request them; every
+    discovered URL must still pass its own robots.txt and access checks.
+    """
+    excluded_extensions = {
+        ".7z", ".avi", ".css", ".csv", ".doc", ".docx", ".eot",
+        ".gif", ".ico", ".jpeg", ".jpg", ".js", ".json", ".m4a",
+        ".m4v", ".mov", ".mp3", ".mp4", ".mpeg", ".mpg", ".pdf",
+        ".png", ".ppt", ".pptx", ".rar", ".rss", ".svg", ".tar",
+        ".tgz", ".ttf", ".txt", ".wav", ".webm", ".webp", ".woff",
+        ".woff2", ".xls", ".xlsx", ".xml", ".zip",
+    }
+    excluded_path_segments = {
+        "account", "accounts", "cart", "checkout", "login", "logout",
+        "register", "signin", "signout",
+    }
+
+    links = []
+    seen = set()
+    source = urlparse(page_url)
+    source_path = source.path.rstrip("/") or "/"
+    source_url = urlunparse(source._replace(path=source_path, fragment=""))
+
+    for anchor in soup.find_all("a", href=True):
+        href = (anchor.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+
+        target_url = _normalise_url(href, page_url)
+        parsed = urlparse(target_url)
+
+        if not _is_http_url(target_url) or not _same_host(page_url, target_url):
+            continue
+        if parsed.username or parsed.password:
+            continue
+
+        path = parsed.path.rstrip("/") or "/"
+        normalised_target = urlunparse(parsed._replace(path=path, fragment=""))
+
+        if normalised_target == source_url or normalised_target in seen:
+            continue
+
+        segments = {segment.lower() for segment in path.split("/") if segment}
+        if segments.intersection(excluded_path_segments):
+            continue
+
+        suffix = path.lower().rsplit("/", 1)[-1]
+        if any(suffix.endswith(extension) for extension in excluded_extensions):
+            continue
+
+        seen.add(normalised_target)
+        links.append(normalised_target)
+
+    return links
 
 
 def _schema_types(value):
@@ -90,7 +149,126 @@ def extract_product_metadata(soup, page_url):
         # expose the title, price, availability, rating and UPC in HTML.
         product_main = soup.select_one(".product_main")
         if not product_main:
-            return None
+            # Generic ecommerce fallback for product pages without Product
+            # JSON-LD. Keep it gated by page classification so category cards
+            # are never mistaken for one product.
+            if detect_page_type(soup, page_url) != "product_page":
+                return None
+
+            def first_element(selectors):
+                for selector in selectors:
+                    element = soup.select_one(selector)
+                    if element:
+                        return element
+                return None
+
+            def element_value(element):
+                if not element:
+                    return None
+                return (
+                    element.get("content")
+                    or element.get("value")
+                    or element.get_text(" ", strip=True)
+                    or None
+                )
+
+            name_element = first_element([
+                "h1",
+                "[itemprop='name']",
+                "[data-testid*='product-title']",
+                "[class*='sku-title']",
+                "[class*='product-title']",
+            ])
+            name = element_value(name_element)
+            if not name:
+                return None
+
+            description_element = first_element([
+                "[itemprop='description']",
+                "[data-testid*='description']",
+                "[class*='product-description']",
+                "[class*='productDescription']",
+                "#description",
+                ".description",
+            ])
+            description = element_value(description_element)
+
+            price_element = first_element([
+                "meta[property='product:price:amount']",
+                "meta[itemprop='price']",
+                "[itemprop='price']",
+                "[data-testid*='price']",
+                ".priceView-customer-price",
+                "[class*='priceView']",
+                "[class*='product-price']",
+                ".price",
+            ])
+            price = element_value(price_element)
+
+            availability_element = first_element([
+                "[itemprop='availability']",
+                "[data-testid*='availability']",
+                "[class*='availability']",
+                "[class*='fulfillment']",
+            ])
+            availability = element_value(availability_element)
+
+            rating_element = first_element([
+                "[itemprop='ratingValue']",
+                "[aria-label*='out of 5']",
+                "[aria-label*='stars']",
+                "[class*='rating']",
+            ])
+            rating_text = (
+                rating_element.get("content")
+                or rating_element.get("aria-label")
+                or rating_element.get_text(" ", strip=True)
+                if rating_element else None
+            )
+            rating_match = re.search(
+                r"([0-5](?:\.[0-9]+)?)", rating_text or ""
+            )
+            rating_value = rating_match.group(1) if rating_match else None
+
+            brand_element = first_element([
+                "[itemprop='brand']",
+                "[data-testid*='brand']",
+                "[class*='product-brand']",
+            ])
+            sku_element = first_element([
+                "[itemprop='sku']",
+                "[data-testid*='sku']",
+                "[class*='sku']",
+            ])
+
+            image_elements = soup.select(
+                "[class*='product-image'] img, "
+                "[class*='productImage'] img, "
+                "[class*='gallery'] img, "
+                "[data-testid*='product-image'] img"
+            )
+            image_urls = []
+            for image in image_elements:
+                source = image.get("src") or image.get("data-src")
+                if source:
+                    image_url = _normalise_url(source, page_url)
+                    if _is_http_url(image_url) and image_url not in image_urls:
+                        image_urls.append(image_url)
+
+            return {
+                "name": name,
+                "description": description,
+                "brand": element_value(brand_element),
+                "sku": element_value(sku_element),
+                "mpn": None,
+                "product_url": page_url,
+                "images": image_urls,
+                "price": price,
+                "price_currency": None,
+                "availability": availability,
+                "rating_value": rating_value,
+                "review_count": None,
+            }
 
         name_element = product_main.find("h1")
         name = name_element.get_text(" ", strip=True) if name_element else None
@@ -389,6 +567,17 @@ def detect_page_type(soup, url):
     if len(books_to_scrape_cards) >= 1:
         return "category_page"
 
+    # Product-detail URL paths are a useful supporting signal when a site
+    # does not publish Product JSON-LD. Require an H1 and at least one
+    # product-specific indicator to avoid classifying arbitrary URLs as products.
+    product_path = (urlparse(url).path or "").lower()
+    if (
+        any(segment in product_path for segment in ("/product/", "/products/"))
+        and soup.find("h1")
+        and product_score >= 1
+    ):
+        return "product_page"
+
     # A product detail page has stronger evidence than a search URL.
     if product_schema or product_score >= 2:
         return "product_page"
@@ -546,6 +735,48 @@ def validate_page(html, current_url):
         )
 
 
+
+REVIEW_CARD_WAIT_SELECTORS = (
+    ".jdgm-rev, .yotpo-review, .bv-content-item, li.review, "
+    ".woocommerce-review, [data-hook='review'], "
+    "[data-testid*='review-card'], [data-review-id], "
+    ".review-card, .customer-review"
+)
+
+
+def wait_for_review_widget(driver, html, timeout=12):
+    """
+    Wait for a detected third-party review widget to populate its review cards.
+
+    HTTP document readiness does not guarantee that widgets loaded by a
+    separate JavaScript request have finished rendering.
+    """
+    if not has_review_widget(html):
+        return html
+
+    try:
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: current_driver.execute_script(
+                """
+                const selectors = arguments[0];
+                const hasCards = document.querySelector(selectors) !== null;
+                const bodyText = (document.body?.innerText || '').toLowerCase();
+                const explicitlyEmpty =
+                    bodyText.includes('no reviews') ||
+                    bodyText.includes('be the first to review');
+                return hasCards || explicitlyEmpty;
+                """,
+                REVIEW_CARD_WAIT_SELECTORS,
+            )
+        )
+    except (TimeoutException, WebDriverException):
+        print(
+            "Review widget was detected, but no review cards appeared "
+            f"within {timeout} seconds. Continuing with available HTML."
+        )
+
+    return driver.page_source
+
 def extract_page_data(html, page_url):
     """Extract common page content plus structured product metadata."""
     soup = BeautifulSoup(html, "html.parser")
@@ -554,13 +785,10 @@ def extract_page_data(html, page_url):
     product_metadata = extract_product_metadata(soup, page_url)
     images = extract_images(soup, page_url)
     reviews = extract_reviews(soup, page_url)
+    review_widget_detected = has_review_widget(html)
+    internal_links = extract_internal_links(soup, page_url)
 
     # Keep structured metadata and images already extracted before cleanup.
-    for element in soup([
-        "script", "style", "nav", "header", "footer"
-    ]):
-        element.decompose()
-
     title = soup.title.get_text(strip=True) if soup.title else None
 
     meta = soup.find("meta", attrs={"name": "description"})
@@ -575,40 +803,73 @@ def extract_page_data(html, page_url):
         if heading.get_text(strip=True)
     ))
 
-    paragraphs = list(dict.fromkeys(
-        p.get_text(" ", strip=True)
-        for p in soup.find_all("p")
-        if p.get_text(strip=True)
-    ))
+    # Prefer a real content container. Books to Scrape does not use a <main>
+    # element: its catalogue content is inside the Bootstrap content column,
+    # while the category menu lives in a separate sidebar.
+    content_root = None
+    for selector in (
+        "main",
+        '[role="main"]',
+        "#main-content",
+        ".main-content",
+        "#content_inner",
+        "#content",
+        ".page-content",
+        ".col-sm-8.col-md-9",
+    ):
+        content_root = soup.select_one(selector)
+        if content_root:
+            break
 
-    # Some JavaScript-driven sites (including quotes.toscrape.com/js)
-    # place their main content in div/span elements rather than paragraphs.
-    # Extract those quote cards explicitly so they are not lost.
-    quote_blocks = []
-    for quote in soup.select(".quote"):
-        quote_text = quote.select_one(".text")
-        if not quote_text:
+    if content_root is None:
+        content_root = soup.body or soup
+
+    # Remove interface and navigation elements from the selected content area.
+    # Keep product cards and their descriptive text intact.
+    unwanted_content_selectors = (
+        "script",
+        "style",
+        "noscript",
+        "template",
+        "nav",
+        "header",
+        "footer",
+        "aside",
+        "form",
+        '[role="navigation"]',
+        '[aria-label*="navigation" i]',
+        ".side_categories",
+        ".breadcrumb",
+        ".navbar",
+        ".site-navigation",
+        ".main-navigation",
+        ".sidebar",
+        '[class*="sidebar"]',
+        '[id*="sidebar"]',
+        ".pager",
+        ".pagination",
+        "button",
+        '[role="button"]',
+        "input",
+        "select",
+        "textarea",
+    )
+    for element in content_root.select(", ".join(unwanted_content_selectors)):
+        element.decompose()
+
+    content_lines = []
+    raw_content = content_root.get_text("\n", strip=True)
+    for raw_line in raw_content.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
             continue
 
-        quote_value = quote_text.get_text(" ", strip=True)
-        author_element = quote.select_one(".author")
-        author = (
-            author_element.get_text(" ", strip=True)
-            if author_element else None
-        )
-        if quote_value:
-            quote_blocks.append(
-                f'"{quote_value}" — {author}' if author else f'"{quote_value}"'
-            )
+        # Remove only consecutive duplicates. Repeated values elsewhere
+        # may be meaningful (for example, identical prices on different cards).
+        if not content_lines or line != content_lines[-1]:
+            content_lines.append(line)
 
-    # Include quote text in the same content field used by ingestion/RAG.
-    paragraphs.extend(item for item in quote_blocks if item not in paragraphs)
-
-    # Product pages often put their description and specifications in
-    # structured data or non-paragraph elements. Keep visible body text too.
-    body_text = ""
-    if soup.body:
-        body_text = soup.body.get_text(" ", strip=True)
+    content = "\n".join(content_lines)
 
     if product_metadata:
         if not description:
@@ -616,15 +877,11 @@ def extract_page_data(html, page_url):
         if not main_heading:
             main_heading = product_metadata.get("name")
 
-    content_parts = paragraphs[:]
-    if product_metadata and product_metadata.get("description"):
-        structured_description = product_metadata["description"]
-        if structured_description not in content_parts:
-            content_parts.insert(0, structured_description)
-
-    content = "\n".join(content_parts)
-    if not content and body_text:
-        content = body_text
+        structured_description = product_metadata.get("description")
+        if structured_description and structured_description not in content:
+            content = (
+                structured_description + ("\n" + content if content else "")
+            )
 
     return {
         "title": title,
@@ -634,6 +891,8 @@ def extract_page_data(html, page_url):
         "content": content,
         "images": images,
         "reviews": reviews,
+        "review_widget_detected": review_widget_detected,
+        "internal_links": internal_links,
         "page_type": page_type,
         "product_metadata": product_metadata
     }
@@ -730,6 +989,89 @@ def _print_product_page_diagnostics(driver, html):
     print("-------------------------------")
 
 
+def _click_product_link_from_category(
+    driver,
+    product_url,
+    category_url=None,
+    timeout=25,
+):
+    """
+    Retry product navigation by clicking its category-page link.
+
+    If a previous product attempt left the browser on a product page, reload
+    the original category page first so the next product link is available.
+    """
+    current_page_type = detect_page_type(
+        BeautifulSoup(driver.page_source, "html.parser"),
+        driver.current_url,
+    )
+    if current_page_type != "category_page":
+        if not category_url:
+            return False
+        _navigate_with_timeout(
+            driver,
+            category_url,
+            label="category page before product-link fallback",
+        )
+        wait_for_human_intervention(driver, timeout=180)
+        wait_for_category_content(driver, timeout=30)
+
+    original_handles = list(driver.window_handles)
+
+    clicked = driver.execute_script(
+        """
+        const target = new URL(arguments[0], window.location.href);
+        const links = Array.from(document.querySelectorAll("a[href]"));
+        const link = links.find((anchor) => {
+            try {
+                const candidate = new URL(anchor.href, window.location.href);
+                return candidate.hostname === target.hostname &&
+                       candidate.pathname.replace(/\\/$/, "") ===
+                       target.pathname.replace(/\\/$/, "");
+            } catch (_) {
+                return false;
+            }
+        });
+        if (!link) return false;
+        link.scrollIntoView({ block: "center" });
+        link.click();
+        return true;
+        """,
+        product_url,
+    )
+
+    if not clicked:
+        return False
+
+    try:
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: (
+                len(current_driver.window_handles) > len(original_handles)
+                or detect_page_type(
+                    BeautifulSoup(current_driver.page_source, "html.parser"),
+                    current_driver.current_url,
+                ) == "product_page"
+            )
+        )
+
+        new_handles = [
+            handle for handle in driver.window_handles
+            if handle not in original_handles
+        ]
+        if new_handles:
+            driver.switch_to.window(new_handles[-1])
+
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: detect_page_type(
+                BeautifulSoup(current_driver.page_source, "html.parser"),
+                current_driver.current_url,
+            ) == "product_page"
+        )
+        return True
+    except TimeoutException:
+        return False
+
+
 def scrape_product_pages(
     driver,
     products,
@@ -737,8 +1079,11 @@ def scrape_product_pages(
     limit=MAX_PRODUCTS_TO_CRAWL
 ):
     """
-    Visit up to `limit` product pages using the existing Selenium session.
-    Failed pages are recorded and do not stop the remaining products.
+    Visit a bounded number of product pages.
+
+    Direct navigation is attempted first. If the site redirects the browser
+    back to its category/search page, retry by clicking the matching product
+    link in the existing category page and preserving the current session.
     """
     product_details = []
     selected_products = products[:limit]
@@ -764,12 +1109,32 @@ def scrape_product_pages(
             html = _navigate_with_timeout(
                 driver, product_url, label=f"product {index}"
             )
-
             wait_for_human_intervention(driver, timeout=180)
-            # Refresh the HTML after any permitted manual interaction.
-            html = driver.page_source
 
             current_url = _normalise_url(driver.current_url)
+            page_data = extract_page_data(driver.page_source, current_url)
+
+            if page_data.get("page_type") != "product_page":
+                print(
+                    "Direct navigation did not reach a product page. "
+                    "Trying the product link from the category page..."
+                )
+                if not _click_product_link_from_category(
+                    driver,
+                    product_url,
+                    category_url=category_url,
+                    timeout=25,
+                ):
+                    raise Exception(
+                        "Direct navigation returned to a non-product page, "
+                        "and clicking the product link did not open its detail page."
+                    )
+
+            wait_for_human_intervention(driver, timeout=180)
+            html = wait_for_dynamic_content(driver, timeout=20)
+            html = wait_for_review_widget(driver, html)
+            current_url = _normalise_url(driver.current_url)
+
             if not _same_host(category_url, current_url):
                 raise Exception(
                     "The product page redirected to a different website host."
@@ -777,7 +1142,6 @@ def scrape_product_pages(
 
             html = driver.page_source
             validate_page(html, current_url)
-
             page_data = extract_page_data(html, current_url)
 
             if not _is_meaningful_product_page(page_data, current_url):
@@ -795,6 +1159,7 @@ def scrape_product_pages(
             print("Product page scraped successfully.")
             print(f"Title: {page_data['title']}")
             print(f"Product name: {page_data['main_heading']}")
+            print(f"Internal links: {len(page_data['internal_links'])}")
             print(f"Images: {len(page_data['images'])}")
             print(f"Reviews extracted: {len(page_data['reviews'])}")
 
@@ -811,7 +1176,6 @@ def scrape_product_pages(
                 "scrape_error": error_message
             })
 
-            # Avoid repeating long waits if ChromeDriver itself stopped responding.
             if (
                 "HTTPConnectionPool" in error_message
                 or "Read timed out" in error_message
@@ -857,7 +1221,7 @@ def wait_for_dynamic_content(driver, timeout=25):
     return driver.page_source
 
 
-def scrape_website(url: str):
+def scrape_website(url: str, crawl_products: bool = True):
     options = Options()
 
     # Do not wait for every image, analytics call, or third-party resource.
@@ -915,10 +1279,14 @@ def scrape_website(url: str):
 
         print(f"Product links extracted: {len(products)}")
 
+        if page_type == 'product_page':
+            html = wait_for_review_widget(driver, html)
+            soup = BeautifulSoup(html, 'html.parser')
+
         page_data = extract_page_data(html, current_url)
 
         product_details = []
-        if page_type == "category_page" and products:
+        if crawl_products and page_type == "category_page" and products:
             product_details = scrape_product_pages(
                 driver=driver,
                 products=products,
