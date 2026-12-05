@@ -989,12 +989,33 @@ def _print_product_page_diagnostics(driver, html):
     print("-------------------------------")
 
 
-def _click_product_link_from_category(driver, product_url, timeout=25):
+def _click_product_link_from_category(
+    driver,
+    product_url,
+    category_url=None,
+    timeout=25,
+):
     """
-    Retry product navigation by clicking the matching link in the current
-    category page. This preserves the browser session and any site-selected
-    locale/cookies when a direct URL navigation returns to the category page.
+    Retry product navigation by clicking its category-page link.
+
+    If a previous product attempt left the browser on a product page, reload
+    the original category page first so the next product link is available.
     """
+    current_page_type = detect_page_type(
+        BeautifulSoup(driver.page_source, "html.parser"),
+        driver.current_url,
+    )
+    if current_page_type != "category_page":
+        if not category_url:
+            return False
+        _navigate_with_timeout(
+            driver,
+            category_url,
+            label="category page before product-link fallback",
+        )
+        wait_for_human_intervention(driver, timeout=180)
+        wait_for_category_content(driver, timeout=30)
+
     original_handles = list(driver.window_handles)
 
     clicked = driver.execute_script(
@@ -1099,7 +1120,10 @@ def scrape_product_pages(
                     "Trying the product link from the category page..."
                 )
                 if not _click_product_link_from_category(
-                    driver, product_url, timeout=25
+                    driver,
+                    product_url,
+                    category_url=category_url,
+                    timeout=25,
                 ):
                     raise Exception(
                         "Direct navigation returned to a non-product page, "
