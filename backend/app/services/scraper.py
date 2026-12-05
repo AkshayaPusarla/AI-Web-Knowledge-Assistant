@@ -689,9 +689,9 @@ def extract_page_data(html, page_url):
 
     content_lines = []
     if content_root:
-        raw_content = content_root.get_text("\\n", strip=True)
+        raw_content = content_root.get_text("\n", strip=True)
         for raw_line in raw_content.splitlines():
-            line = re.sub(r"\\s+", " ", raw_line).strip()
+            line = re.sub(r"\s+", " ", raw_line).strip()
             if not line:
                 continue
 
@@ -700,7 +700,7 @@ def extract_page_data(html, page_url):
             if not content_lines or line != content_lines[-1]:
                 content_lines.append(line)
 
-    content = "\\n".join(content_lines)
+    content = "\n".join(content_lines)
 
     if product_metadata:
         if not description:
@@ -711,7 +711,7 @@ def extract_page_data(html, page_url):
         structured_description = product_metadata.get("description")
         if structured_description and structured_description not in content:
             content = (
-                structured_description + ("\\n" + content if content else "")
+                structured_description + ("\n" + content if content else "")
             )
 
     return {
