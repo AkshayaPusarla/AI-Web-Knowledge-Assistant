@@ -246,6 +246,23 @@ def _save_scraped_page(
         ScrapedPage.page_url == page_url,
     ).first()
 
+    # Reuse an older record stored under an equivalent URL alias, such as
+    # /index.html or a trailing-slash variant, instead of creating another row.
+    if page is None:
+        existing_pages = db.query(ScrapedPage).filter(
+            ScrapedPage.website_id == website_id,
+        ).all()
+        page = next(
+            (
+                existing_page
+                for existing_page in existing_pages
+                if _canonicalize_page_url(existing_page.page_url) == page_url
+            ),
+            None,
+        )
+        if page is not None:
+            page.page_url = page_url
+
     if page is None:
         page = ScrapedPage(
             website_id=website_id,
@@ -279,6 +296,67 @@ def _save_scraped_page(
         ))
 
     return page, len([image for image in images if image.get("image_url")])
+
+
+def _merge_duplicate_page_url_records(
+    website_id: int,
+    db: Session,
+) -> int:
+    """
+    Consolidate legacy page rows that now resolve to the same canonical URL.
+
+    Existing images and page-linked reviews are reassigned to the retained
+    page before duplicate ScrapedPage rows are deleted.
+    """
+    pages = (
+        db.query(ScrapedPage)
+        .filter(ScrapedPage.website_id == website_id)
+        .order_by(ScrapedPage.id.asc())
+        .all()
+    )
+
+    pages_by_url = {}
+    for page in pages:
+        canonical_url = _canonicalize_page_url(page.page_url)
+        pages_by_url.setdefault(canonical_url, []).append(page)
+
+    removed_count = 0
+
+    for canonical_url, matching_pages in pages_by_url.items():
+        if len(matching_pages) < 2:
+            if matching_pages[0].page_url != canonical_url:
+                matching_pages[0].page_url = canonical_url
+            continue
+
+        keeper = next(
+            (
+                page for page in matching_pages
+                if page.page_url == canonical_url
+            ),
+            matching_pages[0],
+        )
+        keeper.page_url = canonical_url
+
+        for duplicate in matching_pages:
+            if duplicate.id == keeper.id:
+                continue
+
+            db.query(WebsiteImage).filter(
+                WebsiteImage.page_id == duplicate.id
+            ).update(
+                {WebsiteImage.page_id: keeper.id},
+                synchronize_session=False,
+            )
+            db.query(Review).filter(
+                Review.page_id == duplicate.id
+            ).update(
+                {Review.page_id: keeper.id},
+                synchronize_session=False,
+            )
+            db.delete(duplicate)
+            removed_count += 1
+
+    return removed_count
 
 
 def _crawl_internal_pages(
@@ -432,6 +510,12 @@ def ingest_website(website_id: int, db: Session):
                 ):
                     product_reviews.extend(product_detail.get("reviews") or [])
 
+        # Clean up equivalent URL aliases left by earlier ingestion runs.
+        duplicate_pages_removed = _merge_duplicate_page_url_records(
+            website_id=website_id,
+            db=db,
+        )
+
         products_saved = _save_products(
             website_id=website_id,
             product_details=all_product_details,
@@ -494,6 +578,7 @@ def ingest_website(website_id: int, db: Session):
             "title": root_result.get("title"),
             "pages_crawled": len(pages_to_save),
             "pages_failed": child_pages_failed,
+            "duplicate_pages_removed": duplicate_pages_removed,
             "images_saved": images_saved,
             "products_saved": products_saved,
             "reviews_found": len(page_reviews) + len(product_reviews),
