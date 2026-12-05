@@ -8,6 +8,8 @@ from sqlalchemy.pool import StaticPool
 from app.database.database import Base
 from app.models.website import Website
 from app.models.review import Review
+from app.models.scraped_page import ScrapedPage
+from app.models.website_image import WebsiteImage
 from app.services.ingestion import ingest_website
 
 
@@ -156,12 +158,24 @@ class ReviewPersistenceTests(unittest.TestCase):
             "product_details": [
                 {
                     "url": product_url,
+                    "title": "Example item | Example Store",
                     "main_heading": "Example item",
                     "description": "A useful product description.",
+                    "headings": ["Example item", "Specifications"],
+                    "content": "Example item\\nA useful product description.\\nWeight: 2 kg\\nUseful product detail content.",
+                    "internal_links": ["https://example.test/products/item-1/specifications"],
+                    "images": [
+                        {
+                            "image_url": "https://example.test/images/item-1.jpg",
+                            "alt_text": "Example item front view",
+                            "caption": "Front view",
+                        }
+                    ],
                     "product_metadata": {
                         "name": "Example item",
                         "product_url": product_url,
                         "description": "A useful product description.",
+                        "images": ["https://example.test/images/item-1.jpg"],
                     },
                     "reviews": [
                         {
@@ -195,6 +209,21 @@ class ReviewPersistenceTests(unittest.TestCase):
         self.assertEqual(saved[0].review_text, "This product works very well.")
         self.assertEqual(saved[0].source_url, product_url)
         self.assertIsNone(saved[0].page_id)
+
+        detail_page = self.db.query(ScrapedPage).filter(
+            ScrapedPage.website_id == self.website.id,
+            ScrapedPage.page_url == product_url,
+        ).first()
+        self.assertIsNotNone(detail_page)
+        self.assertIn("Weight: 2 kg", detail_page.content)
+        self.assertIn("Specifications", detail_page.headings)
+
+        saved_images = self.db.query(WebsiteImage).filter(
+            WebsiteImage.page_id == detail_page.id
+        ).all()
+        self.assertEqual(len(saved_images), 1)
+        self.assertEqual(saved_images[0].alt_text, "Example item front view")
+        self.assertEqual(response["product_detail_pages_saved"], 1)
         self.assertEqual(response["page_reviews_found"], 0)
         self.assertEqual(response["product_reviews_found"], 1)
         self.assertEqual(response["reviews_saved"], 1)
