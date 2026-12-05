@@ -123,5 +123,49 @@ class ChatServiceTests(unittest.TestCase):
             chat_with_website(self.db, 9999, "What is available?")
 
 
+    def test_generate_grounded_answer_calls_groq_with_selected_model(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="The venue has 18 holes.")
+            )]
+        )
+
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-key",
+            "GROQ_MODEL": "openai/gpt-oss-20b",
+        }):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+
+                answer = generate_grounded_answer(
+                    "How many holes?",
+                    [{
+                        "type": "page",
+                        "title": "Course details",
+                        "url": "https://example.test/course",
+                        "excerpt": "The venue has 18 holes.",
+                    }],
+                )
+
+        self.assertEqual(answer, "The venue has 18 holes.")
+        call_kwargs = groq_client.return_value.chat.completions.create.call_args.kwargs
+        self.assertEqual(call_kwargs["model"], "openai/gpt-oss-20b")
+        self.assertEqual(call_kwargs["messages"][0]["role"], "system")
+        self.assertIn("ONLY", call_kwargs["messages"][0]["content"])
+        self.assertIn("The venue has 18 holes.", call_kwargs["messages"][-1]["content"])
+
+    def test_generate_grounded_answer_requires_api_key(self):
+        import os
+        from app.services.chat_service import generate_grounded_answer
+
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "GROQ_API_KEY is not configured"):
+                generate_grounded_answer("Question", [])
+
+
 if __name__ == "__main__":
     unittest.main()
