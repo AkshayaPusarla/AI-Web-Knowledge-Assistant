@@ -583,17 +583,16 @@ def access_website(url: str, website_id: int, db):
                         "did not receive individual review cards. Selenium "
                         "fallback is required to render the widget."
                     )
-                    _write_access_log(
-                        db, website_id, "httpx", "review_widget_js_fallback",
-                        status_code, final_url, httpx_error
-                    )
+                    access_status = "review_widget_js_fallback"
                 else:
                     httpx_error = (
                         "HTTPX retrieved HTML, but it did not contain enough "
                         "meaningful page content. Selenium fallback is required."
                     )
+                    access_status = "incomplete"
+
                 _write_access_log(
-                    db, website_id, "httpx", "incomplete",
+                    db, website_id, "httpx", access_status,
                     status_code, final_url, httpx_error
                 )
 
