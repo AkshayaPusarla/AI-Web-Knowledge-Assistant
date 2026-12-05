@@ -35,7 +35,7 @@ class InternalLinkExtractionTests(unittest.TestCase):
             links,
             [
                 "https://shop.example.test/about",
-                "https://shop.example.test/products/camera?variant=1",
+                "https://shop.example.test/catalog/products/camera?variant=1",
                 "https://shop.example.test/contact",
             ],
         )
