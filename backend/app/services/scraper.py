@@ -678,40 +678,29 @@ def extract_page_data(html, page_url):
         if heading.get_text(strip=True)
     ))
 
-    paragraphs = list(dict.fromkeys(
-        p.get_text(" ", strip=True)
-        for p in soup.find_all("p")
-        if p.get_text(strip=True)
-    ))
+    # Extract readable text from the page's main content area. Many sites
+    # (including Books to Scrape) put product titles, prices, and availability
+    # inside article/div elements rather than paragraph tags.
+    content_root = (
+        soup.select_one("main")
+        or soup.select_one('[role="main"]')
+        or soup.body
+    )
 
-    # Some JavaScript-driven sites (including quotes.toscrape.com/js)
-    # place their main content in div/span elements rather than paragraphs.
-    # Extract those quote cards explicitly so they are not lost.
-    quote_blocks = []
-    for quote in soup.select(".quote"):
-        quote_text = quote.select_one(".text")
-        if not quote_text:
-            continue
+    content_lines = []
+    if content_root:
+        raw_content = content_root.get_text("\\n", strip=True)
+        for raw_line in raw_content.splitlines():
+            line = re.sub(r"\\s+", " ", raw_line).strip()
+            if not line:
+                continue
 
-        quote_value = quote_text.get_text(" ", strip=True)
-        author_element = quote.select_one(".author")
-        author = (
-            author_element.get_text(" ", strip=True)
-            if author_element else None
-        )
-        if quote_value:
-            quote_blocks.append(
-                f'"{quote_value}" — {author}' if author else f'"{quote_value}"'
-            )
+            # Remove only consecutive duplicates. Repeated values elsewhere
+            # may be meaningful (for example, identical prices on different cards).
+            if not content_lines or line != content_lines[-1]:
+                content_lines.append(line)
 
-    # Include quote text in the same content field used by ingestion/RAG.
-    paragraphs.extend(item for item in quote_blocks if item not in paragraphs)
-
-    # Product pages often put their description and specifications in
-    # structured data or non-paragraph elements. Keep visible body text too.
-    body_text = ""
-    if soup.body:
-        body_text = soup.body.get_text(" ", strip=True)
+    content = "\\n".join(content_lines)
 
     if product_metadata:
         if not description:
@@ -719,15 +708,11 @@ def extract_page_data(html, page_url):
         if not main_heading:
             main_heading = product_metadata.get("name")
 
-    content_parts = paragraphs[:]
-    if product_metadata and product_metadata.get("description"):
-        structured_description = product_metadata["description"]
-        if structured_description not in content_parts:
-            content_parts.insert(0, structured_description)
-
-    content = "\n".join(content_parts)
-    if not content and body_text:
-        content = body_text
+        structured_description = product_metadata.get("description")
+        if structured_description and structured_description not in content:
+            content = (
+                structured_description + ("\\n" + content if content else "")
+            )
 
     return {
         "title": title,
