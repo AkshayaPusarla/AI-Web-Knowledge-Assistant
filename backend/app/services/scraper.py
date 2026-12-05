@@ -226,7 +226,7 @@ def extract_product_metadata(soup, page_url):
                 if rating_element else None
             )
             rating_match = re.search(
-                r"([0-5](?:\\.[0-9]+)?)", rating_text or ""
+                r"([0-5](?:\.[0-9]+)?)", rating_text or ""
             )
             rating_value = rating_match.group(1) if rating_match else None
 
@@ -566,6 +566,17 @@ def detect_page_type(soup, url):
     # This structural signal is more reliable than generic page-text keywords.
     if len(books_to_scrape_cards) >= 1:
         return "category_page"
+
+    # Product-detail URL paths are a useful supporting signal when a site
+    # does not publish Product JSON-LD. Require an H1 and at least one
+    # product-specific indicator to avoid classifying arbitrary URLs as products.
+    product_path = (urlparse(url).path or "").lower()
+    if (
+        any(segment in product_path for segment in ("/product/", "/products/"))
+        and soup.find("h1")
+        and product_score >= 1
+    ):
+        return "product_page"
 
     # A product detail page has stronger evidence than a search URL.
     if product_schema or product_score >= 2:
