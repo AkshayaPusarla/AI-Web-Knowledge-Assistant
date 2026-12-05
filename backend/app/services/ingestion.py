@@ -462,8 +462,18 @@ def ingest_website(website_id: int, db: Session):
             db=db,
         )
 
+        # Product detail pages can expose useful same-site links (specifications,
+        # sizing guides, shipping/returns pages, etc.). Add those links to the
+        # existing bounded crawler queue without bypassing its robots/access checks.
+        crawl_seed_result = dict(root_result)
+        crawl_links = list(root_result.get("internal_links") or [])
+        for detail in root_result.get("product_details") or []:
+            if isinstance(detail, dict) and not detail.get("scrape_error"):
+                crawl_links.extend(detail.get("internal_links") or [])
+        crawl_seed_result["internal_links"] = list(dict.fromkeys(crawl_links))
+
         child_pages, child_pages_failed, links_discovered = _crawl_internal_pages(
-            root_result=root_result,
+            root_result=crawl_seed_result,
             website_id=website_id,
             db=db,
         )
@@ -513,6 +523,30 @@ def ingest_website(website_id: int, db: Session):
             website_id=website_id,
             db=db,
         )
+
+        # Persist each successfully scraped product detail page as a normal
+        # ScrapedPage as well as a Product record. This makes its full text,
+        # headings, metadata, and images available to website Q&A retrieval.
+        product_detail_pages_saved = 0
+        saved_page_urls = {page_url for page_url, _ in pages_to_save}
+        for detail in all_product_details:
+            if not isinstance(detail, dict) or detail.get("scrape_error"):
+                continue
+            detail_url = _canonicalize_page_url(
+                detail.get("url") or detail.get("product_url") or ""
+            )
+            if not detail_url:
+                continue
+            _saved_page, detail_image_count = _save_scraped_page(
+                website_id=website_id,
+                page_url=detail_url,
+                page_result=detail,
+                db=db,
+            )
+            images_saved += detail_image_count
+            if detail_url not in saved_page_urls:
+                product_detail_pages_saved += 1
+                saved_page_urls.add(detail_url)
 
         products_saved = _save_products(
             website_id=website_id,
@@ -574,7 +608,8 @@ def ingest_website(website_id: int, db: Session):
             "message": "Website ingestion completed successfully",
             "website_id": website_id,
             "title": root_result.get("title"),
-            "pages_crawled": len(pages_to_save),
+            "pages_crawled": len(pages_to_save) + product_detail_pages_saved,
+            "product_detail_pages_saved": product_detail_pages_saved,
             "pages_failed": child_pages_failed,
             "duplicate_pages_removed": duplicate_pages_removed,
             "images_saved": images_saved,
