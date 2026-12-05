@@ -5,7 +5,7 @@ from app.services.scraper import _click_product_link_from_category
 
 class FakeDriver:
     def __init__(self):
-        self.current_url = "https://store.example.test/search?q=laptop"
+        self.current_url = "https://store.example.test/site/searchpage.jsp?st=laptop"
         self.page_source = """
         <html><body><main><h1>Search results</h1></main></body></html>
         """
