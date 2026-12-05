@@ -8,6 +8,8 @@ from sqlalchemy.pool import StaticPool
 from app.database.database import Base
 from app.models.website import Website
 from app.models.scraped_page import ScrapedPage
+from app.models.website_image import WebsiteImage
+from app.models.review import Review
 from app.services.ingestion import (
     _canonicalize_page_url,
     ingest_website,
@@ -90,6 +92,62 @@ class DuplicatePagePreventionTests(unittest.TestCase):
         for source, expected in cases:
             with self.subTest(source=source):
                 self.assertEqual(_canonicalize_page_url(source), expected)
+
+    def test_ingestion_removes_legacy_index_alias_and_preserves_related_records(self):
+        canonical_page = ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Home",
+            content="Old homepage content",
+            content_hash="old-home-hash",
+        )
+        alias_page = ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/index.html",
+            title="Home",
+            content="Old homepage content",
+            content_hash="old-home-hash",
+        )
+        self.db.add_all([canonical_page, alias_page])
+        self.db.commit()
+        self.db.refresh(canonical_page)
+        self.db.refresh(alias_page)
+
+        image = WebsiteImage(
+            website_id=self.website.id,
+            page_id=alias_page.id,
+            image_url="https://example.test/home.jpg",
+            alt_text="Homepage",
+        )
+        review = Review(
+            website_id=self.website.id,
+            page_id=alias_page.id,
+            reviewer_name="A reviewer",
+            review_text="The homepage was useful.",
+            source_url="https://example.test/index.html",
+        )
+        self.db.add_all([image, review])
+        self.db.commit()
+
+        root = self.page_result(self.website.url, "Home")
+
+        with patch(
+            "app.services.ingestion.access_website",
+            return_value=root,
+        ):
+            response = ingest_website(self.website.id, self.db)
+
+        saved_pages = self.db.query(ScrapedPage).filter(
+            ScrapedPage.website_id == self.website.id
+        ).all()
+        saved_image = self.db.query(WebsiteImage).one()
+        saved_review = self.db.query(Review).one()
+
+        self.assertEqual(len(saved_pages), 1)
+        self.assertEqual(saved_pages[0].page_url, "https://example.test/")
+        self.assertEqual(response["duplicate_pages_removed"], 1)
+        self.assertEqual(saved_image.page_id, saved_pages[0].id)
+        self.assertEqual(saved_review.page_id, saved_pages[0].id)
 
     def test_crawler_does_not_fetch_root_index_alias_or_duplicate_slash_urls(self):
         root_url = self.website.url
