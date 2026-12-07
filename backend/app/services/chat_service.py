@@ -33,7 +33,11 @@ FIELD_SYNONYMS = {
     "price": {"price", "cost", "amount", "fee", "charge", "£", "$", "€"},
     "availability": {"availability", "available", "stock", "in stock", "out of stock"},
     "rating": {"rating", "rated", "stars", "score"},
-    "reviews": {"review", "reviews", "feedback", "customer opinion"},
+    "reviews": {
+        "review", "reviews", "feedback", "customer opinion", "customer opinions",
+        "sentiment", "complaint", "complaints", "pros", "cons", "likes", "dislikes",
+        "what customers think", "customer experience",
+    },
     "description": {"description", "details", "summary", "about"},
     "delivery": {"delivery", "shipping", "dispatch", "shipment"},
     "returns": {"return", "returns", "refund", "exchange", "cancellation"},
@@ -584,23 +588,51 @@ def retrieve_website_knowledge(
         )
         add_candidate("page", page.title or page.page_url, page.page_url, text, entity_match)
 
+    # Reviews are often linked to a product through source_url or page_id,
+    # even when the review text itself does not repeat the product title.
+    matched_product_source_urls = {
+        _canonical_product_page_url(product.product_url)
+        for product in matched_products
+        if product.product_url
+    }
+    matched_product_page_ids = {
+        page.id for page in pages
+        if _canonical_product_page_url(page.page_url) in matched_product_page_urls
+    }
+
     for review in reviews:
-        text = "\n".join(
+        text = "\\n".join(
             str(part) for part in [
+                "Customer review",
                 review.reviewer_name,
                 review.rating,
                 review.review_text,
             ] if part is not None
         )
-        review_tokens = _tokens(text)
-        entity_match = (
-            len(review_tokens.intersection(entity_tokens)) / max(len(entity_tokens), 1)
-            if entity_tokens else 0
-        )
+
+        if entity_locked:
+            review_source_url = _canonical_product_page_url(review.source_url)
+            belongs_to_matched_product = (
+                bool(review_source_url and review_source_url in matched_product_source_urls)
+                or (review.page_id is not None and review.page_id in matched_product_page_ids)
+            )
+            if not belongs_to_matched_product:
+                continue
+            entity_match = 1.0
+        else:
+            review_tokens = _tokens(text)
+            entity_match = (
+                len(review_tokens.intersection(entity_tokens)) / max(len(entity_tokens), 1)
+                if entity_tokens else 0
+            )
+
         add_candidate(
             "review",
             f"Review by {review.reviewer_name}" if review.reviewer_name else "Customer review",
-            review.source_url,
+            review.source_url or next(
+                (page.page_url for page in pages if page.id == review.page_id),
+                None,
+            ),
             text,
             entity_match,
         )
