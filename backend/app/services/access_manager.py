@@ -574,6 +574,76 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
                 if crawl_products and result.get("products"):
                     _scrape_product_details_httpx(result, website_id, db, limit=2)
 
+                    # A category page can be useful even when HTTPX cannot
+                    # extract its JavaScript-rendered product detail pages.
+                    # In that case, try Selenium only for the failed product
+                    # URLs, and only after checking robots.txt for each URL.
+                    failed_details = [
+                        item for item in result.get("product_details", [])
+                        if isinstance(item, dict) and item.get("scrape_error")
+                    ]
+                    permitted_fallback_urls = []
+                    for item in failed_details:
+                        product_url = item.get("url") or item.get("product_url")
+                        if not product_url:
+                            continue
+                        try:
+                            _check_robots_permission(product_url, website_id, db)
+                            permitted_fallback_urls.append(product_url)
+                        except WebsiteAccessError as robots_error:
+                            _write_access_log(
+                                db, website_id, "selenium", robots_error.access_status,
+                                robots_error.status_code, product_url,
+                                "Product fallback was skipped because robots.txt "
+                                f"did not permit access: {robots_error}",
+                            )
+
+                    if permitted_fallback_urls:
+                        try:
+                            browser_result = scrape_website(
+                                final_url,
+                                crawl_products=True,
+                                product_urls=permitted_fallback_urls,
+                            )
+                            browser_details = browser_result.get("product_details") or []
+                            browser_by_url = {
+                                item.get("url") or item.get("product_url"): item
+                                for item in browser_details
+                                if isinstance(item, dict)
+                                and not item.get("scrape_error")
+                            }
+
+                            merged_details = []
+                            for item in result.get("product_details", []):
+                                item_url = item.get("url") or item.get("product_url")
+                                merged_details.append(
+                                    browser_by_url.get(item_url, item)
+                                )
+
+                            result["product_details"] = merged_details
+                            result["products_scraped"] = sum(
+                                1 for item in merged_details
+                                if not item.get("scrape_error")
+                            )
+                            result["products_failed"] = sum(
+                                1 for item in merged_details
+                                if item.get("scrape_error")
+                            )
+                            _write_access_log(
+                                db, website_id, "selenium",
+                                "product_fallback_success"
+                                if browser_by_url else "product_fallback_incomplete",
+                                None, final_url,
+                                f"Browser fallback extracted {len(browser_by_url)} "
+                                f"of {len(permitted_fallback_urls)} failed product pages.",
+                            )
+                        except Exception as browser_error:
+                            _write_access_log(
+                                db, website_id, "selenium",
+                                "product_fallback_failed", None, final_url,
+                                str(browser_error),
+                            )
+
                 needs_review_rendering = _needs_javascript_review_rendering(result)
 
                 if _is_useful_result(result) and not needs_review_rendering:
