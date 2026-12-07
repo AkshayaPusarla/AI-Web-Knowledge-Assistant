@@ -36,7 +36,12 @@ FIELD_SYNONYMS = {
     "reviews": {
         "review", "reviews", "feedback", "customer opinion", "customer opinions",
         "sentiment", "complaint", "complaints", "pros", "cons", "likes", "dislikes",
-        "what customers think", "customers think", "customer experience",
+        "strength", "strengths", "weakness", "weaknesses", "positive point",
+        "positive points", "negative point", "negative points", "theme", "themes",
+        "common themes", "main themes", "improvement", "improvements",
+        "suggestion", "suggestions", "recommendation", "recommendations",
+        "what works well", "what could be improved", "what customers think",
+        "customers think", "customer experience",
     },
     "description": {"description", "details", "summary", "about"},
     "delivery": {"delivery", "shipping", "dispatch", "shipment"},
@@ -147,7 +152,10 @@ def understand_question(
             "named entity with a different entity from the website. keywords and semantic_terms must be arrays "
             "of short strings; include useful synonyms and paraphrases, not generic filler. "
             "requested_fields must be an array chosen from: price, availability, rating, "
-            "reviews, description, delivery, returns, category. Do not answer the question. "
+            "reviews, description, delivery, returns, category. Treat questions about "
+            "customer strengths, weaknesses, pros, cons, positive or negative points, "
+            "common themes, complaints, or suggested improvements as review questions "
+            "and include 'reviews' in requested_fields. Do not answer the question. "
             "Do not invent entities. History is only for resolving references such as "
             "'that book' or 'it'; the current question determines the requested information.\n\n"
             f"Conversation history:\n{history_text or '(none)'}\n\n"
@@ -182,10 +190,15 @@ def understand_question(
             ][:12]
 
         valid_fields = set(FIELD_SYNONYMS)
-        requested_fields = [
+        model_requested_fields = [
             field for field in clean_list("requested_fields")
             if field in valid_fields
         ]
+        # Preserve deterministic review-intent signals even if the LLM query
+        # planner omits them from its structured response.
+        requested_fields = list(dict.fromkeys(
+            model_requested_fields + fallback["requested_fields"]
+        ))
 
         return {
             "intent": str(parsed.get("intent") or fallback["intent"])[:60],
