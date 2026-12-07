@@ -49,6 +49,30 @@ class FakeDriver:
         return "Sample Laptop" if "product_page" in self.page_source else "Laptop search"
 
     def execute_script(self, script, product_url):
+        # The second browser-side script re-queries the live DOM and clicks
+        # the selected anchor without retaining a potentially stale element.
+        if "anchor.click()" in script:
+            if not self.matching_link:
+                return {
+                    "clicked": False,
+                    "reason": "Matching interactive anchor disappeared before click.",
+                }
+            self.clicked_index = 1
+            self.current_url = PRODUCT_URL
+            self.page_source = """
+            <html><body><main>
+              <h1>Sample Laptop</h1>
+              <button>Add to cart</button>
+              <h2>Customer reviews</h2>
+              <p>Product specifications and details.</p>
+            </main></body></html>
+            """
+            return {
+                "clicked": True,
+                "href": PRODUCT_URL,
+                "text": "Sample Laptop",
+            }
+
         if not self.matching_link:
             return {
                 "found": False,
