@@ -779,6 +779,29 @@ def generate_grounded_answer(
             f"Current user question: {question}"
         )
 
+    # Give review-sentiment requests an explicit output contract. This keeps
+    # written sentiment separate from star ratings and prevents the model from
+    # merely repeating review text without classifying each review.
+    has_review_evidence = any(item.get("type") == "review" for item in knowledge)
+    asks_for_sentiment = bool(re.search(
+        r"\\b(sentiment|sentiments|classif(?:y|ication)|positive|negative|mixed)\\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+    if has_review_evidence and asks_for_sentiment:
+        user_content += (
+            "\\n\\nFor this review-sentiment task, analyze EVERY supplied review record "
+            "individually. For each one, state the reviewer name, its numerical rating "
+            "if present, exactly one written-sentiment label (Positive, Negative, or Mixed), "
+            "and a short reason grounded in the review text. Judge sentiment from the words "
+            "in the review, NOT from its numerical rating; a low rating does not automatically "
+            "mean negative sentiment. Treat praise and criticism in the same review as Mixed "
+            "when both are meaningful. After the individual results, provide counts for "
+            "Positive, Negative, and Mixed. Do not omit a review, replace labels with quotations, "
+            "or ask for clarification when the supplied reviews are sufficient. If the user "
+            "asks for an overall sentiment, give that separately and explain the balance."
+        )
+
     messages.append({"role": "user", "content": user_content})
 
     completion = client.chat.completions.create(
