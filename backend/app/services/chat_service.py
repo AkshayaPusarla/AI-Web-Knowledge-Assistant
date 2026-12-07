@@ -847,6 +847,7 @@ def chat_with_website(
                 "title": item.get("title"),
                 "url": url,
                 "excerpt": item.get("excerpt"),
+                "matched_fields": item.get("matched_fields", []),
             })
 
     return {
