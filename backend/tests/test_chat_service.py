@@ -299,6 +299,71 @@ class ChatServiceTests(unittest.TestCase):
         )
         self.assertEqual(results, [])
 
+    def test_followup_product_reference_uses_most_recent_user_named_product_only(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/catalogue/a-light-in-the-attic_1000/",
+            title="A Light in the Attic | Example",
+            content="A Light in the Attic. In stock (22 available).",
+        ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/catalogue/tipping-the-velvet_999/",
+            title="Tipping the Velvet | Example",
+            content="Tipping the Velvet. In stock (20 available).",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/catalogue/a-light-in-the-attic_1000/index.html",
+            price="£51.77",
+            availability="In stock (22 available)",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Tipping the Velvet",
+            product_url="https://example.test/catalogue/tipping-the-velvet_999/index.html",
+            price="£53.74",
+            availability="In stock (20 available)",
+        ))
+        self.db.commit()
+
+        history = [
+            {"role": "user", "content": "Tell me about A Light in the Attic."},
+            {"role": "assistant", "content": "A Light in the Attic is a book by Shel Silverstein."},
+            {"role": "user", "content": "What is its price?"},
+            {"role": "assistant", "content": "It costs £51.77."},
+        ]
+
+        # Simulate query analysis failing to resolve the pronoun to a product.
+        with patch(
+            "app.services.chat_service.understand_question",
+            return_value={
+                "intent": "product_attributes",
+                "entities": [],
+                "keywords": ["availability"],
+                "semantic_terms": ["stock"],
+                "requested_fields": ["availability"],
+            },
+        ), patch(
+            "app.services.chat_service.generate_grounded_answer",
+            return_value="The book is in stock, with 22 copies available.",
+        ):
+            response = chat_with_website(
+                self.db,
+                self.website.id,
+                "What is its availability?",
+                history,
+            )
+
+        self.assertEqual(response["retrieved_items"], 2)
+        source_titles = {source["title"] for source in response["sources"]}
+        self.assertEqual(
+            source_titles,
+            {"A Light in the Attic | Example", "A Light in the Attic"},
+        )
+        self.assertFalse(any("Tipping the Velvet" in title for title in source_titles))
+
     def test_chat_returns_sources_and_uses_groq_answer(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
