@@ -473,6 +473,7 @@ def retrieve_website_knowledge(
         text: str,
         entity_match: float = 0,
         has_description_content: bool = False,
+        force_include: bool = False,
     ) -> None:
         field_evidence = _field_evidence(requested_fields, text)
         if has_description_content and "description" in requested_fields:
@@ -495,12 +496,15 @@ def retrieve_website_knowledge(
             score = 20 + int(entity_match * 20) + lexical_score + semantic_score
             score += len(field_evidence) * 12
         else:
-            if not matched_terms and not semantic_score:
-                return
-            coverage = len(matched_terms) / max(len(question_tokens), 1)
-            if coverage < MIN_QUERY_TERM_COVERAGE and semantic_score < 2:
-                return
+            if not force_include:
+                if not matched_terms and not semantic_score:
+                    return
+                coverage = len(matched_terms) / max(len(question_tokens), 1)
+                if coverage < MIN_QUERY_TERM_COVERAGE and semantic_score < 2:
+                    return
             score = lexical_score * 2 + semantic_score
+            if force_include:
+                score += 100
 
         excerpt = _make_excerpt(text, question_tokens)
         candidates.append({
@@ -514,6 +518,17 @@ def retrieve_website_knowledge(
         })
 
     matched_product_ids = {product.id for product in matched_products}
+    is_review_question = "reviews" in requested_fields
+
+    # When no product entity is named, only infer a product review target if
+    # the saved reviews belong to one unambiguous source group. A group is
+    # identified by its canonical source URL, falling back to its page ID.
+    review_group_keys = {
+        _canonical_product_page_url(review.source_url)
+        or (f"page:{review.page_id}" if review.page_id is not None else f"review:{review.id}")
+        for review in reviews
+    }
+    has_single_review_group = len(review_group_keys) == 1
 
     for product in products:
         if entity_locked and product.id not in matched_product_ids:
@@ -647,7 +662,19 @@ def retrieve_website_knowledge(
             ),
             text,
             entity_match,
+            force_include=(
+                is_review_question
+                and (entity_locked or has_single_review_group)
+            ),
         )
+
+    # Review questions should be answered from review records, not broad
+    # navigation or documentation pages that happen to mention ratings.
+    review_candidates = [
+        item for item in candidates if item["type"] == "review"
+    ]
+    if is_review_question and review_candidates:
+        candidates = review_candidates
 
     candidates.sort(
         key=lambda item: (
@@ -660,7 +687,12 @@ def retrieve_website_knowledge(
 
     selected = []
     used_chars = 0
-    for item in candidates[:top_k]:
+    selection_limit = top_k
+    if is_review_question and review_candidates:
+        # Include every matching review in the selected product/source group.
+        selection_limit = max(top_k, len(review_candidates))
+
+    for item in candidates[:selection_limit]:
         excerpt = item["excerpt"]
         if used_chars + len(excerpt) > MAX_CONTEXT_CHARS:
             remaining = MAX_CONTEXT_CHARS - used_chars
