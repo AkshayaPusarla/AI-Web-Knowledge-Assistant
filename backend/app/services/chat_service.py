@@ -784,13 +784,13 @@ def generate_grounded_answer(
     # merely repeating review text without classifying each review.
     has_review_evidence = any(item.get("type") == "review" for item in knowledge)
     asks_for_sentiment = bool(re.search(
-        r"\\b(sentiment|sentiments|classif(?:y|ication)|positive|negative|mixed)\\b",
+        r"\b(sentiment|sentiments|classif(?:y|ication)|positive|negative|mixed)\b",
         question or "",
         re.IGNORECASE,
     ))
     if has_review_evidence and asks_for_sentiment:
         user_content += (
-            "\\n\\nFor this review-sentiment task, analyze EVERY supplied review record "
+            "\n\nFor this review-sentiment task, analyze EVERY supplied review record "
             "individually. For each one, state the reviewer name, its numerical rating "
             "if present, exactly one written-sentiment label (Positive, Negative, or Mixed), "
             "and a short reason grounded in the review text. Judge sentiment from the words "
