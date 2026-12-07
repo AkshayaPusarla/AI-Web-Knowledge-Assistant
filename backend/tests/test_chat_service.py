@@ -285,6 +285,52 @@ class ChatServiceTests(unittest.TestCase):
 
         self.assertEqual(results, [])
 
+    def test_product_question_retrieves_only_reviews_linked_to_that_product(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/catalogue/a-light-in-the-attic_1000/",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Tipping the Velvet",
+            product_url="https://example.test/catalogue/tipping-the-velvet_999/",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url="https://example.test/catalogue/a-light-in-the-attic_1000/index.html",
+            reviewer_name="Taylor",
+            rating=5,
+            review_text="Beautiful poetry collection.",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url="https://example.test/catalogue/tipping-the-velvet_999/",
+            reviewer_name="Morgan",
+            rating=1,
+            review_text="The story was not enjoyable.",
+        ))
+        self.db.commit()
+
+        plan = {
+            "intent": "reviews",
+            "entities": ["A Light in the Attic"],
+            "keywords": ["reviews", "customer feedback", "A Light in the Attic"],
+            "semantic_terms": ["customer opinions", "A Light in the Attic"],
+            "requested_fields": ["reviews"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What do customers think about A Light in the Attic?",
+            query_plan=plan,
+        )
+
+        review_results = [item for item in results if item["type"] == "review"]
+        self.assertEqual(len(review_results), 1)
+        self.assertIn("Beautiful poetry collection", review_results[0]["text"])
+        self.assertNotIn("not enjoyable", review_results[0]["text"])
+
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
