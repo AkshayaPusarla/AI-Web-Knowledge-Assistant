@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
 from app.services.review_extractor import extract_reviews, has_review_widget
@@ -994,10 +995,11 @@ def _click_product_link_from_category(
     timeout=25,
 ):
     """
-    Click the matching product link and return detailed navigation diagnostics.
+    Open a product from its rendered category card.
 
-    This does not bypass site restrictions. It only inspects the rendered
-    category-page anchor and performs a normal browser click.
+    Prefer the visible, accessible product-title link over decorative image
+    links. Use Selenium's native click so normal pointer events and the site's
+    click handlers run. This does not bypass site restrictions.
     """
     current_page_type = detect_page_type(
         BeautifulSoup(driver.page_source, "html.parser"),
@@ -1013,7 +1015,7 @@ def _click_product_link_from_category(
                 "page_type": current_page_type,
             }
 
-        print("Reloading the original category page before link-click fallback...")
+        print("Reloading the original category page before product-link fallback...")
         _navigate_with_timeout(
             driver,
             category_url,
@@ -1036,19 +1038,73 @@ def _click_product_link_from_category(
 
     original_handles = list(driver.window_handles)
 
+    # Return the index of the best matching anchor in document order.
+    # Best Buy can render multiple anchors for one product: a decorative
+    # image-only anchor (aria-hidden/tabindex=-1), plus an accessible title
+    # link. The old implementation always clicked matches[0].
     click_result = driver.execute_script(
         """
         const requested = new URL(arguments[0], window.location.href);
         const normalisePath = (value) => value.replace(/\\/$/, "");
         const anchors = Array.from(document.querySelectorAll("a[href]"));
-        const matches = anchors.filter((anchor) => {
+        const matches = [];
+
+        anchors.forEach((anchor, index) => {
             try {
                 const candidate = new URL(anchor.href, window.location.href);
-                return candidate.hostname === requested.hostname &&
-                       normalisePath(candidate.pathname) ===
-                       normalisePath(requested.pathname);
+                if (
+                    candidate.hostname === requested.hostname &&
+                    normalisePath(candidate.pathname) ===
+                        normalisePath(requested.pathname)
+                ) {
+                    const text = (anchor.innerText || "").trim();
+                    const ariaLabel = (anchor.getAttribute("aria-label") || "").trim();
+                    const ariaHidden =
+                        (anchor.getAttribute("aria-hidden") || "").toLowerCase() === "true";
+                    const tabIndex = anchor.getAttribute("tabindex");
+                    const visible = anchor.getClientRects().length > 0;
+                    const hasProductTitle =
+                        /product.?title|title/i.test(
+                            anchor.getAttribute("data-testid") || ""
+                        ) ||
+                        Boolean(anchor.querySelector(
+                            '[data-testid*="product-title"], [class*="product-title"]'
+                        ));
+                    const imageOnly =
+                        !text && !ariaLabel &&
+                        Boolean(anchor.querySelector("img")) &&
+                        !anchor.querySelector(
+                            '[data-testid*="product-title"], [class*="product-title"]'
+                        );
+
+                    let score = 0;
+                    if (visible) score += 20;
+                    if (!ariaHidden) score += 40;
+                    if (tabIndex !== "-1") score += 20;
+                    if (text) score += 50;
+                    if (ariaLabel) score += 25;
+                    if (hasProductTitle) score += 100;
+                    if (imageOnly) score -= 100;
+                    if (ariaHidden || tabIndex === "-1") score -= 1000;
+
+                    matches.push({
+                        index,
+                        href: anchor.href,
+                        text: text.slice(0, 160),
+                        ariaLabel: ariaLabel.slice(0, 160),
+                        ariaHidden,
+                        tabIndex,
+                        visible,
+                        imageOnly,
+                        hasProductTitle,
+                        score,
+                        target: anchor.getAttribute("target"),
+                        className: String(anchor.className || "").slice(0, 160),
+                        html: anchor.outerHTML.slice(0, 900)
+                    });
+                }
             } catch (_) {
-                return false;
+                // Ignore malformed anchors and continue inspecting the page.
             }
         });
 
@@ -1081,26 +1137,24 @@ def _click_product_link_from_category(
             };
         }
 
-        const link = matches[0];
-        const result = {
+        const eligible = matches
+            .filter((item) => item.visible && !item.ariaHidden && item.tabIndex !== "-1")
+            .sort((left, right) => right.score - left.score);
+        const selected = eligible[0] || null;
+
+        return {
             found: true,
             matchCount: matches.length,
-            hrefAttribute: link.getAttribute("href"),
-            resolvedHref: link.href,
-            target: link.getAttribute("target"),
-            ariaLabel: link.getAttribute("aria-label"),
-            className: String(link.className || "").slice(0, 200),
-            linkText: (link.innerText || "").trim().slice(0, 200),
-            anchorHtml: link.outerHTML.slice(0, 1000),
-            parentHtml: link.parentElement
-                ? link.parentElement.outerHTML.slice(0, 1400)
-                : null
+            matches: matches.map(({ html, ...item }) => item),
+            selectedIndex: selected ? selected.index : null,
+            selected: selected ? {
+                ...selected,
+                parentHtml: anchors[selected.index].parentElement
+                    ? anchors[selected.index].parentElement.outerHTML.slice(0, 1400)
+                    : null
+            } : null,
+            productCandidates
         };
-
-        link.scrollIntoView({ block: "center" });
-        link.click();
-        result.clickTriggered = true;
-        return result;
         """,
         product_url,
     )
@@ -1121,22 +1175,35 @@ def _click_product_link_from_category(
             "current_url": driver.current_url,
         }
 
+    selected = click_result.get("selected")
+    selected_index = click_result.get("selectedIndex")
     print(f"Matching anchors: {click_result.get('matchCount')}")
-    print(f"Anchor href attribute: {click_result.get('hrefAttribute')}")
-    print(f"Resolved href: {click_result.get('resolvedHref')}")
-    print(f"Anchor target: {click_result.get('target')}")
-    print(f"Anchor aria-label: {click_result.get('ariaLabel')}")
-    print(f"Anchor class: {click_result.get('className')}")
-    print(f"Anchor text: {click_result.get('linkText')}")
-    print(f"Click triggered: {click_result.get('clickTriggered', False)}")
-    print(f"Anchor HTML: {click_result.get('anchorHtml')}")
-    print(f"Parent/card HTML: {click_result.get('parentHtml')}")
-    print("--------------------------------------")
-
-    if not click_result.get("clickTriggered"):
+    print(f"All matching anchor diagnostics: {click_result.get('matches', [])}")
+    print(f"Selected interactive anchor: {selected}")
+    if selected_index is None:
         return {
             "success": False,
-            "reason": "The matching anchor was found, but the click was not triggered.",
+            "reason": "Matching product anchors were found, but none was visible and interactive.",
+            "diagnostics": click_result,
+            "current_url": driver.current_url,
+        }
+
+    try:
+        anchors = driver.find_elements(By.CSS_SELECTOR, "a[href]")
+        if selected_index >= len(anchors):
+            raise WebDriverException(
+                "The selected product anchor index was no longer present in the page."
+            )
+        anchors[selected_index].click()
+        click_result["clickTriggered"] = True
+        print("Clicked the selected product anchor using Selenium's native click.")
+    except WebDriverException as click_error:
+        click_result["clickTriggered"] = False
+        click_result["clickError"] = str(click_error)
+        return {
+            "success": False,
+            "reason": "Selenium could not click the selected product link: "
+                + str(click_error),
             "diagnostics": click_result,
             "current_url": driver.current_url,
         }
@@ -1184,7 +1251,7 @@ def _click_product_link_from_category(
 
     failure = {
         "success": False,
-        "reason": "The matching link was clicked, but the browser did not reach a product page before the timeout.",
+        "reason": "The selected product link was clicked, but the browser did not reach a product page before the timeout.",
         "requested_url": product_url,
         "final_url": final_url,
         "final_title": final_title,
@@ -1196,7 +1263,6 @@ def _click_product_link_from_category(
     }
 
     print("--- Product link click outcome ---")
-    print(f"Click event triggered: {click_result.get('clickTriggered', False)}")
     print(f"Final browser URL: {final_url}")
     print(f"Final browser title: {final_title}")
     print(f"Final page type: {final_page_type}")
@@ -1204,7 +1270,6 @@ def _click_product_link_from_category(
     print(f"Window handles after click: {list(driver.window_handles)}")
     print("----------------------------------")
     return failure
-
 
 def scrape_product_pages(
     driver,
