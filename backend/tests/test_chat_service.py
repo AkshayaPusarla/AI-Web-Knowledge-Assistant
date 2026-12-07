@@ -450,6 +450,40 @@ class ChatServiceTests(unittest.TestCase):
         self.assertEqual(response["retrieved_items"], 0)
         generate.assert_not_called()
 
+    def test_ambiguous_product_attribute_question_asks_user_to_choose(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Tipping the Velvet",
+            product_url="https://example.test/tipping",
+        ))
+        self.db.commit()
+
+        with patch(
+            "app.services.chat_service.understand_question",
+            return_value={
+                "intent": "product_attributes",
+                "entities": [],
+                "keywords": ["price"],
+                "semantic_terms": ["cost"],
+                "requested_fields": ["price"],
+            },
+        ), patch("app.services.chat_service.generate_grounded_answer") as generate:
+            response = chat_with_website(
+                self.db, self.website.id, "What is the price?"
+            )
+
+        self.assertIn("Which product", response["answer"])
+        self.assertIn("A Light in the Attic", response["answer"])
+        self.assertIn("Tipping the Velvet", response["answer"])
+        self.assertEqual(response["sources"], [])
+        self.assertEqual(response["retrieved_items"], 0)
+        generate.assert_not_called()
+
     def test_chat_returns_sources_and_uses_groq_answer(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
@@ -482,6 +516,7 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("18 holes", response["answer"])
         self.assertEqual(response["retrieved_items"], 1)
         self.assertEqual(response["sources"][0]["url"], "https://example.test/golf")
+        self.assertIn("matched_fields", response["sources"][0])
         self.assertEqual(generate.call_args.kwargs["history"][0]["role"], "user")
 
     def test_chat_rejects_website_that_has_not_been_ingested(self):
