@@ -447,13 +447,28 @@ def retrieve_website_knowledge(
         for product in matched_products
         if product.product_url
     }
+    other_product_titles = [
+        _normalise(product.title or "")
+        for product in products
+        if product.id not in matched_product_ids and product.title
+    ]
 
     for page in pages:
-        # Once a named product is resolved, only use its own detail page.
-        # Category/home pages and other product pages can mention the title in
-        # navigation or "recently viewed" sections and create false matches.
-        if entity_locked and _canonical_product_page_url(page.page_url) not in matched_product_page_urls:
-            continue
+        if entity_locked:
+            page_url = _canonical_product_page_url(page.page_url)
+            page_title = _normalise(page.title or "")
+            is_another_product_detail_page = any(
+                other_title and (
+                    page_title == other_title
+                    or page_title.startswith(other_title + " ")
+                )
+                for other_title in other_product_titles
+            )
+            # Keep category/home listing pages as fallback evidence, but do not
+            # let another product's detail page match through "recently viewed"
+            # or navigation text that happens to mention the requested title.
+            if page_url not in matched_product_page_urls and is_another_product_detail_page:
+                continue
 
         text = "\n".join(
             part for part in [
