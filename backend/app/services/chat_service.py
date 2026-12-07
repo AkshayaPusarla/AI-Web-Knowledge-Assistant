@@ -472,8 +472,11 @@ def retrieve_website_knowledge(
         url: str | None,
         text: str,
         entity_match: float = 0,
+        has_description_content: bool = False,
     ) -> None:
         field_evidence = _field_evidence(requested_fields, text)
+        if has_description_content and "description" in requested_fields:
+            field_evidence.add("description")
         text_tokens = _tokens(text)
         matched_terms = question_tokens.intersection(text_tokens)
         lexical_score = len(matched_terms)
@@ -534,7 +537,10 @@ def retrieve_website_knowledge(
             len(title_tokens.intersection(entity_tokens)) / max(len(title_tokens), 1)
             if entity_tokens else 0
         )
-        add_candidate("product", product.title, product.product_url, text, entity_match)
+        add_candidate(
+            "product", product.title, product.product_url, text, entity_match,
+            has_description_content=bool(product.description and product.description.strip()),
+        )
 
     matched_product_page_urls = {
         _canonical_product_page_url(product.product_url)
@@ -586,7 +592,13 @@ def retrieve_website_knowledge(
             len(page_tokens.intersection(entity_tokens)) / max(len(entity_tokens), 1)
             if entity_tokens else 0
         )
-        add_candidate("page", page.title or page.page_url, page.page_url, text, entity_match)
+        add_candidate(
+            "page", page.title or page.page_url, page.page_url, text, entity_match,
+            has_description_content=bool(
+                (page.content and page.content.strip())
+                or (page.meta_description and page.meta_description.strip())
+            ),
+        )
 
     # Reviews are often linked to a product through source_url or page_id,
     # even when the review text itself does not repeat the product title.
