@@ -794,6 +794,39 @@ def chat_with_website(
                 history_product,
             )
 
+    # If a product-attribute question does not identify a product and this
+    # website contains several products, ask the user to choose rather than
+    # letting generic terms such as "price" retrieve an arbitrary item.
+    product_question_fields = {
+        "price", "availability", "rating", "reviews", "description", "category"
+    }
+    has_named_entity = any(
+        isinstance(entity, (str, int, float)) and str(entity).strip()
+        for entity in query_plan.get("entities", [])
+    )
+    is_product_question = bool(
+        product_question_fields.intersection(query_plan.get("requested_fields", []))
+    )
+    if (
+        is_product_question
+        and not explicitly_named_products
+        and not has_named_entity
+        and len(saved_products) > 1
+        and history_product is None
+    ):
+        product_choices = [product.title for product in saved_products[:5] if product.title]
+        if product_choices:
+            return {
+                "website_id": website_id,
+                "answer": (
+                    "Which product are you asking about? "
+                    + ", ".join(product_choices)
+                    + "."
+                ),
+                "sources": [],
+                "retrieved_items": 0,
+            }
+
     knowledge = retrieve_website_knowledge(
         db,
         website_id,
