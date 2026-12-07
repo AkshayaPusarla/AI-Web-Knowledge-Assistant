@@ -36,7 +36,7 @@ FIELD_SYNONYMS = {
     "reviews": {
         "review", "reviews", "feedback", "customer opinion", "customer opinions",
         "sentiment", "complaint", "complaints", "pros", "cons", "likes", "dislikes",
-        "what customers think", "customer experience",
+        "what customers think", "customers think", "customer experience",
     },
     "description": {"description", "details", "summary", "about"},
     "delivery": {"delivery", "shipping", "dispatch", "shipment"},
@@ -837,11 +837,12 @@ def chat_with_website(
     answer = generate_grounded_answer(question, knowledge, history=history)
 
     sources = []
-    seen_urls = set()
+    seen_sources = set()
     for item in knowledge:
         url = item.get("url")
-        if url and url not in seen_urls:
-            seen_urls.add(url)
+        source_key = (item.get("type"), url)
+        if url and source_key not in seen_sources:
+            seen_sources.add(source_key)
             sources.append({
                 "type": item["type"],
                 "title": item.get("title"),
