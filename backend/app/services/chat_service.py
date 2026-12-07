@@ -2,6 +2,7 @@ import json
 import os
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
@@ -267,6 +268,17 @@ def _detect_product_entities(
     ]
 
 
+def _canonical_product_page_url(url: str | None) -> str:
+    """Normalize product detail URLs so /item/ and /item/index.html match."""
+    if not url:
+        return ""
+    parsed = urlsplit(url.strip())
+    path = (parsed.path or "/").rstrip("/")
+    if path.lower().endswith(("/index.html", "/index.htm")):
+        path = path.rsplit("/", 1)[0]
+    return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}{path.lower()}"
+
+
 def _field_evidence(fields: list[str], text: str) -> set[str]:
     """Find direct evidence for requested attributes in one saved record."""
     lowered = (text or "").lower()
@@ -430,7 +442,19 @@ def retrieve_website_knowledge(
         )
         add_candidate("product", product.title, product.product_url, text, entity_match)
 
+    matched_product_page_urls = {
+        _canonical_product_page_url(product.product_url)
+        for product in matched_products
+        if product.product_url
+    }
+
     for page in pages:
+        # Once a named product is resolved, only use its own detail page.
+        # Category/home pages and other product pages can mention the title in
+        # navigation or "recently viewed" sections and create false matches.
+        if entity_locked and _canonical_product_page_url(page.page_url) not in matched_product_page_urls:
+            continue
+
         text = "\n".join(
             part for part in [
                 page.title,
@@ -528,6 +552,8 @@ def generate_grounded_answer(
         "For each requested attribute, verify that the supplied evidence contains that "
         "attribute for the same entity. If the evidence is missing or ambiguous, say so "
         "instead of guessing. If sources disagree, explain the conflict and cite both. "
+        "Write complete sentences and complete every word; never stop mid-sentence or "
+        "mid-word. Keep the answer focused on the current question. "
         "Conversation history helps resolve references but is not evidence about the website."
     )
 
@@ -560,7 +586,7 @@ def generate_grounded_answer(
         model=model,
         messages=messages,
         temperature=0.1,
-        max_completion_tokens=700,
+        max_completion_tokens=1200,
     )
     answer = completion.choices[0].message.content
     if not answer or not answer.strip():
