@@ -334,53 +334,54 @@ def _make_excerpt(
     return ("…" if start else "") + excerpt + ("…" if start + max_length < len(clean_text) else "")
 
 
+def _ordered_title_match(content: str, title: str) -> bool:
+    """Match a product title as an ordered phrase, ignoring punctuation and filler words."""
+    content_tokens = [
+        token.lower() for token in re.findall(r"[a-zA-Z0-9][a-zA-Z0-9'-]*", content or "")
+        if token.lower() not in STOP_WORDS
+    ]
+    title_tokens = [
+        token.lower() for token in re.findall(r"[a-zA-Z0-9][a-zA-Z0-9'-]*", title or "")
+        if token.lower() not in STOP_WORDS
+    ]
+    width = len(title_tokens)
+    if not width or width > len(content_tokens):
+        return False
+    return any(
+        content_tokens[i:i + width] == title_tokens
+        for i in range(len(content_tokens) - width + 1)
+    )
+
+
 def _resolve_followup_product_from_history(
     question: str,
     history: list[dict[str, str]] | None,
     products: list[Product],
-) -> Product | None:
-    """
-    Resolve a pronoun-only product follow-up from the most recent user message
-    that unambiguously names one product in this website's saved product list.
-
-    Assistant messages are deliberately ignored so a previous hallucinated
-    assistant answer cannot redirect retrieval to a different product.
-    """
+) -> tuple[Product | None, bool]:
+    """Return (resolved product, ambiguous) from the nearest prior user message."""
     if not history or not products:
-        return None
-
+        return None, False
     is_reference_question = bool(re.search(
-        r"\b(?:it|its|that book|this book|the book|that product|this product)\b",
+        r"\\b(?:it|its|that book|this book|the book|that product|this product)\\b",
         question or "",
         flags=re.IGNORECASE,
     ))
     if not is_reference_question:
-        return None
+        return None, False
 
     for message in reversed(history):
         if message.get("role") != "user":
             continue
-        content = _normalise(message.get("content", ""))
-        if not content:
-            continue
-
-        mentioned = []
-        for product in products:
-            title = _normalise(product.title or "")
-            if title and re.search(
-                rf"(?<![a-z0-9]){re.escape(title)}(?![a-z0-9])",
-                content,
-            ):
-                mentioned.append(product)
-
-        # Use the nearest user message that names a product. If it names
-        # multiple products, the reference is ambiguous; do not guess.
+        content = message.get("content", "")
+        mentioned = [
+            product for product in products
+            if _ordered_title_match(content, product.title or "")
+        ]
         if len(mentioned) == 1:
-            return mentioned[0]
+            return mentioned[0], False
         if len(mentioned) > 1:
-            return None
-
-    return None
+            return None, True
+    return None, False
 
 
 def _apply_resolved_product_to_query_plan(
@@ -734,11 +735,27 @@ def chat_with_website(
         {"entities": []},
     )
     if not explicitly_named_products:
-        history_product = _resolve_followup_product_from_history(
+        history_product, ambiguous_history_reference = _resolve_followup_product_from_history(
             question,
             history,
             saved_products,
         )
+        if ambiguous_history_reference:
+            titles = [
+                product.title for product in saved_products
+                if any(
+                    message.get("role") == "user"
+                    and _ordered_title_match(message.get("content", ""), product.title or "")
+                    for message in (history or [])
+                )
+            ]
+            choices = " or ".join(list(dict.fromkeys(titles))[:4])
+            return {
+                "website_id": website_id,
+                "answer": f"Which product are you referring to — {choices}?",
+                "sources": [],
+                "retrieved_items": 0,
+            }
         if history_product is not None:
             query_plan = _apply_resolved_product_to_query_plan(
                 query_plan,
