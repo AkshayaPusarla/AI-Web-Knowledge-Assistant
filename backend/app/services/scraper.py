@@ -924,39 +924,50 @@ def _is_meaningful_product_page(page_data, current_url):
 
 
 def _navigate_with_timeout(driver, target_url, label="page"):
-    """Navigate with a bounded wait and return whatever HTML is available."""
-    driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
-    navigation_timed_out = False
+    """
+    Start navigation without blocking on every image/analytics request.
+
+    Chrome's normal page-load wait can leave the WebDriver renderer command
+    blocked for a long time on JavaScript-heavy commerce sites. The driver is
+    configured with page_load_strategy="none"; this function then performs a
+    bounded explicit wait for an interactive document and returns the HTML
+    currently available. It deliberately does not call window.stop(), because
+    that command can itself hang when the renderer is unresponsive.
+    """
+    driver.set_page_load_timeout(20)
 
     try:
         driver.get(target_url)
     except TimeoutException:
-        navigation_timed_out = True
         print(
-            f"Navigation timed out after {PAGE_LOAD_TIMEOUT} seconds for {label}. "
-            "Stopping the remaining page load and inspecting the page state..."
+            f"Navigation command timed out for {label}. "
+            "Checking whether the page has usable content..."
         )
-        try:
-            driver.execute_script("window.stop();")
-        except WebDriverException as stop_error:
-            print(f"Could not stop the page load cleanly: {stop_error}")
+    except WebDriverException as navigation_error:
+        print(f"Navigation warning for {label}: {navigation_error}")
 
     try:
-        WebDriverWait(driver, 15).until(
-            lambda d: d.execute_script("return document.readyState")
-            in ("interactive", "complete")
+        WebDriverWait(driver, 12).until(
+            lambda current_driver: current_driver.execute_script(
+                "return document.readyState"
+            ) in ("interactive", "complete")
         )
     except (TimeoutException, WebDriverException):
-        print(f"Warning: {label} did not reach an interactive document state.")
+        print(
+            f"Warning: {label} did not reach an interactive document state "
+            "within 12 seconds."
+        )
 
-    html = driver.page_source
-    if navigation_timed_out:
-        try:
-            print(f"Page URL after timeout: {driver.current_url}")
-            print(f"Page title after timeout: {driver.title}")
-            print(f"HTML characters available: {len(html)}")
-        except WebDriverException as diagnostic_error:
-            print(f"Could not read browser diagnostics: {diagnostic_error}")
+    try:
+        html = driver.page_source
+    except WebDriverException as page_error:
+        print(f"Could not read HTML for {label}: {page_error}")
+        return ""
+
+    print(
+        f"Navigation inspection for {label}: "
+        f"URL={driver.current_url}, HTML characters={len(html)}"
+    )
     return html
 
 
@@ -1334,9 +1345,10 @@ def scrape_product_pages(
                     driver, product_url, label=f"product {index} direct fallback"
                 )
                 wait_for_human_intervention(driver, timeout=180)
+                html = wait_for_dynamic_content(driver, timeout=20)
 
                 current_url = _normalise_url(driver.current_url)
-                page_data = extract_page_data(driver.page_source, current_url)
+                page_data = extract_page_data(html, current_url)
 
                 if page_data.get("page_type") != "product_page":
                     raise Exception(
@@ -1441,8 +1453,10 @@ def wait_for_dynamic_content(driver, timeout=25):
 def scrape_website(url: str, crawl_products: bool = True):
     options = Options()
 
-    # Do not wait for every image, analytics call, or third-party resource.
-    options.page_load_strategy = "eager"
+    # Return from driver.get() promptly. Explicit waits below decide when
+    # category/product content is actually usable instead of waiting for every
+    # image, analytics call, or third-party resource.
+    options.page_load_strategy = "none"
 
     # Visible browser allows permitted manual interaction when required.
     options.add_argument("--disable-gpu")
