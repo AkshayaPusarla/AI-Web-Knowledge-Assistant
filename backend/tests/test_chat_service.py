@@ -771,6 +771,48 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("counts for Positive, Negative, and Mixed", prompt)
         self.assertIn("Do not omit a review", prompt)
 
+    def test_review_comparison_adds_complete_per_product_analysis_instructions(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Comparison complete.")
+            )]
+        )
+        knowledge = [
+            {
+                "type": "review",
+                "title": "Review by Alpha reviewer",
+                "url": "https://example.test/product/1",
+                "excerpt": "Customer review Product: Demo Product Alpha Rating: 3.0/5 Good setup.",
+            },
+            {
+                "type": "review",
+                "title": "Review by Beta reviewer",
+                "url": "https://example.test/product/2",
+                "excerpt": "Customer review Product: Demo Product Beta Rating: 5.0/5 Easy to use.",
+            },
+        ]
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+                answer = generate_grounded_answer(
+                    "Compare Demo Product Alpha and Demo Product Beta based on customer reviews.",
+                    knowledge,
+                )
+
+        self.assertEqual(answer, "Comparison complete.")
+        call_kwargs = groq_client.return_value.chat.completions.create.call_args.kwargs
+        prompt = call_kwargs["messages"][-1]["content"]
+        self.assertIn("For EACH product", prompt)
+        self.assertIn("arithmetic average", prompt)
+        self.assertIn("never mix reviews between products", prompt)
+        self.assertIn("do not stop after the first product", prompt)
+        self.assertEqual(call_kwargs["max_completion_tokens"], 2200)
+
     def test_generate_grounded_answer_calls_groq_with_selected_model(self):
         import os
         from types import SimpleNamespace
