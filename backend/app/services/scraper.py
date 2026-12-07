@@ -456,7 +456,13 @@ def detect_page_issue(html):
             "this site can't be reached",
             "this webpage is not available",
             "the webpage might be temporarily down",
-            "err_http2_protocol_error"
+            "err_http2_protocol_error",
+            "err_name_not_resolved",
+            "err_connection_timed_out",
+            "err_connection_reset",
+            "err_connection_refused",
+            "dns_probe_finished",
+            "err_address_unreachable"
         ],
         "access_denied": [
             "access denied",
@@ -1212,30 +1218,71 @@ def _click_product_link_from_category(
         }
 
     try:
-        anchors = driver.find_elements(By.CSS_SELECTOR, "a[href]")
-        if selected_index >= len(anchors):
+        # Re-query and click the matching anchor inside one browser-side
+        # JavaScript operation. This avoids Selenium's stale-element race:
+        # Best Buy can re-render its product cards between DOM inspection and
+        # find_elements()/click().
+        click_action = driver.execute_script(
+            """
+            const requested = new URL(arguments[0], window.location.href);
+            const normalisePath = (value) => value.replace(/\\/$/, "");
+            const anchors = Array.from(document.querySelectorAll("a[href]"));
+            const eligible = anchors.filter((anchor) => {
+                try {
+                    const candidate = new URL(anchor.href, window.location.href);
+                    return candidate.hostname === requested.hostname &&
+                        normalisePath(candidate.pathname) === normalisePath(requested.pathname) &&
+                        anchor.getClientRects().length > 0 &&
+                        anchor.getAttribute("aria-hidden") !== "true" &&
+                        anchor.getAttribute("tabindex") !== "-1";
+                } catch (_) {
+                    return false;
+                }
+            });
+            eligible.sort((a, b) => {
+                const score = (anchor) => {
+                    const text = (anchor.innerText || "").trim();
+                    const title = anchor.querySelector(
+                        '[class*="product-title"], [data-testid*="product-title"]'
+                    );
+                    return (text ? 50 : 0) + (title ? 100 : 0);
+                };
+                return score(b) - score(a);
+            });
+            if (!eligible.length) {
+                return {clicked: false, reason: "Matching interactive anchor disappeared before click."};
+            }
+            const anchor = eligible[0];
+            anchor.scrollIntoView({block: "center"});
+            anchor.click();
+            return {
+                clicked: true,
+                href: anchor.href,
+                text: (anchor.innerText || "").trim().slice(0, 160)
+            };
+            """,
+            product_url,
+        )
+        click_result["clickAction"] = click_action
+        click_result["clickTriggered"] = bool(
+            isinstance(click_action, dict) and click_action.get("clicked")
+        )
+        if not click_result["clickTriggered"]:
             raise WebDriverException(
-                "The selected product anchor index was no longer present in the page."
+                (click_action or {}).get("reason", "Browser-side product link click failed.")
             )
-        anchors[selected_index].click()
-        click_result["clickTriggered"] = True
-        print("Clicked the selected product anchor using Selenium's native click.")
+        print("Clicked the freshly located product anchor in the browser.")
     except TimeoutException:
-        # Selenium may time out while waiting for navigation even though the
-        # click was accepted and the browser is already loading the product.
+        # A navigation wait timeout can occur after the click has been accepted.
         click_result["clickTriggered"] = True
         click_result["clickWaitTimedOut"] = True
-        print(
-            "The product-link click triggered a navigation wait timeout. "
-            "Checking the browser's current page before declaring failure..."
-        )
+        print("Product-link click wait timed out; checking the resulting page.")
     except WebDriverException as click_error:
         click_result["clickTriggered"] = False
         click_result["clickError"] = str(click_error)
         return {
             "success": False,
-            "reason": "Selenium could not click the selected product link: "
-                + str(click_error),
+            "reason": "Browser-side product link click failed: " + str(click_error),
             "diagnostics": click_result,
             "current_url": driver.current_url,
         }
