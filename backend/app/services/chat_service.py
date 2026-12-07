@@ -521,6 +521,12 @@ def retrieve_website_knowledge(
 
     matched_product_ids = {product.id for product in matched_products}
     is_review_question = "reviews" in requested_fields
+    # A rating question that explicitly refers to reviews must retrieve the
+    # individual review records, not unrelated pages mentioning ratings.
+    is_review_rating_question = (
+        "rating" in requested_fields
+        and bool(re.search(r"\\breviews?\\b", question or "", re.IGNORECASE))
+    )
 
     # When no product entity is named, only infer a product review target if
     # the saved reviews belong to one unambiguous source group. A group is
@@ -634,7 +640,7 @@ def retrieve_website_knowledge(
             str(part) for part in [
                 "Customer review",
                 review.reviewer_name,
-                review.rating,
+                f"Rating: {review.rating}/5" if review.rating is not None else None,
                 review.review_text,
             ] if part is not None
         )
@@ -665,7 +671,7 @@ def retrieve_website_knowledge(
             text,
             entity_match,
             force_include=(
-                is_review_question
+                (is_review_question or is_review_rating_question)
                 and (entity_locked or has_single_review_group)
             ),
             source_id=review.id,
@@ -676,7 +682,7 @@ def retrieve_website_knowledge(
     review_candidates = [
         item for item in candidates if item["type"] == "review"
     ]
-    if is_review_question and review_candidates:
+    if (is_review_question or is_review_rating_question) and review_candidates:
         candidates = review_candidates
 
     candidates.sort(
@@ -691,7 +697,7 @@ def retrieve_website_knowledge(
     selected = []
     used_chars = 0
     selection_limit = top_k
-    if is_review_question and review_candidates:
+    if (is_review_question or is_review_rating_question) and review_candidates:
         # Include every matching review in the selected product/source group.
         selection_limit = max(top_k, len(review_candidates))
 
