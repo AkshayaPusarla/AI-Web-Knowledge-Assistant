@@ -649,9 +649,37 @@ def retrieve_website_knowledge(
     }
 
     for review in reviews:
+        review_source_url = _canonical_product_page_url(review.source_url)
+        linked_product = next(
+            (
+                product for product in products
+                if (
+                    review_source_url
+                    and review_source_url == _canonical_product_page_url(product.product_url)
+                )
+            ),
+            None,
+        )
+        if linked_product is None and review.page_id is not None:
+            linked_page = next(
+                (page for page in pages if page.id == review.page_id),
+                None,
+            )
+            if linked_page is not None:
+                linked_page_url = _canonical_product_page_url(linked_page.page_url)
+                linked_product = next(
+                    (
+                        product for product in products
+                        if linked_page_url
+                        and linked_page_url == _canonical_product_page_url(product.product_url)
+                    ),
+                    None,
+                )
+
         text = "\n".join(
             str(part) for part in [
                 "Customer review",
+                f"Product: {linked_product.title}" if linked_product else None,
                 review.reviewer_name,
                 f"Rating: {review.rating}/5" if review.rating is not None else None,
                 review.review_text,
@@ -659,11 +687,17 @@ def retrieve_website_knowledge(
         )
 
         if entity_locked:
-            review_source_url = _canonical_product_page_url(review.source_url)
             belongs_to_matched_product = (
-                bool(review_source_url and review_source_url in matched_product_source_urls)
-                or (review.page_id is not None and review.page_id in matched_product_page_ids)
+                linked_product is not None
+                and linked_product.id in matched_product_ids
             )
+            if not belongs_to_matched_product:
+                # Preserve the existing page_id association fallback when the
+                # review is attached to a matched product detail page.
+                belongs_to_matched_product = (
+                    review.page_id is not None
+                    and review.page_id in matched_product_page_ids
+                )
             if not belongs_to_matched_product:
                 continue
             entity_match = 1.0
