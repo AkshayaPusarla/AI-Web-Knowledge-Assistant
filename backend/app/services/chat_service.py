@@ -137,8 +137,10 @@ def understand_question(
             "Analyze the user's question for information retrieval. Return ONE valid JSON "
             "object only, with exactly these keys: intent, entities, keywords, "
             "semantic_terms, requested_fields. intent must be a short label. entities "
-            "must be names explicitly referred to in the current question or clearly "
-            "resolved from the conversation. keywords and semantic_terms must be arrays "
+            "must include every named entity explicitly mentioned in the current question, "
+            "even when that entity may not exist in the website's ingested data; also include "
+            "entities clearly resolved from the conversation. Never replace an explicitly "
+            "named entity with a different entity from the website. keywords and semantic_terms must be arrays "
             "of short strings; include useful synonyms and paraphrases, not generic filler. "
             "requested_fields must be an array chosen from: price, availability, rating, "
             "reviews, description, delivery, returns, category. Do not answer the question. "
@@ -365,6 +367,26 @@ def retrieve_website_knowledge(
     ).all()
 
     matched_products = _detect_product_entities(question, products, plan)
+
+    # If the user explicitly names an entity and asks for product information,
+    # do not fall back to unrelated products or category pages when that entity
+    # cannot be matched to an ingested product. Without this guard, generic
+    # terms such as "price" and "availability" can retrieve unrelated records.
+    named_entities = [
+        str(entity).strip()
+        for entity in plan.get("entities", [])
+        if isinstance(entity, (str, int, float)) and str(entity).strip()
+    ]
+    product_attribute_fields = {
+        "price", "availability", "rating", "reviews", "description", "category"
+    }
+    is_product_information_question = (
+        plan.get("intent") == "product_attributes"
+        or bool(product_attribute_fields.intersection(requested_fields))
+    )
+    if named_entities and is_product_information_question and not matched_products:
+        return []
+
     entity_tokens = set()
     for product in matched_products:
         entity_tokens.update(_tokens(product.title or ""))
