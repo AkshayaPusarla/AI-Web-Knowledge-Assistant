@@ -474,6 +474,7 @@ def retrieve_website_knowledge(
         entity_match: float = 0,
         has_description_content: bool = False,
         force_include: bool = False,
+        source_id: int | None = None,
     ) -> None:
         field_evidence = _field_evidence(requested_fields, text)
         if has_description_content and "description" in requested_fields:
@@ -515,6 +516,7 @@ def retrieve_website_knowledge(
             "excerpt": excerpt,
             "score": score,
             "matched_fields": sorted(field_evidence),
+            "source_id": source_id,
         })
 
     matched_product_ids = {product.id for product in matched_products}
@@ -666,6 +668,7 @@ def retrieve_website_knowledge(
                 is_review_question
                 and (entity_locked or has_single_review_group)
             ),
+            source_id=review.id,
         )
 
     # Review questions should be answered from review records, not broad
@@ -884,7 +887,14 @@ def chat_with_website(
     seen_sources = set()
     for item in knowledge:
         url = item.get("url")
-        source_key = (item.get("type"), url)
+        # Every review is a distinct evidence record, even when several
+        # reviews share the same product page URL. Other source types remain
+        # deduplicated by type and URL.
+        source_key = (
+            (item.get("type"), item.get("source_id"))
+            if item.get("type") == "review"
+            else (item.get("type"), url)
+        )
         if url and source_key not in seen_sources:
             seen_sources.add(source_key)
             sources.append({
@@ -893,6 +903,11 @@ def chat_with_website(
                 "url": url,
                 "excerpt": item.get("excerpt"),
                 "matched_fields": item.get("matched_fields", []),
+                **(
+                    {"review_id": item["source_id"]}
+                    if item.get("type") == "review" and item.get("source_id") is not None
+                    else {}
+                ),
             })
 
     return {
