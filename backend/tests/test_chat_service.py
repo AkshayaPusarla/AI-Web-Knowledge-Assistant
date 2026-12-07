@@ -422,6 +422,59 @@ class ChatServiceTests(unittest.TestCase):
         )
         self.assertTrue(all(source["type"] == "review" for source in response["sources"]))
 
+    def test_rating_question_retrieves_all_review_records_and_numeric_values(self):
+        source_url = "https://example.test/product/1"
+        expected_reviews = [
+            ("Priya S.", 3, "Does exactly what it says on the box."),
+            ("Marcus T.", 1, "Solid build quality for the price."),
+            ("Aiko N.", 3, "Battery life is better than expected."),
+            ("Diego R.", 1, "The box was a little beat up on arrival."),
+        ]
+        for reviewer, rating, review_text in expected_reviews:
+            self.db.add(Review(
+                website_id=self.website.id,
+                source_url=source_url,
+                reviewer_name=reviewer,
+                rating=rating,
+                review_text=review_text,
+            ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Test site",
+            content="This site includes product ratings and review documentation.",
+        ))
+        self.db.commit()
+
+        plan = {
+            "intent": "reviews",
+            "entities": [],
+            "keywords": ["average", "numerical", "rating", "reviews"],
+            "semantic_terms": ["mean score", "customer review ratings"],
+            "requested_fields": ["rating"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "Calculate the average numerical rating across all four reviews.",
+            query_plan=plan,
+        )
+
+        self.assertEqual(len(results), 4)
+        self.assertTrue(all(item["type"] == "review" for item in results))
+        self.assertEqual(
+            {item["title"] for item in results},
+            {f"Review by {reviewer}" for reviewer, _, _ in expected_reviews},
+        )
+        self.assertTrue(all("Rating:" in item["text"] for item in results))
+        self.assertTrue(all("rating" in item["matched_fields"] for item in results))
+        self.assertEqual(
+            {item["source_id"] for item in results},
+            {review.id for review in self.db.query(Review).filter(
+                Review.website_id == self.website.id
+            ).all()},
+        )
+
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
