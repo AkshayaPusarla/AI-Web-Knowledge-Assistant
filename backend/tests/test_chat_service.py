@@ -160,6 +160,53 @@ class ChatServiceTests(unittest.TestCase):
         self.assertTrue(any(item["type"] == "page" for item in results))
         self.assertFalse(any(item.get("title") == "Tipping the Velvet" for item in results))
 
+    def test_named_product_excludes_other_product_detail_page_with_recently_viewed_title(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/catalogue/tipping-the-velvet_999/",
+            title="Tipping the Velvet | Example",
+            content=(
+                "Nan King is captivated by Kitty Butler. "
+                "Products you recently viewed: A Light in the Attic."
+            ),
+        ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/catalogue/a-light-in-the-attic_1000/",
+            title="A Light in the Attic | Example",
+            content="A Light in the Attic is a collection of poetry and drawings.",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/catalogue/a-light-in-the-attic_1000/index.html",
+            description="A collection of poetry and drawings.",
+        ))
+        self.db.commit()
+
+        plan = {
+            "intent": "general",
+            "entities": ["A Light in the Attic"],
+            "keywords": ["A Light in the Attic"],
+            "semantic_terms": ["poetry", "drawings"],
+            "requested_fields": ["description"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "Tell me about A Light in the Attic.",
+            query_plan=plan,
+        )
+
+        self.assertTrue(any(
+            item["title"] == "A Light in the Attic | Example"
+            for item in results
+        ))
+        self.assertFalse(any(
+            item["title"].startswith("Tipping the Velvet")
+            for item in results
+        ))
+
     def test_policy_question_does_not_retrieve_product_without_policy_evidence(self):
         self.db.add(Product(
             website_id=self.website.id,
