@@ -677,6 +677,48 @@ class ChatServiceTests(unittest.TestCase):
             chat_with_website(self.db, 9999, "What is available?")
 
 
+    def test_sentiment_request_adds_per_review_classification_instructions(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Sentiment analysis complete.")
+            )]
+        )
+        knowledge = [
+            {
+                "type": "review",
+                "title": "Review by Marcus T.",
+                "url": "https://example.test/product/1",
+                "excerpt": "Customer review Marcus T. Rating: 1.0/5 Solid build quality. Would buy again.",
+            },
+            {
+                "type": "review",
+                "title": "Review by Diego R.",
+                "url": "https://example.test/product/1",
+                "excerpt": "Customer review Diego R. Rating: 1.0/5 Works fine, but the box was damaged.",
+            },
+        ]
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+                answer = generate_grounded_answer(
+                    "Classify the written sentiment of each review and count positive, negative, and mixed.",
+                    knowledge,
+                )
+
+        self.assertEqual(answer, "Sentiment analysis complete.")
+        prompt = groq_client.return_value.chat.completions.create.call_args.kwargs[
+            "messages"
+        ][-1]["content"]
+        self.assertIn("analyze EVERY supplied review record individually", prompt)
+        self.assertIn("NOT from its numerical rating", prompt)
+        self.assertIn("counts for Positive, Negative, and Mixed", prompt)
+        self.assertIn("Do not omit a review", prompt)
+
     def test_generate_grounded_answer_calls_groq_with_selected_model(self):
         import os
         from types import SimpleNamespace
