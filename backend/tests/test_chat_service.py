@@ -243,6 +243,57 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("availability", plan["requested_fields"])
         self.assertIn("light", plan["keywords"])
 
+    def test_fallback_recognizes_strengths_and_weaknesses_as_review_queries(self):
+        import os
+        with patch.dict(os.environ, {}, clear=True):
+            plan = understand_question(
+                "What are the main strengths and weaknesses of this product?"
+            )
+
+        self.assertIn("reviews", plan["requested_fields"])
+        self.assertEqual(plan["intent"], "reviews")
+
+    def test_strengths_and_weaknesses_question_retrieves_all_review_records(self):
+        source_url = "https://example.test/product/1"
+        expected_reviews = [
+            ("Priya S.", "Does exactly what it says on the box. Setup took two minutes."),
+            ("Diego R.", "Works fine, though the box was a little beat up on arrival."),
+            ("Marcus T.", "Solid build quality for the price. Would buy again."),
+            ("Aiko N.", "Battery life is better than I expected going in."),
+        ]
+        for reviewer, review_text in expected_reviews:
+            self.db.add(Review(
+                website_id=self.website.id,
+                source_url=source_url,
+                reviewer_name=reviewer,
+                review_text=review_text,
+            ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Test site",
+            content="Product catalogue and general website information.",
+        ))
+        self.db.commit()
+
+        with patch.dict("os.environ", {}, clear=True):
+            plan = understand_question(
+                "What are the main strengths and weaknesses of this product?"
+            )
+
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What are the main strengths and weaknesses of this product?",
+            query_plan=plan,
+        )
+        self.assertEqual(len(results), 4)
+        self.assertTrue(all(item["type"] == "review" for item in results))
+        self.assertEqual(
+            {item["title"] for item in results},
+            {f"Review by {reviewer}" for reviewer, _ in expected_reviews},
+        )
+
     def test_fallback_recognizes_customer_opinion_questions_as_review_queries(self):
         import os
         with patch.dict(os.environ, {}, clear=True):
