@@ -849,13 +849,34 @@ def generate_grounded_answer(
             "asks for an overall sentiment, give that separately and explain the balance."
         )
 
+    asks_for_review_comparison = bool(re.search(
+        r"\\b(compare|comparison|versus|vs\\.?|difference between)\\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+    if has_review_evidence and asks_for_review_comparison:
+        user_content += (
+            "\\n\\nFor this multi-product review comparison, organize the answer by "
+            "every product explicitly named in the question. Use the Product: label in "
+            "each review record to assign it to exactly one product; never mix reviews "
+            "between products. For EACH product, include: (1) the number of reviews, "
+            "(2) the arithmetic average of all supplied numerical review ratings, showing "
+            "the calculation and rounding to two decimal places, (3) strengths supported "
+            "by positive statements, (4) weaknesses or complaints supported by critical "
+            "statements, and (5) an overall written-sentiment summary based on review text, "
+            "not star ratings alone. Include all relevant review evidence for both products. "
+            "If a product has no supplied reviews or ratings, say so rather than estimating. "
+            "Finish with a concise comparison. Complete every requested section and do not "
+            "stop after the first product. Use plain Markdown without HTML tags."
+        )
+
     messages.append({"role": "user", "content": user_content})
 
     completion = client.chat.completions.create(
         model=model,
         messages=messages,
         temperature=0.1,
-        max_completion_tokens=1200,
+        max_completion_tokens=2200,
     )
     answer = completion.choices[0].message.content
     if not answer or not answer.strip():
