@@ -1305,29 +1305,35 @@ def scrape_product_pages(
             continue
 
         try:
-            html = _navigate_with_timeout(
-                driver, product_url, label=f"product {index}"
+            # The browser is already on the category page. Open the visible,
+            # accessible product-card link first so the site's session and
+            # client-side navigation handlers are preserved. Direct navigation
+            # is only a fallback if the normal link click does not work.
+            click_outcome = _click_product_link_from_category(
+                driver,
+                product_url,
+                category_url=category_url,
+                timeout=25,
             )
-            wait_for_human_intervention(driver, timeout=180)
 
-            current_url = _normalise_url(driver.current_url)
-            page_data = extract_page_data(driver.page_source, current_url)
-
-            if page_data.get("page_type") != "product_page":
+            if not click_outcome.get("success"):
                 print(
-                    "Direct navigation did not reach a product page. "
-                    "Trying the product link from the category page..."
+                    "Product-card navigation did not reach the detail page. "
+                    "Trying direct navigation as a fallback..."
                 )
-                click_outcome = _click_product_link_from_category(
-                    driver,
-                    product_url,
-                    category_url=category_url,
-                    timeout=25,
+                html = _navigate_with_timeout(
+                    driver, product_url, label=f"product {index} direct fallback"
                 )
-                if not click_outcome.get("success"):
+                wait_for_human_intervention(driver, timeout=180)
+
+                current_url = _normalise_url(driver.current_url)
+                page_data = extract_page_data(driver.page_source, current_url)
+
+                if page_data.get("page_type") != "product_page":
                     raise Exception(
-                        "Product-link fallback failed: "
-                        + click_outcome.get("reason", "Unknown navigation failure.")
+                        "Product navigation failed through both the rendered "
+                        "category link and direct navigation. Link-click details: "
+                        + click_outcome.get("reason", "Unknown link-click failure.")
                         + " Diagnostics: "
                         + json.dumps(click_outcome, ensure_ascii=False, default=str)
                     )
