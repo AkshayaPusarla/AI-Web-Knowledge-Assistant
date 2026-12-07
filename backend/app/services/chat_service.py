@@ -766,6 +766,7 @@ def chat_with_website(
         saved_products,
         {"entities": []},
     )
+    history_product = None
     if not explicitly_named_products:
         history_product, ambiguous_history_reference = _resolve_followup_product_from_history(
             question,
