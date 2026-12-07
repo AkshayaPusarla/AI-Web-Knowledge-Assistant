@@ -1280,9 +1280,9 @@ def scrape_product_pages(
     """
     Visit a bounded number of product pages.
 
-    Direct navigation is attempted first. If the site redirects the browser
-    back to its category/search page, retry by clicking the matching product
-    link in the existing category page and preserving the current session.
+    First use the visible product link from the rendered category page to
+    preserve the site's browser session and client-side navigation behavior.
+    Use direct navigation only if the normal product-link click fails.
     """
     product_details = []
     selected_products = products[:limit]
