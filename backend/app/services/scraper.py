@@ -1197,6 +1197,15 @@ def _click_product_link_from_category(
         anchors[selected_index].click()
         click_result["clickTriggered"] = True
         print("Clicked the selected product anchor using Selenium's native click.")
+    except TimeoutException:
+        # Selenium may time out while waiting for navigation even though the
+        # click was accepted and the browser is already loading the product.
+        click_result["clickTriggered"] = True
+        click_result["clickWaitTimedOut"] = True
+        print(
+            "The product-link click triggered a navigation wait timeout. "
+            "Checking the browser's current page before declaring failure..."
+        )
     except WebDriverException as click_error:
         click_result["clickTriggered"] = False
         click_result["clickError"] = str(click_error)
