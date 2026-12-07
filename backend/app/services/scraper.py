@@ -946,16 +946,28 @@ def _navigate_with_timeout(driver, target_url, label="page"):
     except WebDriverException as navigation_error:
         print(f"Navigation warning for {label}: {navigation_error}")
 
-    try:
-        WebDriverWait(driver, 12).until(
-            lambda current_driver: current_driver.execute_script(
-                "return document.readyState"
-            ) in ("interactive", "complete")
+    target_parts = urlparse(target_url)
+    target_path = (target_parts.path or "/").rstrip("/") or "/"
+
+    def target_document_is_ready(current_driver):
+        current_parts = urlparse(current_driver.current_url)
+        current_path = (current_parts.path or "/").rstrip("/") or "/"
+        same_target = (
+            (current_parts.hostname or "").lower()
+            == (target_parts.hostname or "").lower()
+            and current_path == target_path
         )
+        ready_state = current_driver.execute_script(
+            "return document.readyState"
+        )
+        return same_target and ready_state in ("interactive", "complete")
+
+    try:
+        WebDriverWait(driver, 12).until(target_document_is_ready)
     except (TimeoutException, WebDriverException):
         print(
-            f"Warning: {label} did not reach an interactive document state "
-            "within 12 seconds."
+            f"Warning: {label} did not reach an interactive document at the "
+            "requested URL within 12 seconds."
         )
 
     try:
@@ -1360,7 +1372,7 @@ def scrape_product_pages(
                     )
 
             wait_for_human_intervention(driver, timeout=180)
-            html = wait_for_dynamic_content(driver, timeout=20)
+            html = wait_for_product_content(driver, timeout=25)
             html = wait_for_review_widget(driver, html)
             current_url = _normalise_url(driver.current_url)
 
@@ -1426,6 +1438,35 @@ def scrape_product_pages(
     print(f"Failed or skipped: {failed}")
 
     return product_details
+
+
+def wait_for_product_content(driver, timeout=25):
+    """
+    Wait for a real product-detail DOM, not merely a non-empty page shell.
+
+    Category pages and skeleton loaders can contain plenty of body text while
+    the product detail itself is still unavailable. Require the product URL,
+    an H1, and product-specific page signals before extraction continues.
+    """
+    try:
+        WebDriverWait(driver, timeout).until(
+            lambda current_driver: detect_page_type(
+                BeautifulSoup(current_driver.page_source, "html.parser"),
+                current_driver.current_url,
+            ) == "product_page"
+            and BeautifulSoup(
+                current_driver.page_source, "html.parser"
+            ).find("h1") is not None
+        )
+        print("Product detail content is present.")
+    except TimeoutException:
+        print(
+            "Timed out waiting for product-specific content. "
+            "The currently rendered HTML will be inspected, but an empty "
+            "skeleton page will not be counted as a successful scrape."
+        )
+
+    return driver.page_source
 
 
 def wait_for_dynamic_content(driver, timeout=25):
