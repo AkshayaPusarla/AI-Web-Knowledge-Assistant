@@ -964,7 +964,7 @@ def _navigate_with_timeout(driver, target_url, label="page"):
 
     try:
         WebDriverWait(driver, 12).until(target_document_is_ready)
-    except (TimeoutException, WebDriverException):
+    except Exception:
         print(
             f"Warning: {label} did not reach an interactive document at the "
             "requested URL within 12 seconds."
@@ -972,7 +972,7 @@ def _navigate_with_timeout(driver, target_url, label="page"):
 
     try:
         html = driver.page_source
-    except WebDriverException as page_error:
+    except Exception as page_error:
         print(f"Could not read HTML for {label}: {page_error}")
         return ""
 
@@ -988,7 +988,7 @@ def _print_product_page_diagnostics(driver, html):
     try:
         current_url = driver.current_url
         title = driver.title
-    except WebDriverException:
+    except Exception:
         current_url = "<unavailable>"
         title = "<unavailable>"
 
@@ -1409,7 +1409,7 @@ def scrape_product_pages(
             print(f"Could not scrape this product: {error_message}")
             try:
                 diagnostic_html = driver.page_source
-            except WebDriverException:
+            except Exception:
                 diagnostic_html = ""
             _print_product_page_diagnostics(driver, diagnostic_html)
             product_details.append({
@@ -1589,7 +1589,7 @@ def scrape_website(url: str, crawl_products: bool = True):
         if driver:
             try:
                 driver.quit()
-            except WebDriverException as quit_error:
+            except Exception as quit_error:
                 # A timed-out renderer can leave ChromeDriver unresponsive.
                 # Do not hide the original scraping result/error during cleanup.
                 print(f"Warning: ChromeDriver did not shut down cleanly: {quit_error}")
