@@ -364,6 +364,46 @@ class ChatServiceTests(unittest.TestCase):
         )
         self.assertFalse(any("Tipping the Velvet" in title for title in source_titles))
 
+    def test_ambiguous_pronoun_after_comparing_two_products_asks_for_clarification(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light",
+            price="£51.77",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Tipping the Velvet",
+            product_url="https://example.test/tipping",
+            price="£53.74",
+        ))
+        self.db.commit()
+
+        history = [
+            {"role": "user", "content": "Compare A Light in the Attic and Tipping the Velvet."},
+            {"role": "assistant", "content": "A Light in the Attic costs £51.77 and Tipping the Velvet costs £53.74."},
+        ]
+        with patch(
+            "app.services.chat_service.understand_question",
+            return_value={
+                "intent": "product_attributes",
+                "entities": ["A Light in the Attic"],
+                "keywords": ["price"],
+                "semantic_terms": ["cost"],
+                "requested_fields": ["price"],
+            },
+        ), patch("app.services.chat_service.generate_grounded_answer") as generate:
+            response = chat_with_website(
+                self.db, self.website.id, "What is its price?", history
+            )
+
+        self.assertIn("Which product", response["answer"])
+        self.assertIn("A Light in the Attic", response["answer"])
+        self.assertIn("Tipping the Velvet", response["answer"])
+        self.assertEqual(response["sources"], [])
+        self.assertEqual(response["retrieved_items"], 0)
+        generate.assert_not_called()
+
     def test_chat_returns_sources_and_uses_groq_answer(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
