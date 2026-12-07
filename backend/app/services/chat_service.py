@@ -525,7 +525,7 @@ def retrieve_website_knowledge(
     # individual review records, not unrelated pages mentioning ratings.
     is_review_rating_question = (
         "rating" in requested_fields
-        and bool(re.search(r"\\breviews?\\b", question or "", re.IGNORECASE))
+        and bool(re.search(r"\breviews?\b", question or "", re.IGNORECASE))
     )
 
     # When no product entity is named, only infer a product review target if
