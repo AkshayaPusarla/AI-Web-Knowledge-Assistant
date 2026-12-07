@@ -447,6 +447,10 @@ def retrieve_website_knowledge(
         for product in matched_products
         if product.product_url
     }
+    has_matching_product_detail_page = any(
+        _canonical_product_page_url(page.page_url) in matched_product_page_urls
+        for page in pages
+    )
     other_product_titles = [
         _normalise(product.title or "")
         for product in products
@@ -456,6 +460,11 @@ def retrieve_website_knowledge(
     for page in pages:
         if entity_locked:
             page_url = _canonical_product_page_url(page.page_url)
+            # If the requested product's own detail page exists, prefer it
+            # exclusively. Listing pages are only a fallback when no detail
+            # page for that product has been saved yet.
+            if has_matching_product_detail_page and page_url not in matched_product_page_urls:
+                continue
             page_title = _normalise(page.title or "")
             is_another_product_detail_page = any(
                 other_title and (
