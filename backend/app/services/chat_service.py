@@ -350,7 +350,7 @@ def _resolve_followup_product_from_history(
         return None
 
     is_reference_question = bool(re.search(
-        r"\\b(?:it|its|that book|this book|the book|that product|this product)\\b",
+        r"\b(?:it|its|that book|this book|the book|that product|this product)\b",
         question or "",
         flags=re.IGNORECASE,
     ))
