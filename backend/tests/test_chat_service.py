@@ -341,6 +341,53 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("Beautiful poetry collection", review_results[0]["text"])
         self.assertNotIn("not enjoyable", review_results[0]["text"])
 
+    def test_review_question_retrieves_all_reviews_from_single_source_group(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Test site",
+            content="Product reviews, ratings, categories, and scraping documentation.",
+        ))
+        source_url = "https://example.test/product/1"
+        expected_reviews = [
+            ("Priya S.", 3, "Does exactly what it says on the box."),
+            ("Marcus T.", 1, "Solid build quality for the price."),
+            ("Aiko N.", 3, "Battery life is better than expected."),
+            ("Diego R.", 1, "The box was a little beat up on arrival."),
+        ]
+        for reviewer, rating, review_text in expected_reviews:
+            self.db.add(Review(
+                website_id=self.website.id,
+                source_url=source_url,
+                reviewer_name=reviewer,
+                rating=rating,
+                review_text=review_text,
+            ))
+        self.db.commit()
+
+        plan = {
+            "intent": "reviews",
+            "entities": [],
+            "keywords": ["customers", "reviews", "reviewers", "rating", "complete"],
+            "semantic_terms": ["customer feedback", "opinions"],
+            "requested_fields": ["reviews"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "List all customer reviews for this product, including each reviewer's name, rating, and complete review text.",
+            query_plan=plan,
+        )
+
+        review_results = [item for item in results if item["type"] == "review"]
+        self.assertEqual(len(review_results), 4)
+        self.assertEqual(
+            {item["title"] for item in review_results},
+            {f"Review by {reviewer}" for reviewer, _, _ in expected_reviews},
+        )
+        self.assertEqual({item["url"] for item in review_results}, {source_url})
+        self.assertFalse(any(item["type"] == "page" for item in results))
+
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
