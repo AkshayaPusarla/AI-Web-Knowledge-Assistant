@@ -1522,8 +1522,11 @@ def scrape_website(url: str, crawl_products: bool = True):
         wait_for_human_intervention(driver, timeout=180)
 
         # The document can be ready before client-side JavaScript inserts
-        # the actual page content. Wait for meaningful rendered content.
+        # the actual page content. Wait for meaningful rendered content, then
+        # check again for country-selection prompts that appeared after the
+        # first navigation response.
         wait_for_dynamic_content(driver, timeout=25)
+        wait_for_human_intervention(driver, timeout=180)
 
         # Country selection can reload Best Buy's page asynchronously.
         # Wait for its search-result product anchors before classifying it.
@@ -1584,4 +1587,13 @@ def scrape_website(url: str, crawl_products: bool = True):
 
     finally:
         if driver:
-            driver.quit()
+            try:
+                driver.quit()
+            except WebDriverException as quit_error:
+                # A timed-out renderer can leave ChromeDriver unresponsive.
+                # Do not hide the original scraping result/error during cleanup.
+                print(f"Warning: ChromeDriver did not shut down cleanly: {quit_error}")
+                try:
+                    driver.service.stop()
+                except Exception as stop_error:
+                    print(f"Warning: could not stop ChromeDriver service: {stop_error}")
