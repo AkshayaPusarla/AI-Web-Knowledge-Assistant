@@ -390,6 +390,7 @@ class ChatServiceTests(unittest.TestCase):
         review_results = [item for item in results if item["type"] == "review"]
         self.assertEqual(len(review_results), 1)
         self.assertIn("Beautiful poetry collection", review_results[0]["text"])
+        self.assertIn("Product: A Light in the Attic", review_results[0]["text"])
         self.assertNotIn("not enjoyable", review_results[0]["text"])
 
     def test_review_question_retrieves_all_reviews_from_single_source_group(self):
