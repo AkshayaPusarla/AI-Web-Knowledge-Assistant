@@ -243,6 +243,48 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("availability", plan["requested_fields"])
         self.assertIn("light", plan["keywords"])
 
+    def test_unknown_named_product_does_not_retrieve_unrelated_products_or_categories(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Tipping the Velvet",
+            product_url="https://example.test/tipping-the-velvet",
+            price="£53.74",
+            availability="In stock",
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="A Light in the Attic",
+            product_url="https://example.test/a-light-in-the-attic",
+            price="£51.77",
+            availability="In stock",
+        ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/category/travel",
+            title="Travel",
+            content=(
+                "The Great Railway Bazaar £30.54 In stock. "
+                "Other travel books and prices are listed here."
+            ),
+        ))
+        self.db.commit()
+
+        plan = {
+            "intent": "product_attributes",
+            "entities": ["The Great Gatsby"],
+            "keywords": ["price", "availability", "Great Gatsby"],
+            "semantic_terms": ["cost", "stock", "Great Gatsby"],
+            "requested_fields": ["price", "availability"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What is the price and availability of The Great Gatsby?",
+            query_plan=plan,
+        )
+
+        self.assertEqual(results, [])
+
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
