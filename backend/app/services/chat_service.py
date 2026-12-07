@@ -601,7 +601,7 @@ def retrieve_website_knowledge(
     }
 
     for review in reviews:
-        text = "\\n".join(
+        text = "\n".join(
             str(part) for part in [
                 "Customer review",
                 review.reviewer_name,
