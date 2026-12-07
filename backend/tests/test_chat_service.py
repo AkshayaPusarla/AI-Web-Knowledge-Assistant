@@ -388,6 +388,40 @@ class ChatServiceTests(unittest.TestCase):
         self.assertEqual({item["url"] for item in review_results}, {source_url})
         self.assertFalse(any(item["type"] == "page" for item in results))
 
+        query_plan = {
+            "intent": "reviews",
+            "entities": [],
+            "keywords": ["reviews", "customers"],
+            "semantic_terms": ["customer feedback"],
+            "requested_fields": ["reviews"],
+        }
+        with patch(
+            "app.services.chat_service.understand_question",
+            return_value=query_plan,
+        ), patch(
+            "app.services.chat_service.generate_grounded_answer",
+            return_value="All four reviews are available.",
+        ):
+            response = chat_with_website(
+                self.db,
+                self.website.id,
+                "List all customer reviews.",
+            )
+
+        self.assertEqual(response["retrieved_items"], 4)
+        self.assertEqual(len(response["sources"]), 4)
+        self.assertEqual(
+            {source["review_id"] for source in response["sources"]},
+            {review.id for review in self.db.query(Review).filter(
+                Review.website_id == self.website.id
+            ).all()},
+        )
+        self.assertEqual(
+            {source["url"] for source in response["sources"]},
+            {source_url},
+        )
+        self.assertTrue(all(source["type"] == "review" for source in response["sources"]))
+
     def test_no_matching_knowledge_returns_empty_list(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
