@@ -334,6 +334,73 @@ def _make_excerpt(
     return ("…" if start else "") + excerpt + ("…" if start + max_length < len(clean_text) else "")
 
 
+def _resolve_followup_product_from_history(
+    question: str,
+    history: list[dict[str, str]] | None,
+    products: list[Product],
+) -> Product | None:
+    """
+    Resolve a pronoun-only product follow-up from the most recent user message
+    that unambiguously names one product in this website's saved product list.
+
+    Assistant messages are deliberately ignored so a previous hallucinated
+    assistant answer cannot redirect retrieval to a different product.
+    """
+    if not history or not products:
+        return None
+
+    is_reference_question = bool(re.search(
+        r"\\b(?:it|its|that book|this book|the book|that product|this product)\\b",
+        question or "",
+        flags=re.IGNORECASE,
+    ))
+    if not is_reference_question:
+        return None
+
+    for message in reversed(history):
+        if message.get("role") != "user":
+            continue
+        content = _normalise(message.get("content", ""))
+        if not content:
+            continue
+
+        mentioned = []
+        for product in products:
+            title = _normalise(product.title or "")
+            if title and re.search(
+                rf"(?<![a-z0-9]){re.escape(title)}(?![a-z0-9])",
+                content,
+            ):
+                mentioned.append(product)
+
+        # Use the nearest user message that names a product. If it names
+        # multiple products, the reference is ambiguous; do not guess.
+        if len(mentioned) == 1:
+            return mentioned[0]
+        if len(mentioned) > 1:
+            return None
+
+    return None
+
+
+def _apply_resolved_product_to_query_plan(
+    plan: dict[str, Any],
+    product: Product,
+) -> dict[str, Any]:
+    """Constrain a follow-up query plan to the product resolved from history."""
+    title = product.title or ""
+    title_tokens = sorted(_tokens(title))
+    updated = dict(plan)
+    updated["entities"] = [title]
+    updated["keywords"] = list(dict.fromkeys(
+        list(updated.get("keywords", [])) + [title] + title_tokens
+    ))
+    updated["semantic_terms"] = list(dict.fromkeys(
+        list(updated.get("semantic_terms", [])) + [title] + title_tokens
+    ))
+    return updated
+
+
 def retrieve_website_knowledge(
     db: Session,
     website_id: int,
@@ -655,6 +722,29 @@ def chat_with_website(
         )
 
     query_plan = understand_question(question, history=history)
+
+    # Resolve pronoun-only follow-ups deterministically against this website's
+    # saved products. Only prior USER messages can establish the reference.
+    saved_products = db.query(Product).filter(
+        Product.website_id == website_id
+    ).all()
+    explicitly_named_products = _detect_product_entities(
+        question,
+        saved_products,
+        {"entities": []},
+    )
+    if not explicitly_named_products:
+        history_product = _resolve_followup_product_from_history(
+            question,
+            history,
+            saved_products,
+        )
+        if history_product is not None:
+            query_plan = _apply_resolved_product_to_query_plan(
+                query_plan,
+                history_product,
+            )
+
     knowledge = retrieve_website_knowledge(
         db,
         website_id,
