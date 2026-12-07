@@ -32,6 +32,7 @@ class ChatSource(BaseModel):
     url: str | None = None
     excerpt: str | None = None
     matched_fields: list[str] = Field(default_factory=list)
+    review_id: int | None = None
 
 
 class WebsiteChatResponse(BaseModel):
