@@ -1537,7 +1537,11 @@ def wait_for_dynamic_content(driver, timeout=25):
     return driver.page_source
 
 
-def scrape_website(url: str, crawl_products: bool = True):
+def scrape_website(
+    url: str,
+    crawl_products: bool = True,
+    product_urls=None,
+):
     options = Options()
 
     # Return from driver.get() promptly. Explicit waits below decide when
@@ -1608,9 +1612,17 @@ def scrape_website(url: str, crawl_products: bool = True):
 
         product_details = []
         if crawl_products and page_type == "category_page" and products:
+            products_to_crawl = products
+            if product_urls is not None:
+                allowed_product_urls = set(product_urls)
+                products_to_crawl = [
+                    product for product in products
+                    if product.get("url") in allowed_product_urls
+                ]
+
             product_details = scrape_product_pages(
                 driver=driver,
-                products=products,
+                products=products_to_crawl,
                 category_url=current_url,
                 limit=MAX_PRODUCTS_TO_CRAWL
             )
