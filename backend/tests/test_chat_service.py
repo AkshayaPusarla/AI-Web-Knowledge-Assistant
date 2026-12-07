@@ -243,6 +243,16 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("availability", plan["requested_fields"])
         self.assertIn("light", plan["keywords"])
 
+    def test_fallback_recognizes_customer_opinion_questions_as_review_queries(self):
+        import os
+        with patch.dict(os.environ, {}, clear=True):
+            plan = understand_question(
+                "What do customers think about this product?"
+            )
+
+        self.assertIn("reviews", plan["requested_fields"])
+        self.assertEqual(plan["intent"], "reviews")
+
     def test_unknown_named_product_does_not_retrieve_unrelated_products_or_categories(self):
         self.db.add(Product(
             website_id=self.website.id,
