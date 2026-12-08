@@ -422,8 +422,8 @@ def _apply_resolved_product_to_query_plan(
 def _asks_for_all_product_reviews(question: str) -> bool:
     """Detect an explicit request to analyze reviews across every product."""
     return bool(re.search(
-        r"\\b(?:all|every|each)\\s+(?:(?:five|four|three|two|\\d+)\\s+)?products?\\b"
-        r"|\\bacross\\s+(?:all|every|each)\\s+products?\\b",
+        r"\b(?:all|every|each)\s+(?:(?:five|four|three|two|\d+)\s+)?products?\b"
+        r"|\bacross\s+(?:all|every|each)\s+products?\b",
         question or "",
         re.IGNORECASE,
     ))
