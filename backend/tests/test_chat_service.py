@@ -891,6 +891,63 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("counts for Positive, Negative, and Mixed", prompt)
         self.assertIn("Do not omit a review", prompt)
 
+    def test_all_products_review_comparison_retrieves_every_product_without_clarification(self):
+        products = [
+            ("Demo Product Alpha", "https://example.test/product/alpha"),
+            ("Demo Product Beta", "https://example.test/product/beta"),
+            ("Demo Product Gamma", "https://example.test/product/gamma"),
+        ]
+        for title, url in products:
+            self.db.add(Product(
+                website_id=self.website.id,
+                title=title,
+                product_url=url,
+            ))
+            for index in range(2):
+                self.db.add(Review(
+                    website_id=self.website.id,
+                    source_url=url,
+                    reviewer_name=f"{title.split()[-1]} Reviewer {index + 1}",
+                    rating=5 - index,
+                    review_text=f"{title} review {index + 1} feedback.",
+                ))
+        self.db.commit()
+
+        query = (
+            "Compare all five products based on customer reviews. "
+            "For each product, provide the average rating and overall sentiment."
+        )
+        plan = {
+            "intent": "reviews",
+            "entities": [],
+            "keywords": ["compare", "products", "customer", "reviews", "average", "rating"],
+            "semantic_terms": ["product comparison", "customer feedback"],
+            "requested_fields": ["reviews", "rating"],
+        }
+
+        with patch(
+            "app.services.chat_service.understand_question",
+            return_value=plan,
+        ), patch(
+            "app.services.chat_service.generate_grounded_answer",
+            return_value="Product comparison complete.",
+        ) as generate:
+            response = chat_with_website(self.db, self.website.id, query)
+
+        self.assertEqual(response["answer"], "Product comparison complete.")
+        self.assertEqual(response["retrieved_items"], 6)
+        self.assertEqual(len(response["sources"]), 6)
+        self.assertEqual(
+            {source["url"] for source in response["sources"]},
+            {url for _, url in products},
+        )
+        self.assertTrue(all(source["type"] == "review" for source in response["sources"]))
+        self.assertEqual(
+            {source["review_id"] for source in response["sources"]},
+            {review.id for review in self.db.query(Review).all()},
+        )
+        generate.assert_called_once()
+
     def test_review_comparison_adds_complete_per_product_analysis_instructions(self):
         import os
         from types import SimpleNamespace
