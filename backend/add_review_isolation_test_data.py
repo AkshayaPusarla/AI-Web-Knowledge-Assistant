@@ -1,5 +1,5 @@
 """
-Create local-only demo data for testing review isolation between products.
+Create local-only demo data for testing review isolation across five products.
 
 Run from the backend directory:
     python add_review_isolation_test_data.py
@@ -27,25 +27,93 @@ PRODUCTS = [
         "url": "https://testingurl.dev/scraping/ecommerce/product/2",
         "description": "Demo product Beta for review-isolation testing.",
     },
+    {
+        "title": "Demo Product Gamma",
+        "url": "https://testingurl.dev/scraping/ecommerce/product/3",
+        "description": "Wireless headphones used for multi-product review testing.",
+    },
+    {
+        "title": "Demo Product Delta",
+        "url": "https://testingurl.dev/scraping/ecommerce/product/4",
+        "description": "Smart watch used for multi-product review testing.",
+    },
+    {
+        "title": "Demo Product Epsilon",
+        "url": "https://testingurl.dev/scraping/ecommerce/product/5",
+        "description": "Portable Bluetooth speaker used for multi-product review testing.",
+    },
 ]
 
-BETA_REVIEWS = [
-    {
-        "reviewer_name": "Test Reviewer A",
-        "rating": 5.0,
-        "review_text": "Excellent performance and very easy to use.",
-    },
-    {
-        "reviewer_name": "Test Reviewer B",
-        "rating": 4.0,
-        "review_text": "Good quality, but the battery drains quickly.",
-    },
-    {
-        "reviewer_name": "Test Reviewer C",
-        "rating": 2.0,
-        "review_text": "The product stopped working after two days.",
-    },
-]
+REVIEWS_BY_PRODUCT = {
+    "Demo Product Beta": [
+        {
+            "reviewer_name": "Test Reviewer A",
+            "rating": 5.0,
+            "review_text": "Excellent performance and very easy to use.",
+        },
+        {
+            "reviewer_name": "Test Reviewer B",
+            "rating": 4.0,
+            "review_text": "Good quality, but the battery drains quickly.",
+        },
+        {
+            "reviewer_name": "Test Reviewer C",
+            "rating": 2.0,
+            "review_text": "The product stopped working after two days.",
+        },
+    ],
+    "Demo Product Gamma": [
+        {
+            "reviewer_name": "Gamma Reviewer A",
+            "rating": 5.0,
+            "review_text": "Clear sound, comfortable ear cups, and reliable Bluetooth connection.",
+        },
+        {
+            "reviewer_name": "Gamma Reviewer B",
+            "rating": 4.0,
+            "review_text": "The sound is excellent, although the carrying case feels flimsy.",
+        },
+        {
+            "reviewer_name": "Gamma Reviewer C",
+            "rating": 2.0,
+            "review_text": "The left earbud stopped charging after one week.",
+        },
+    ],
+    "Demo Product Delta": [
+        {
+            "reviewer_name": "Delta Reviewer A",
+            "rating": 4.0,
+            "review_text": "The step tracking is accurate and the display is easy to read.",
+        },
+        {
+            "reviewer_name": "Delta Reviewer B",
+            "rating": 3.0,
+            "review_text": "Useful health and activity features, but syncing with the phone is slow.",
+        },
+        {
+            "reviewer_name": "Delta Reviewer C",
+            "rating": 1.0,
+            "review_text": "The watch freezes frequently and the battery barely lasts a day.",
+        },
+    ],
+    "Demo Product Epsilon": [
+        {
+            "reviewer_name": "Epsilon Reviewer A",
+            "rating": 5.0,
+            "review_text": "Powerful sound, compact design, and surprisingly long battery life.",
+        },
+        {
+            "reviewer_name": "Epsilon Reviewer B",
+            "rating": 4.0,
+            "review_text": "Easy to pair and great for outdoor use, but the buttons are stiff.",
+        },
+        {
+            "reviewer_name": "Epsilon Reviewer C",
+            "rating": 3.0,
+            "review_text": "The speaker works well, though the maximum volume is lower than expected.",
+        },
+    ],
+}
 
 
 def get_or_create_product(db, product_data):
@@ -78,15 +146,15 @@ def get_or_create_product(db, product_data):
     return product, True
 
 
-def add_beta_reviews(db):
+def add_product_reviews(db, product):
     added = 0
 
-    for review_data in BETA_REVIEWS:
+    for review_data in REVIEWS_BY_PRODUCT.get(product.title, []):
         existing = (
             db.query(Review)
             .filter(
                 Review.website_id == WEBSITE_ID,
-                Review.source_url == PRODUCTS[1]["url"],
+                Review.source_url == product.product_url,
                 Review.reviewer_name == review_data["reviewer_name"],
                 Review.review_text == review_data["review_text"],
             )
@@ -99,7 +167,7 @@ def add_beta_reviews(db):
         db.add(
             Review(
                 website_id=WEBSITE_ID,
-                source_url=PRODUCTS[1]["url"],
+                source_url=product.product_url,
                 reviewer_name=review_data["reviewer_name"],
                 rating=review_data["rating"],
                 review_text=review_data["review_text"],
@@ -125,25 +193,27 @@ def main():
                 "Ingest TestingURL.dev first."
             )
 
-        alpha, alpha_created = get_or_create_product(db, PRODUCTS[0])
-        beta, beta_created = get_or_create_product(db, PRODUCTS[1])
-        beta_reviews_added = add_beta_reviews(db)
+        created_count = 0
+        added_review_count = 0
+        products = []
+
+        for product_data in PRODUCTS:
+            product, created = get_or_create_product(db, product_data)
+            products.append(product)
+            created_count += int(created)
+            added_review_count += add_product_reviews(db, product)
 
         db.commit()
 
-        print("\nReview-isolation test data is ready.")
+        print("\nMulti-product review test data is ready.")
         print(f"Website: {website.url} (ID: {WEBSITE_ID})")
-        print(
-            f"Product Alpha: {alpha.title} "
-            f"(ID: {alpha.id}, created: {alpha_created})"
-        )
-        print(
-            f"Product Beta: {beta.title} "
-            f"(ID: {beta.id}, created: {beta_created})"
-        )
-        print(f"New Beta reviews added: {beta_reviews_added}")
+        print(f"Products available: {len(products)}")
+        print(f"New products created: {created_count}")
+        print(f"New reviews added: {added_review_count}")
+        print("\nReview counts by product:")
 
-        for product in (alpha, beta):
+        total_reviews = 0
+        for product in products:
             review_count = (
                 db.query(Review)
                 .filter(
@@ -152,8 +222,13 @@ def main():
                 )
                 .count()
             )
-            print(f"{product.title}: {review_count} review(s)")
+            total_reviews += review_count
+            print(
+                f"- {product.title} "
+                f"(ID: {product.id}): {review_count} review(s)"
+            )
 
+        print(f"Total reviews linked to these products: {total_reviews}")
         print("\nThe script is safe to rerun; existing demo records are reused.")
 
     except Exception:
