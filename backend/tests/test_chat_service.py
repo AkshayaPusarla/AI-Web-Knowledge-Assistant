@@ -919,7 +919,7 @@ class ChatServiceTests(unittest.TestCase):
         )
         plan = {
             "intent": "reviews",
-            "entities": [],
+            "entities": ["all five products"],
             "keywords": ["compare", "products", "customer", "reviews", "average", "rating"],
             "semantic_terms": ["product comparison", "customer feedback"],
             "requested_fields": ["reviews", "rating"],
