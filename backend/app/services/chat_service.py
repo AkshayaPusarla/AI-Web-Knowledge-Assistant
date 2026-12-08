@@ -859,6 +859,12 @@ def generate_grounded_answer(
             "asks for an overall sentiment, give that separately and explain the balance."
         )
 
+    asks_for_review_comparison = bool(re.search(
+        r"\b(compare|comparison|versus|vs\.?|difference between)\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+
     asks_for_review_themes = bool(re.search(
         r"\b(strengths?|weaknesses?|pros|cons|likes|dislikes|complaints?|"
         r"common themes?|positive points?|negative points?|what works well|"
@@ -878,11 +884,6 @@ def generate_grounded_answer(
             "Do not invent suggestions or claims that reviewers did not make."
         )
 
-    asks_for_review_comparison = bool(re.search(
-        r"\b(compare|comparison|versus|vs\.?|difference between)\b",
-        question or "",
-        re.IGNORECASE,
-    ))
     if has_review_evidence and asks_for_review_comparison:
         user_content += (
             "\n\nFor this multi-product review comparison, organize the answer by "
