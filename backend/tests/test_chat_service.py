@@ -346,6 +346,126 @@ class ChatServiceTests(unittest.TestCase):
 
         self.assertEqual(results, [])
 
+    def test_strengths_followup_retrieves_only_linked_product_reviews(self):
+        alpha_url = "https://example.test/product/alpha"
+        beta_url = "https://example.test/product/beta"
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Demo Product Alpha",
+            product_url=alpha_url,
+        ))
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Demo Product Beta",
+            product_url=beta_url,
+        ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Website home",
+            content="Browse Demo Product Alpha and Demo Product Beta. Product catalogue.",
+        ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/scraping",
+            title="Scraping documentation",
+            content="This page explains website scraping and ecommerce product pages.",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url=beta_url,
+            reviewer_name="Reviewer B",
+            rating=4,
+            review_text="Good quality, but the battery drains quickly.",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url=beta_url,
+            reviewer_name="Reviewer A",
+            rating=5,
+            review_text="Excellent performance and very easy to use.",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url=beta_url,
+            reviewer_name="Reviewer C",
+            rating=2,
+            review_text="The product stopped working after two days.",
+        ))
+        self.db.add(Review(
+            website_id=self.website.id,
+            source_url=alpha_url,
+            reviewer_name="Alpha Reviewer",
+            rating=3,
+            review_text="Works as expected.",
+        ))
+        self.db.commit()
+
+        # Simulate the LLM planner omitting the review field. The deterministic
+        # query signals and product identity from the conversation must still win.
+        plan = {
+            "intent": "general",
+            "entities": ["Demo Product Beta"],
+            "keywords": ["strengths", "weaknesses"],
+            "semantic_terms": ["pros", "cons"],
+            "requested_fields": [],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "What are its strengths and weaknesses?",
+            query_plan=plan,
+        )
+
+        self.assertEqual(len(results), 3)
+        self.assertTrue(all(item["type"] == "review" for item in results))
+        self.assertEqual(
+            {item["title"] for item in results},
+            {"Review by Reviewer A", "Review by Reviewer B", "Review by Reviewer C"},
+        )
+        self.assertTrue(all(beta_url in item["url"] for item in results))
+
+    def test_review_theme_answer_prompt_summarizes_strengths_and_weaknesses(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Strengths and weaknesses summarized.")
+            )]
+        )
+        knowledge = [
+            {
+                "type": "review",
+                "title": "Review by Reviewer B",
+                "url": "https://example.test/product/beta",
+                "excerpt": "Customer review Product: Demo Product Beta Rating: 4.0/5 Good quality, but the battery drains quickly.",
+            },
+            {
+                "type": "review",
+                "title": "Review by Reviewer A",
+                "url": "https://example.test/product/beta",
+                "excerpt": "Customer review Product: Demo Product Beta Rating: 5.0/5 Excellent performance and very easy to use.",
+            },
+        ]
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+                answer = generate_grounded_answer(
+                    "What are its strengths and weaknesses?",
+                    knowledge,
+                )
+
+        self.assertEqual(answer, "Strengths and weaknesses summarized.")
+        prompt = groq_client.return_value.chat.completions.create.call_args.kwargs[
+            "messages"
+        ][-1]["content"]
+        self.assertIn("summarize the supplied reviews", prompt)
+        self.assertIn("Strengths and Weaknesses/Complaints", prompt)
+        self.assertIn("Do not include unrelated website pages", prompt)
+
     def test_product_question_retrieves_only_reviews_linked_to_that_product(self):
         self.db.add(Product(
             website_id=self.website.id,
