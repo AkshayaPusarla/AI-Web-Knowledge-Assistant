@@ -861,18 +861,24 @@ def generate_grounded_answer(
         question or "",
         re.IGNORECASE,
     ))
+    review_evidence = [
+        item for item in knowledge if item.get("type") == "review"
+    ]
     if has_review_evidence and asks_for_sentiment:
         user_content += (
             "\n\nFor this review-sentiment task, analyze EVERY supplied review record "
-            "individually. For each one, state the reviewer name, its numerical rating "
-            "if present, exactly one written-sentiment label (Positive, Negative, or Mixed), "
-            "and a short reason grounded in the review text. Judge sentiment from the words "
-            "in the review, NOT from its numerical rating; a low rating does not automatically "
-            "mean negative sentiment. Treat praise and criticism in the same review as Mixed "
-            "when both are meaningful. After the individual results, provide counts for "
-            "Positive, Negative, and Mixed. Do not omit a review, replace labels with quotations, "
-            "or ask for clarification when the supplied reviews are sufficient. If the user "
-            "asks for an overall sentiment, give that separately and explain the balance."
+            "individually. For each one, state its product name (when the evidence has a "
+            "Product: label), reviewer name, numerical rating if present, exactly one "
+            "written-sentiment label (Positive, Negative, or Mixed), and a very short reason "
+            "grounded in the review text. Use a compact Markdown table with one row per "
+            "review. Judge sentiment from the words in the review, NOT from its numerical "
+            "rating; a low rating does not automatically mean negative sentiment. Treat "
+            "meaningful praise and criticism in the same review as Mixed. After the table, "
+            "provide Positive, Negative, and Mixed counts and percentages. For multi-product "
+            "questions, also provide a compact per-product count summary. Do not omit, merge, "
+            "or duplicate any review. Do not repeat full review text or add lengthy prose. "
+            "Do not ask for clarification when the supplied reviews are sufficient. If the "
+            "user asks for an overall sentiment, give that separately and explain the balance."
         )
 
     asks_for_review_comparison = bool(re.search(
@@ -936,11 +942,20 @@ def generate_grounded_answer(
 
     messages.append({"role": "user", "content": user_content})
 
+    # Multi-review sentiment tables need more output room than ordinary Q&A.
+    # Scale the budget with the number of review rows, while keeping a safe cap.
+    output_token_budget = 2200
+    if has_review_evidence and asks_for_sentiment:
+        output_token_budget = min(
+            6000,
+            max(2200, 900 + len(review_evidence) * 180),
+        )
+
     completion = client.chat.completions.create(
         model=model,
         messages=messages,
         temperature=0.1,
-        max_completion_tokens=2200,
+        max_completion_tokens=output_token_budget,
     )
     answer = completion.choices[0].message.content
     if not answer or not answer.strip():
