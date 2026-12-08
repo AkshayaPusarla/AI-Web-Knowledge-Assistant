@@ -891,6 +891,45 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("counts for Positive, Negative, and Mixed", prompt)
         self.assertIn("Do not omit a review", prompt)
 
+    def test_multi_product_sentiment_prompt_has_complete_compact_output_budget(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Complete sentiment analysis.")
+            )]
+        )
+        knowledge = [
+            {
+                "type": "review",
+                "title": f"Review by Reviewer {index}",
+                "url": f"https://example.test/product/{index // 4}",
+                "excerpt": (
+                    f"Customer review Product: Demo Product {index // 4} "
+                    f"Reviewer {index} Rating: 4.0/5 Useful product feedback."
+                ),
+            }
+            for index in range(16)
+        ]
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+                answer = generate_grounded_answer(
+                    "Classify the sentiment of every review across all five products.",
+                    knowledge,
+                )
+
+        self.assertEqual(answer, "Complete sentiment analysis.")
+        call_kwargs = groq_client.return_value.chat.completions.create.call_args.kwargs
+        prompt = call_kwargs["messages"][-1]["content"]
+        self.assertIn("one row per review", prompt)
+        self.assertIn("per-product count summary", prompt)
+        self.assertIn("Do not omit, merge, or duplicate any review", prompt)
+        self.assertEqual(call_kwargs["max_completion_tokens"], 3780)
+
     def test_all_products_review_comparison_retrieves_every_product_without_clarification(self):
         products = [
             ("Demo Product Alpha", "https://example.test/product/alpha"),
