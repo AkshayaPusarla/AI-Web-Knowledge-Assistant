@@ -419,6 +419,16 @@ def _apply_resolved_product_to_query_plan(
     return updated
 
 
+def _asks_for_all_product_reviews(question: str) -> bool:
+    """Detect an explicit request to analyze reviews across every product."""
+    return bool(re.search(
+        r"\\b(?:all|every|each)\\s+(?:(?:five|four|three|two|\\d+)\\s+)?products?\\b"
+        r"|\\bacross\\s+(?:all|every|each)\\s+products?\\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+
+
 def retrieve_website_knowledge(
     db: Session,
     website_id: int,
@@ -729,7 +739,7 @@ def retrieve_website_knowledge(
             entity_match,
             force_include=(
                 (is_review_question or is_review_rating_question)
-                and (entity_locked or has_single_review_group)
+                and (entity_locked or has_single_review_group or all_products_review_scope)
             ),
             source_id=review.id,
         )
@@ -982,8 +992,10 @@ def chat_with_website(
     is_product_question = bool(
         product_question_fields.intersection(query_plan.get("requested_fields", []))
     )
+    all_products_review_scope = _asks_for_all_product_reviews(question)
     if (
         is_product_question
+        and not all_products_review_scope
         and not explicitly_named_products
         and not has_named_entity
         and len(saved_products) > 1
