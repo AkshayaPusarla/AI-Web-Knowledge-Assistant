@@ -888,7 +888,9 @@ class ChatServiceTests(unittest.TestCase):
         ][-1]["content"]
         self.assertIn("analyze EVERY supplied review record individually", prompt)
         self.assertIn("NOT from its numerical rating", prompt)
-        self.assertIn("counts for Positive, Negative, and Mixed", prompt)
+        self.assertIn(
+            "provide Positive, Negative, and Mixed counts and percentages", prompt
+        )
         self.assertIn("Do not omit a review", prompt)
 
     def test_multi_product_sentiment_prompt_has_complete_compact_output_budget(self):
