@@ -948,6 +948,47 @@ class ChatServiceTests(unittest.TestCase):
         )
         generate.assert_called_once()
 
+    def test_all_products_comparison_prompt_groups_and_ranks_all_evidence_products(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="All-product comparison complete.")
+            )]
+        )
+        knowledge = [
+            {
+                "type": "review",
+                "title": "Review by Gamma reviewer",
+                "url": "https://example.test/product/gamma",
+                "excerpt": "Customer review Product: Demo Product Gamma Rating: 5.0/5 Clear sound.",
+            },
+            {
+                "type": "review",
+                "title": "Review by Delta reviewer",
+                "url": "https://example.test/product/delta",
+                "excerpt": "Customer review Product: Demo Product Delta Rating: 3.0/5 Slow syncing.",
+            },
+        ]
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+                answer = generate_grounded_answer(
+                    "Compare all five products based on customer reviews.",
+                    knowledge,
+                )
+
+        self.assertEqual(answer, "All-product comparison complete.")
+        prompt = groq_client.return_value.chat.completions.create.call_args.kwargs[
+            "messages"
+        ][-1]["content"]
+        self.assertIn("every distinct Product: label", prompt)
+        self.assertIn("Do not ask the user to choose one product", prompt)
+        self.assertIn("rank every represented product", prompt)
+
     def test_review_comparison_adds_complete_per_product_analysis_instructions(self):
         import os
         from types import SimpleNamespace
