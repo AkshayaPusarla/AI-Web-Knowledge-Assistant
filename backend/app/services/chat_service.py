@@ -503,9 +503,12 @@ def retrieve_website_knowledge(
         if entity_locked:
             if entity_match < 0.5:
                 return
-            # Attribute questions must retrieve records that actually contain
-            # evidence for at least one requested attribute.
-            if requested_fields and not field_evidence:
+            # Product-linked review records are authoritative evidence for
+            # review-theme questions even when the review text does not contain
+            # literal words such as "strengths" or "weaknesses".
+            if requested_fields and not field_evidence and not (
+                item_type == "review" and is_review_question
+            ):
                 return
             score = 20 + int(entity_match * 20) + lexical_score + semantic_score
             score += len(field_evidence) * 12
@@ -533,7 +536,14 @@ def retrieve_website_knowledge(
         })
 
     matched_product_ids = {product.id for product in matched_products}
-    is_review_question = "reviews" in requested_fields
+    # Detect review-theme requests deterministically as well as through the
+    # LLM query plan. This prevents a model-planning omission from turning a
+    # strengths/weaknesses question into a generic website search.
+    fallback_fields = set(_fallback_query_plan(question).get("requested_fields", []))
+    is_review_question = (
+        "reviews" in requested_fields
+        or "reviews" in fallback_fields
+    )
     # A rating question that explicitly refers to reviews must retrieve the
     # individual review records, not unrelated pages mentioning ratings.
     is_review_rating_question = (
@@ -849,14 +859,33 @@ def generate_grounded_answer(
             "asks for an overall sentiment, give that separately and explain the balance."
         )
 
+    asks_for_review_themes = bool(re.search(
+        r"\b(strengths?|weaknesses?|pros|cons|likes|dislikes|complaints?|"
+        r"common themes?|positive points?|negative points?|what works well|"
+        r"what could be improved|improvements?)\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+    if has_review_evidence and asks_for_review_themes and not asks_for_review_comparison:
+        user_content += (
+            "\n\nFor this review-theme question, summarize the supplied reviews "
+            "instead of merely listing or repeating them. Organize the answer into "
+            "Strengths and Weaknesses/Complaints. Use the Product: label to keep every "
+            "point assigned to the correct product. Include only themes supported by "
+            "the review text; distinguish one-off comments from repeated themes. "
+            "Do not include unrelated website pages or general product descriptions. "
+            "If the user asks about one product, answer only about that product. "
+            "Do not invent suggestions or claims that reviewers did not make."
+        )
+
     asks_for_review_comparison = bool(re.search(
-        r"\\b(compare|comparison|versus|vs\\.?|difference between)\\b",
+        r"\b(compare|comparison|versus|vs\.?|difference between)\b",
         question or "",
         re.IGNORECASE,
     ))
     if has_review_evidence and asks_for_review_comparison:
         user_content += (
-            "\\n\\nFor this multi-product review comparison, organize the answer by "
+            "\n\nFor this multi-product review comparison, organize the answer by "
             "every product explicitly named in the question. Use the Product: label in "
             "each review record to assign it to exactly one product; never mix reviews "
             "between products. For EACH product, include: (1) the number of reviews, "
