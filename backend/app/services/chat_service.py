@@ -903,7 +903,7 @@ def generate_grounded_answer(
     if has_review_evidence and asks_for_review_comparison:
         user_content += (
             "\n\nFor this multi-product review comparison, organize the answer by "
-            "every product explicitly named in the question. Use the Product: label in "
+            "every product represented in the supplied review evidence or explicitly named in the question. Use the Product: label in "
             "each review record to assign it to exactly one product; never mix reviews "
             "between products. For EACH product, include: (1) the number of reviews, "
             "(2) the arithmetic average of all supplied numerical review ratings, showing "
@@ -922,7 +922,7 @@ def generate_grounded_answer(
         and _asks_for_all_product_reviews(question)
     ):
         user_content += (
-            "\\n\\nThe user explicitly requested a comparison across ALL products. "
+            "\n\nThe user explicitly requested a comparison across ALL products. "
             "The products are not necessarily named in the question. Identify every "
             "distinct Product: label present in the supplied review evidence and create "
             "a separate section for each one. Do not ask the user to choose one product. "
