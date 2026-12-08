@@ -910,6 +910,24 @@ def generate_grounded_answer(
             "stop after the first product. Use plain Markdown without HTML tags."
         )
 
+    if (
+        has_review_evidence
+        and asks_for_review_comparison
+        and _asks_for_all_product_reviews(question)
+    ):
+        user_content += (
+            "\\n\\nThe user explicitly requested a comparison across ALL products. "
+            "The products are not necessarily named in the question. Identify every "
+            "distinct Product: label present in the supplied review evidence and create "
+            "a separate section for each one. Do not ask the user to choose one product. "
+            "For each represented product, include its review count, arithmetic average "
+            "of all supplied numerical ratings, strengths, weaknesses, and written "
+            "sentiment. Then rank every represented product from highest to lowest "
+            "average rating. Show the calculation to two decimal places. Use only "
+            "products and reviews present in the evidence; do not invent missing products "
+            "or imply that a product with no retrieved reviews was evaluated."
+        )
+
     messages.append({"role": "user", "content": user_content})
 
     completion = client.chat.completions.create(
