@@ -891,7 +891,7 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn(
             "provide Positive, Negative, and Mixed counts and percentages", prompt
         )
-        self.assertIn("Do not omit a review", prompt)
+        self.assertIn("Do not omit, merge, or duplicate any review", prompt)
 
     def test_multi_product_sentiment_prompt_has_complete_compact_output_budget(self):
         import os
