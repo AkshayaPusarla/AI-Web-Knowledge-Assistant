@@ -450,6 +450,7 @@ def retrieve_website_knowledge(
     query_terms = set(plan.get("keywords", [])) | set(plan.get("semantic_terms", []))
     question_tokens = _tokens(question) | _tokens(" ".join(query_terms))
     requested_fields = plan.get("requested_fields", [])
+    all_products_review_scope = _asks_for_all_product_reviews(question)
 
     pages = db.query(ScrapedPage).filter(
         ScrapedPage.website_id == website_id
@@ -479,7 +480,12 @@ def retrieve_website_knowledge(
         plan.get("intent") == "product_attributes"
         or bool(product_attribute_fields.intersection(requested_fields))
     )
-    if named_entities and is_product_information_question and not matched_products:
+    if (
+        named_entities
+        and is_product_information_question
+        and not matched_products
+        and not all_products_review_scope
+    ):
         return []
 
     entity_tokens = set()
