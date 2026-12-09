@@ -1,0 +1,234 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft, ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight,
+  CircleHelp, ExternalLink, FileText, Filter, Globe2, Image as ImageIcon,
+  Layers, MessageSquare, Package, Plus, RefreshCw, Search, Send, Sparkles,
+  Star, X
+} from "lucide-react";
+import Sidebar from "./components/Sidebar";
+import { api } from "./services/api";
+
+const categoryOptions = [
+  { label: "All websites", value: "all" },
+  { label: "Golf", value: "golf" },
+  { label: "Restaurants", value: "restaurants" },
+  { label: "Badminton", value: "badminton" },
+  { label: "Cricket", value: "cricket" },
+  { label: "Other", value: "other" },
+];
+
+function hostOf(url = "") {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
+}
+function averageRating(reviews = []) {
+  const values = reviews.map((item) => Number(item.rating)).filter((n) => Number.isFinite(n) && n > 0);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+function getCategory(site) {
+  return String(site.category || "other").toLowerCase();
+}
+function statusLabel(status = "") {
+  const value = status.toLowerCase();
+  if (["completed", "success", "ingested", "done"].includes(value)) return "Ingested";
+  if (["pending", "processing", "running"].includes(value)) return value === "pending" ? "Pending" : "In progress";
+  if (["failed", "error"].includes(value)) return "Failed";
+  return status || "Not ingested";
+}
+function safeDate(value) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Not available" : date.toLocaleString();
+}
+
+function WebsiteCard({ site, onOpen }) {
+  const image = site.images?.find((item) => item.image_url)?.image_url;
+  const rating = averageRating(site.reviews);
+  const status = statusLabel(site.status);
+  return (
+    <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
+      <div className="card-cover">
+        {image ? <img src={image} alt={site.title || hostOf(site.url)} loading="lazy" /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
+        <span className="category-pill"><Globe2 size={13}/>{site.category || "Website"}</span>
+        <span className={`status-pill ${status.toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{status}</span>
+      </div>
+      <div className="card-content">
+        <div className="card-title-row">
+          <h3>{site.title || hostOf(site.url)}</h3>
+          <button className="icon-button tiny" aria-label="Open website in a new tab" title="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button>
+        </div>
+        <a className="website-url" href={site.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{site.url}</a>
+        <p className="card-description">{site.description || `Website content collected from ${hostOf(site.url)}.`}</p>
+        <div className="rating-line">
+          {rating ? <><Star size={17} fill="currentColor"/><strong>{rating.toFixed(1)}</strong><span>({site.reviews.length} reviews)</span></> : <><Star size={17}/><span>No review rating available</span></>}
+        </div>
+        <div className="card-stats">
+          <div><FileText size={17}/><span><strong>{site.pages.length}</strong><small>Pages</small></span></div>
+          <div><Package size={17}/><span><strong>{site.products.length}</strong><small>Products / venues</small></span></div>
+          <div><MessageSquare size={17}/><span><strong>{site.reviewCount}</strong><small>Reviews</small></span></div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function WebsiteDetails({ site, onBack }) {
+  const [tab, setTab] = useState("Overview");
+  const tabs = ["Overview", "Products / Venues", "Reviews", "Pages", "Images"];
+  const rating = averageRating(site.reviews);
+  const images = site.images.filter((item) => item.image_url);
+  return (
+    <section className="detail-page">
+      <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back to Websites</button>
+      <div className="detail-hero">
+        {images[0]?.image_url ? <img src={images[0].image_url} alt={site.title || hostOf(site.url)} /> : <div className="detail-hero-placeholder"><Globe2 size={42}/></div>}
+        <div className="detail-heading">
+          <div>
+            <span className="eyebrow">WEBSITE PROFILE</span>
+            <h1>{site.title || hostOf(site.url)}</h1>
+            <a href={site.url} target="_blank" rel="noreferrer" className="website-url large">{site.url} <ExternalLink size={14}/></a>
+            <p>{site.description || "Description has not been collected for this website yet."}</p>
+          </div>
+          <div className="detail-actions">
+            <span className={`status-pill ${statusLabel(site.status).toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{statusLabel(site.status)}</span>
+            <a className="button button-secondary" href={site.url} target="_blank" rel="noreferrer">Visit Website <ArrowUpRight size={16}/></a>
+          </div>
+        </div>
+      </div>
+      <div className="metric-grid">
+        <Metric icon={FileText} label="Pages" value={site.pages.length}/>
+        <Metric icon={Package} label="Products / Venues" value={site.products.length}/>
+        <Metric icon={MessageSquare} label="Reviews" value={site.reviewCount}/>
+        <Metric icon={Star} label="Average rating" value={rating ? rating.toFixed(1) : "—"}/>
+      </div>
+      <div className="detail-tabs">{tabs.map((item) => <button key={item} className={tab === item ? "selected" : ""} onClick={() => setTab(item)}>{item}{item === "Products / Venues" ? ` (${site.products.length})` : item === "Reviews" ? ` (${site.reviewCount})` : item === "Pages" ? ` (${site.pages.length})` : item === "Images" ? ` (${images.length})` : ""}</button>)}</div>
+      <div className="detail-panel">
+        {tab === "Overview" && <div className="overview-grid">
+          <div className="info-panel"><h3>Website information</h3><InfoRow label="Domain" value={hostOf(site.url)}/><InfoRow label="Website ID" value={site.id}/><InfoRow label="Status" value={statusLabel(site.status)}/><InfoRow label="Added" value={safeDate(site.created_at)}/><InfoRow label="Last scraped" value={safeDate(site.last_scraped_at)}/><InfoRow label="Category" value={site.category || "Not classified"}/></div>
+          <div className="info-panel"><div className="panel-title"><h3>Collected images</h3><button className="text-button" onClick={() => setTab("Images")}>View all <ChevronRight size={14}/></button></div><div className="image-strip">{images.slice(0, 4).map((item) => <img key={item.id || item.image_url} src={item.image_url} alt={item.alt_text || "Scraped website image"}/>) }{!images.length && <EmptyState icon={ImageIcon} title="No images collected yet" text="Images will appear here after ingestion."/>}</div></div>
+        </div>}
+        {tab === "Products / Venues" && <div className="table-wrap"><table><thead><tr><th>Name</th><th>Price</th><th>Rating</th><th>Availability</th><th>Source</th></tr></thead><tbody>{site.products.map((item) => <tr key={item.id}><td><strong>{item.title}</strong></td><td>{item.price || "—"}</td><td>{item.rating || "—"}</td><td>{item.availability || "—"}</td><td><a href={item.product_url} target="_blank" rel="noreferrer">Open <ExternalLink size={12}/></a></td></tr>)}</tbody></table>{!site.products.length && <EmptyState icon={Package} title="No products or venues found" text="The scraper has not stored product records for this website yet."/>}</div>}
+        {tab === "Reviews" && <div className="review-list">{site.reviews.map((item) => <div className="review-row" key={item.id}><div className="review-avatar">{(item.reviewer_name || "A").slice(0,1).toUpperCase()}</div><div className="review-main"><strong>{item.reviewer_name || "Reviewer"}</strong><span className="review-stars">{item.rating ? `★ ${item.rating}` : "Rating not provided"}</span><p>{item.review_text}</p><small>{item.source_url || site.url}</small></div></div>)}{!site.reviews.length && <EmptyState icon={MessageSquare} title="No reviews collected" text="Individual reviews will appear here when the website provides them."/>}</div>}
+        {tab === "Pages" && <div className="table-wrap"><table><thead><tr><th>Page title</th><th>URL</th><th>Scraped</th></tr></thead><tbody>{site.pages.map((item) => <tr key={item.id}><td><strong>{item.title || "Untitled page"}</strong></td><td><a href={item.page_url} target="_blank" rel="noreferrer">Open page <ExternalLink size={12}/></a></td><td>{safeDate(item.scraped_at)}</td></tr>)}</tbody></table>{!site.pages.length && <EmptyState icon={FileText} title="No pages collected" text="Scraped pages will appear here."/>}</div>}
+        {tab === "Images" && <div className="gallery-grid">{images.map((item) => <a href={item.image_url} target="_blank" rel="noreferrer" key={item.id || item.image_url}><img src={item.image_url} alt={item.alt_text || "Scraped website image"}/><span>{item.alt_text || item.caption || "Website image"}</span></a>)}{!images.length && <EmptyState icon={ImageIcon} title="No images collected" text="Images will appear here after ingestion."/>}</div>}
+      </div>
+    </section>
+  );
+}
+
+function Metric({ icon: Icon, label, value }) {
+  return <div className="metric-card"><div className="metric-icon"><Icon size={18}/></div><div><strong>{value}</strong><span>{label}</span></div></div>;
+}
+function InfoRow({ label, value }) { return <div className="info-row"><span>{label}</span><strong>{value || "—"}</strong></div>; }
+function EmptyState({ icon: Icon, title, text }) { return <div className="empty-state"><Icon size={26}/><strong>{title}</strong><span>{text}</span></div>; }
+
+function AddWebsite({ onCreated, onCancel }) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState("");
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    let parsed;
+    try { parsed = new URL(url); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error(); }
+    catch { setError("Enter a valid website URL beginning with https:// or http://."); return; }
+    setBusy(true);
+    try {
+      setStage("Registering website…");
+      const created = await api.addWebsite(parsed.toString());
+      setStage("Scraping and ingesting website content…");
+      await api.ingestWebsite(created.id);
+      onCreated(created.id);
+    } catch (err) {
+      setError(err.message || "Could not add this website.");
+    } finally { setBusy(false); setStage(""); }
+  }
+  return <section className="add-page">
+    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add New Website</h1><p>Enter a website URL to collect its accessible pages, images, products and reviews.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
+    <div className="add-layout">
+      <form className="add-form" onSubmit={submit}>
+        <label htmlFor="website-url">Website URL <span>*</span></label>
+        <div className="input-with-icon"><Globe2 size={17}/><input id="website-url" type="url" required placeholder="https://www.example.com" value={url} onChange={(event) => setUrl(event.target.value)}/></div>
+        <div className="form-note">The current backend registers websites by URL. Category tagging and custom descriptions will be connected after the website model is extended.</div>
+        {error && <div className="error-message">{error}</div>}
+        {busy && <div className="progress-message"><RefreshCw size={16} className="spin"/><span>{stage}</span></div>}
+        <div className="form-actions"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !url.trim()}><Sparkles size={16}/>{busy ? "Working…" : "Add & Ingest Website"}</button></div>
+      </form>
+      <aside className="process-card"><div className="process-icon"><Layers size={20}/></div><h3>What happens next?</h3><div className="process-step"><span>1</span><div><strong>Register website</strong><p>Save the website URL in your knowledge base.</p></div></div><div className="process-step"><span>2</span><div><strong>Scrape accessible content</strong><p>Collect permitted pages and their available content.</p></div></div><div className="process-step"><span>3</span><div><strong>Build your knowledge base</strong><p>Store pages, images, products and individual reviews for AI search.</p></div></div><p className="compliance-note">Websites are processed subject to their access rules and robots.txt permissions. Restricted pages are not bypassed.</p></aside>
+    </div>
+  </section>;
+}
+
+export default function App() {
+  const [active, setActive] = useState("websites");
+  const [websites, setWebsites] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [category, setCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function loadWebsites() {
+    setLoading(true); setError("");
+    try {
+      const rows = await api.getWebsites();
+      const enriched = await Promise.all(rows.map(async (site) => {
+        const [pages, products, reviews, images] = await Promise.allSettled([
+          api.getPages(site.id), api.getProducts(site.id), api.getReviews(site.id), api.getImages(site.id)
+        ]);
+        const values = (result, key) => result.status === "fulfilled" ? (Array.isArray(result.value) ? result.value : result.value?.[key] || []) : [];
+        const reviewValue = reviews.status === "fulfilled" ? reviews.value : {};
+        const reviewRows = Array.isArray(reviewValue) ? reviewValue : reviewValue?.reviews || [];
+        return {
+          ...site,
+          pages: values(pages, "pages"),
+          products: values(products, "products"),
+          reviews: reviewRows,
+          reviewCount: reviewValue?.total_records ?? reviewRows.length,
+          images: values(images, "images"),
+        };
+      }));
+      setWebsites(enriched);
+      if (selected) setSelected(enriched.find((item) => item.id === selected.id) || null);
+    } catch (err) {
+      setError(`${err.message}. Make sure the FastAPI backend is running at http://127.0.0.1:8000.`);
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { loadWebsites(); }, []);
+  const filtered = useMemo(() => websites.filter((site) => {
+    const matchesCategory = category === "all" || getCategory(site) === category;
+    const text = `${site.title || ""} ${site.url || ""} ${site.domain || ""}`.toLowerCase();
+    return matchesCategory && text.includes(search.toLowerCase());
+  }), [websites, category, search]);
+
+  function navigate(next) {
+    setActive(next);
+    if (next !== "websites") setSelected(null);
+    if (next === "add") setNotice("");
+  }
+  function openSite(site) { setSelected(site); setActive("websites"); }
+  async function created(id) {
+    await loadWebsites();
+    setActive("websites");
+    setSelected(null);
+    setNotice(`Website #${id} was added and the ingestion request completed.`);
+  }
+
+  return <div className="app-shell">
+    <Sidebar active={active} onNavigate={navigate}/>
+    <main className="main-area">
+      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? selected.title || hostOf(selected.url) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
+      {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
+        <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div>
+        <div className="toolbar"><div className="category-tabs">{categoryOptions.map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}</div><div className="search-box"><Search size={17}/><input placeholder="Search websites, domains..." value={search} onChange={(event) => setSearch(event.target.value)}/>{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</div></div>
+        {notice && <div className="success-message"><Check size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
+        {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={loadWebsites}><RefreshCw size={14}/> Retry</button></div>}
+        <div className="section-meta"><div><strong>{filtered.length} websites</strong><span> · Live data from your backend</span></div><button className="refresh-button" onClick={loadWebsites}><RefreshCw size={15}/> Refresh</button></div>
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <div className="website-grid">{filtered.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite}/>)}</div> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
+      </section> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "categories" ? "Categories" : active === "assistant" ? "AI Chatbot" : active === "jobs" ? "Ingestion Jobs" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
+      <footer className="app-footer"><span>VenueInsight AI</span><span>Web Knowledge Assistant</span><span>Connected to local API</span></footer>
+    </main>
+  </div>;
+}
