@@ -41,7 +41,7 @@ function safeDate(value) {
 }
 
 function WebsiteCard({ site, onOpen }) {
-  const image = site.images?.find((item) => item.image_url)?.image_url;
+  const image = representativeImage(site)?.image_url;
   const rating = averageRating(site.reviews);
   const status = statusLabel(site.status);
   return (
@@ -53,7 +53,7 @@ function WebsiteCard({ site, onOpen }) {
       </div>
       <div className="card-content">
         <div className="card-title-row">
-          <h3>{site.title || hostOf(site.url)}</h3>
+          <h3>{websiteDisplayName(site)}</h3>
           <button className="icon-button tiny" aria-label="Open website in a new tab" title="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button>
         </div>
         <a className="website-url" href={site.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{site.url}</a>
@@ -75,16 +75,16 @@ function WebsiteDetails({ site, onBack }) {
   const [tab, setTab] = useState("Overview");
   const tabs = ["Overview", "Products / Venues", "Reviews", "Pages", "Images"];
   const rating = averageRating(site.reviews);
-  const images = site.images.filter((item) => item.image_url);
+  const images = cleanImages(site.images);
   return (
     <section className="detail-page">
       <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back to Websites</button>
       <div className="detail-hero">
-        {images[0]?.image_url ? <img src={images[0].image_url} alt={site.title || hostOf(site.url)} /> : <div className="detail-hero-placeholder"><Globe2 size={42}/></div>}
+        <div className="detail-hero-placeholder detail-brand-banner"><Globe2 size={42}/><span>{websiteDisplayName(site)}</span></div>
         <div className="detail-heading">
           <div>
             <span className="eyebrow">WEBSITE PROFILE</span>
-            <h1>{site.title || hostOf(site.url)}</h1>
+            <h1>{websiteDisplayName(site)}</h1>
             <a href={site.url} target="_blank" rel="noreferrer" className="website-url large">{site.url} <ExternalLink size={14}/></a>
             <p>{site.description || "Description has not been collected for this website yet."}</p>
           </div>
@@ -205,7 +205,9 @@ export default function App() {
 
   function navigate(next) {
     setActive(next);
-    if (next !== "websites") setSelected(null);
+    // Sidebar navigation always returns to the selected section's landing page.
+    // In particular, clicking Websites while viewing a profile clears that profile.
+    setSelected(null);
     if (next === "add") setNotice("");
   }
   function openSite(site) { setSelected(site); setActive("websites"); }
@@ -219,7 +221,7 @@ export default function App() {
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? selected.title || hostOf(selected.url) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
+      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
       {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}</div><div className="search-box"><Search size={17}/><input placeholder="Search websites, domains..." value={search} onChange={(event) => setSearch(event.target.value)}/>{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</div></div>
