@@ -20,6 +20,25 @@ const categoryOptions = [
 function hostOf(url = "") {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
+function websiteDisplayName(site) {
+  const host = hostOf(site?.url || site?.domain || "");
+  const firstLabel = host.split(".")[0] || host;
+  return firstLabel.charAt(0).toUpperCase() + firstLabel.slice(1);
+}
+function cleanImages(images = []) {
+  const seen = new Set();
+  return images.filter((item) => {
+    const url = item?.image_url;
+    if (!url || seen.has(url)) return false;
+    seen.add(url);
+    const descriptiveText = `${item.alt_text || ""} ${item.caption || ""} ${url}`.toLowerCase();
+    return !/(logo|favicon|sprite|avatar|payment|social[-_ ]?icon|footer[-_ ]?icon)/i.test(descriptiveText);
+  });
+}
+function representativeImage(site) {
+  const images = cleanImages(site.images);
+  return images.find((item) => item.alt_text || item.caption) || images[0] || null;
+}
 function averageRating(reviews = []) {
   const values = reviews.map((item) => Number(item.rating)).filter((n) => Number.isFinite(n) && n > 0);
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
