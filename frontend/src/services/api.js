@@ -1,0 +1,27 @@
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
+
+async function request(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = body?.detail || body?.message || `Request failed (${response.status})`;
+    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+  }
+  return body;
+}
+
+export const api = {
+  getWebsites: () => request("/websites/"),
+  getPages: (id) => request(`/websites/${id}/pages`),
+  getImages: (id) => request(`/websites/${id}/images`),
+  getProducts: (id) => request(`/websites/${id}/products?limit=100&offset=0`),
+  getReviews: (id) => request(`/websites/${id}/reviews?limit=100&offset=0`),
+  addWebsite: (url) => request("/websites/", {
+    method: "POST",
+    body: JSON.stringify({ url }),
+  }),
+  ingestWebsite: (id) => request(`/websites/${id}/ingest`, { method: "POST" }),
+};
