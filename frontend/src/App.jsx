@@ -138,6 +138,19 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
   );
 }
 
+function JobElapsed({ job }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const started = new Date(job.started_at || job.created_at || Date.now()).getTime();
+  const elapsed = Math.max(0, Math.floor((now - started) / 1000));
+  const minutes = Math.floor(elapsed / 60);
+  const seconds = elapsed % 60;
+  return <span className="job-elapsed">{minutes ? minutes + "m " : ""}{seconds}s elapsed</span>;
+}
+
 function Metric({ icon: Icon, label, value }) {
   return <div className="metric-card"><div className="metric-icon"><Icon size={18}/></div><div><strong>{value}</strong><span>{label}</span></div></div>;
 }
@@ -193,6 +206,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [jobs, setJobs] = useState([]);
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
+  const [dismissedJobIds, setDismissedJobIds] = useState([]);
 
   async function loadWebsites(showLoading = true) {
     if (showLoading) setLoading(true);
@@ -287,17 +301,21 @@ export default function App() {
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
-      {jobs.length > 0 && <div className="job-tray" role="status">
-        <div className="job-tray-heading"><Layers size={16}/><strong>Ingestion activity</strong><span>{jobs.filter((job) => ["pending", "running"].includes(job.status)).length} active</span></div>
-        <div className="job-tray-items">{jobs.slice(0, 4).map((job) => {
+      {jobs.filter((job) => !dismissedJobIds.includes(job.id)).length > 0 && <div className="job-tray" role="status">
+        <div className="job-tray-heading"><Layers size={16}/><strong>Ingestion activity</strong><span>{jobs.filter((job) => ["pending", "running"].includes(job.status)).length} active</span><button className="job-clear-button" onClick={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "failed"].includes(job.status)).map((job) => job.id)])])}>Clear completed</button></div>
+        <div className="job-tray-items">{jobs.filter((job) => !dismissedJobIds.includes(job.id)).slice(0, 5).map((job) => {
           const jobSite = websites.find((site) => site.id === job.website_id);
-          const label = jobSite ? websiteDisplayName(jobSite) : `Website #${job.website_id}`;
+          const label = jobSite ? websiteDisplayName(jobSite) : "Website #" + job.website_id;
+          const activeJob = ["pending", "running"].includes(job.status);
           return <div className="job-tray-item" key={job.id}>
-            <span className={`job-dot ${job.status}`}/><span className="job-tray-name">{label}</span>
-            <span className={`job-tray-status ${job.status}`}>{job.status === "running" ? "Scraping…" : job.status}</span>
+            <span className={"job-dot " + job.status}/><span className="job-tray-name">{label}</span>
+            <span className={"job-tray-status " + job.status}>{job.status === "running" ? "Scraping in progress" : job.status === "pending" ? "Queued" : job.status === "completed" ? "Completed" : "Failed"}</span>
+            {activeJob && <JobElapsed job={job}/>}
             {job.error_message && <span className="job-error" title={job.error_message}>Details</span>}
+            {!activeJob && <button className="job-dismiss-button" aria-label="Remove completed job" title="Remove from activity" onClick={() => setDismissedJobIds((current) => [...current, job.id])}><X size={13}/></button>}
           </div>;
         })}</div>
+        {jobs.some((job) => ["pending", "running"].includes(job.status)) && <div className="job-tray-hint"><Clock size={13}/> Typical websites take about 1–5 minutes; larger sites or access restrictions can take longer.</div>}
       </div>}
       {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div>
