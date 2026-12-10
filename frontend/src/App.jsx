@@ -391,7 +391,7 @@ export default function App() {
             <button type="button" className={`other-category-trigger ${otherCategoriesOpen ? "open" : ""}`} aria-haspopup="menu" aria-expanded={otherCategoriesOpen} onClick={() => setOtherCategoriesOpen((open) => !open)}>
               <span>Other categories</span><ChevronDown size={15} className={otherCategoriesOpen ? "rotated" : ""}/>
             </button>
-            {otherCategoriesOpen && <div className="other-category-menu" role="menu" aria-label="Other website categories">
+            {otherCategoriesOpen && <div className="other-category-menu" role="menu" aria-label="Other website categories" onWheel={(event) => event.stopPropagation()} onTouchMove={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
               {categoryOptions.filter((item) => !["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button type="button" role="menuitem" key={item.value} className={category === item.value ? "selected" : ""} onClick={() => { setCategory(item.value); setOtherCategoriesOpen(false); }}>{item.label}{category === item.value && <Check size={14}/>}</button>)}
             </div>}
           </div></div><div className="search-box"><Search size={17}/><input placeholder="Search websites, domains..." value={search} onChange={(event) => setSearch(event.target.value)}/>{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</div></div>
