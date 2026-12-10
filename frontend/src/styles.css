@@ -200,3 +200,43 @@ h1,h2,h3,p { margin-top: 0; }
 .job-progress-track { position: relative; width: 48px; height: 5px; flex: 0 0 48px; overflow: hidden; border-radius: 8px; background: #eee9fc; }
 .job-progress-track > span { position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: inherit; background: var(--purple); animation: ingestion-progress 1.25s ease-in-out infinite; }
 @keyframes ingestion-progress { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
+
+
+/* Dedicated ingestion jobs workspace */
+.jobs-page { padding: 30px 36px 42px; }
+.jobs-page .page-heading { align-items: center; }
+.jobs-page .page-heading p { max-width: 720px; }
+.jobs-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 13px; margin: 22px 0; }
+.jobs-summary > div { display: flex; flex-direction: column; gap: 5px; padding: 17px 18px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.jobs-summary strong { color: #293347; font: 800 22px Manrope,sans-serif; }
+.jobs-summary span { color: #8790a0; font-size: 10px; }
+.jobs-tabs { display: flex; gap: 8px; margin-bottom: 14px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.jobs-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; color: #737e90; background: transparent; font-size: 11px; font-weight: 700; }
+.jobs-tabs button.selected { color: #5d40c3; background: #f0edfc; }
+.jobs-tabs button span { display: inline-grid; min-width: 19px; height: 19px; place-items: center; padding: 0 5px; border-radius: 10px; background: #eef0f4; color: #6f7888; font-size: 9px; }
+.jobs-tabs button.selected span { color: #5d40c3; background: #fff; }
+.jobs-list { display: grid; gap: 10px; }
+.ingestion-job-card { display: flex; align-items: center; gap: 13px; padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.job-status-icon { width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center; border-radius: 10px; background: #f1effa; color: #7960c9; }
+.job-status-icon.pending { color: #a87516; background: #fff6e4; }
+.job-status-icon.running { color: #6246c5; background: #f0edfc; }
+.job-status-icon.completed { color: #278251; background: #eaf8ef; }
+.job-status-icon.failed { color: #b63d45; background: #fff0f0; }
+.ingestion-job-main { min-width: 0; flex: 1; }
+.ingestion-job-title { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.ingestion-job-title > strong { color: #303b4e; font-size: 12px; }
+.job-state-pill { padding: 4px 8px; border-radius: 20px; color: #697386; background: #f1f2f5; font-size: 9px; font-weight: 700; }
+.job-state-pill.pending { color: #9b6a12; background: #fff4d9; }
+.job-state-pill.running { color: #6246c5; background: #f0edfc; }
+.job-state-pill.completed { color: #237b49; background: #e7f7ed; }
+.job-state-pill.failed { color: #b63d45; background: #ffebeb; }
+.ingestion-job-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 7px; color: #8992a1; font-size: 10px; }
+.ingestion-job-error { margin: 8px 0 0; color: #b63d45; font-size: 10px; overflow-wrap: anywhere; }
+.jobs-progress-track { height: 5px; max-width: 420px; overflow: hidden; margin-top: 12px; border-radius: 8px; background: #eee9fc; }
+.jobs-progress-track span { display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--purple); animation: ingestion-progress 1.25s ease-in-out infinite; }
+.jobs-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; min-height: 220px; padding: 25px; border: 1px dashed #dfe2eb; border-radius: 12px; color: #9b91c8; background: #fff; text-align: center; }
+.jobs-empty strong { color: #475267; font-size: 13px; }
+.jobs-empty span { color: #929aaa; font-size: 10px; }
+.jobs-refresh-note { display: flex; align-items: center; gap: 7px; margin-top: 16px; color: #8790a0; font-size: 10px; }
+@media (max-width: 900px) { .jobs-page { padding: 23px 16px 30px; } .jobs-summary { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 520px) { .jobs-tabs { overflow-x: auto; } .jobs-tabs button { flex: 0 0 auto; } .ingestion-job-card { align-items: flex-start; } .jobs-page .page-heading { align-items: flex-start; flex-direction: column; } }
