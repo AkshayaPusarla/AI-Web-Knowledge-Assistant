@@ -391,31 +391,56 @@ def extract_product_metadata(soup, page_url):
     }
 
 
+def _first_srcset_url(srcset):
+    """Return the URL from the first srcset candidate, if present."""
+    if not srcset:
+        return None
+    candidate = str(srcset).split(",")[0].strip()
+    return candidate.split()[0] if candidate else None
+
+
 def extract_images(soup, page_url):
-    """Extract unique HTTP(S) image URLs and their available descriptions."""
+    """
+    Extract unique HTTP(S) image URLs, including common lazy-loading formats.
+
+    Some websites put a transparent data URI in src while storing the real
+    image in data-src/data-original. Check every candidate instead of
+    accepting the first attribute and accidentally discarding the image.
+    """
     images = []
     seen_urls = set()
+    image_attributes = (
+        "src",
+        "data-src",
+        "data-lazy-src",
+        "data-original",
+        "data-original-src",
+        "data-image",
+        "data-lazy",
+    )
+    srcset_attributes = ("srcset", "data-srcset", "data-lazy-srcset")
 
     for img in soup.find_all("img"):
-        image_src = (
-            img.get("src")
-            or img.get("data-src")
-            or img.get("data-lazy-src")
+        candidates = [img.get(name) for name in image_attributes]
+        candidates.extend(
+            _first_srcset_url(img.get(name))
+            for name in srcset_attributes
         )
 
-        if not image_src and img.get("srcset"):
-            image_src = img["srcset"].split(",")[0].strip().split(" ")[0]
+        image_url = None
+        for candidate in candidates:
+            if not candidate:
+                continue
+            candidate = str(candidate).strip()
+            if not candidate or candidate.startswith(("data:", "blob:", "javascript:")):
+                continue
 
-        if not image_src or image_src.startswith("data:"):
-            continue
+            resolved = _normalise_url(candidate, page_url)
+            if _is_http_url(resolved) and not resolved.lower().endswith(".svg"):
+                image_url = resolved
+                break
 
-        image_url = _normalise_url(image_src, page_url)
-
-        if not _is_http_url(image_url) or image_url in seen_urls:
-            continue
-
-        # Avoid tiny site icons and SVG interface graphics.
-        if image_url.lower().endswith(".svg"):
+        if not image_url or image_url in seen_urls:
             continue
 
         seen_urls.add(image_url)
