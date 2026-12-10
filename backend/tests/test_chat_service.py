@@ -1229,6 +1229,37 @@ class ChatServiceTests(unittest.TestCase):
         )
 
 
+    def test_broad_website_overview_is_not_blocked_by_website_name_entity(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Playall - Sports and Venue Booking",
+            meta_description="Discover and book sports venues and activities with Playall.",
+            content="Playall helps users discover sports venues, explore activities, and book sessions.",
+        ))
+        self.db.commit()
+
+        # The query planner may identify the selected website name as an entity
+        # and classify "about" as a description field. That must not trigger
+        # the guard intended for unknown product-specific questions.
+        plan = {
+            "intent": "general",
+            "entities": ["Playall"],
+            "keywords": ["Playall"],
+            "semantic_terms": ["website overview", "sports venues", "booking"],
+            "requested_fields": ["description"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "Can you tell me about the Playall website?",
+            query_plan=plan,
+        )
+
+        self.assertTrue(results)
+        self.assertTrue(any(item["type"] == "page" for item in results))
+        self.assertIn("Playall", " ".join(item["text"] for item in results))
+
     def test_greeting_returns_conversational_response_without_retrieval(self):
         with patch("app.services.chat_service.retrieve_website_knowledge") as retrieve:
             result = chat_with_website(
