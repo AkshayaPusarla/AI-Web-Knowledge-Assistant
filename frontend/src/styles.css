@@ -894,3 +894,218 @@ h1,h2,h3,p { margin-top: 0; }
   .ai-answer-block, .ai-answer-block p, .ai-answer-block li { font-size: 13px; }
   .ai-composer { padding: 13px; }
 }
+
+
+/* VenueInsight AI — cohesive dusty-teal colour refresh.
+   Colour-only overrides: preserve the existing layout, sizing and components. */
+:root {
+  color: #263b48;
+  background: #eff5f6;
+  --ink: #263b48;
+  --muted: #687d87;
+  --line: #d9e5e8;
+  --purple: #397f89;
+  --purple-dark: #286873;
+  --sidebar: #123f4b;
+  --surface: #ffffff;
+}
+body,
+.main-area {
+  background: #eff5f6;
+  color: #263b48;
+}
+.sidebar {
+  background: #123f4b;
+  color: #f3f8f9;
+}
+.brand-mark {
+  background: #2f8992;
+  box-shadow: 0 5px 14px #082f3940;
+}
+.nav-item { color: #d1e2e5; }
+.nav-item:hover { background: #ffffff16; color: #ffffff; }
+.nav-item.active {
+  color: #ffffff;
+  background: #287f89;
+  box-shadow: 0 4px 12px #082f3940;
+}
+.profile { border-top-color: #ffffff26; }
+.avatar { background: #dceff0; color: #246c76; }
+.topbar,
+.app-footer { background: #ffffff; border-color: #d9e5e8; }
+.breadcrumbs strong,
+.page-heading h1,
+.detail-heading h1 { color: #203746; }
+.eyebrow { color: #4e8991; }
+.button-primary {
+  color: #ffffff;
+  background: #397f89;
+  box-shadow: 0 4px 11px #397f8926;
+}
+.button-primary:hover { background: #286873; }
+.button-secondary {
+  color: #3c5661;
+  border-color: #d2e0e4;
+  background: #ffffff;
+}
+.button-secondary:hover,
+.icon-button:hover {
+  color: #286873;
+  border-color: #8bb9bf;
+}
+.icon-button { color: #58717b; border-color: #d9e5e8; }
+.top-avatar { background: #397f89; color: #ffffff; }
+.category-tabs button { border-color: #d9e5e8; color: #58717b; }
+.category-tabs button:hover,
+.category-tabs button.selected {
+  color: #ffffff;
+  border-color: #397f89;
+  background: #397f89;
+}
+.search-box,
+.input-with-icon { border-color: #d5e2e6; }
+.search-box:focus-within,
+.input-with-icon:focus-within {
+  border-color: #5b9a9a;
+  box-shadow: 0 0 0 3px #5b9a9a20;
+}
+.refresh-button,
+.text-button,
+.website-url,
+td a { color: #397f89; }
+.website-card:hover { border-color: #a9cbd0; }
+.card-cover { background: #e7f0f2; }
+.image-placeholder,
+.detail-hero-placeholder {
+  color: #57858c;
+  background: #eaf2f3;
+}
+.category-pill { color: #35535e; }
+.metric-icon,
+.empty-illustration,
+.process-icon {
+  color: #397f89;
+  background: #e4f0f1;
+}
+.metric-card { border-color: #d9e5e8; }
+.detail-tabs button.selected {
+  color: #397f89;
+  border-bottom-color: #397f89;
+}
+.info-panel { border-color: #e4ecee; }
+th { background: #edf3f4; color: #607780; }
+td { border-bottom-color: #e5edef; }
+.review-avatar {
+  color: #397f89;
+  background: #e4f0f1;
+}
+.add-form,
+.process-card { border-color: #d9e5e8; }
+.form-note {
+  color: #496d75;
+  background: #edf5f5;
+}
+.process-card { background: #ffffff; }
+.process-step > span { background: #397f89; }
+.compliance-note { border-top-color: #dfe9eb; }
+.progress-message { color: #397f89; }
+.success-message { color: #237b58; background: #e8f5ee; }
+.error-banner { color: #a13d45; background: #fff0f0; }
+
+/* Ingestion activity, category directory and supporting panels */
+.job-tray,
+.job-card,
+.category-group,
+.analytics-card,
+.chart-card {
+  border-color: #d9e5e8;
+}
+.job-tray { background: #ffffff; }
+.category-divider { background: #d9e5e8; }
+.category-group-heading h2,
+.job-card strong { color: #263b48; }
+.progress-track,
+.progress-bar-track { background: #e2ecee; }
+.progress-fill,
+.progress-bar-fill { background: #5b9a9a; }
+
+/* AI workspace uses the same palette as every other page. */
+.ai-page { background: #eff5f6; }
+.ai-page .eyebrow { color: #4e8991; }
+.ai-context-panel,
+.ai-chat-panel {
+  border-color: #d5e2e6;
+  box-shadow: 0 6px 20px #23434b0d;
+}
+.ai-context-panel { background: #ffffff; }
+.ai-context-panel h2,
+.ai-chat-header strong,
+.ai-answer-block h1,
+.ai-answer-block h2,
+.ai-answer-block h3,
+.ai-answer-block h4 { color: #203746; }
+.ai-context-panel > p,
+.ai-no-source,
+.ai-context-panel label,
+.ai-selected-heading,
+.ai-prompt-examples > strong { color: #526b75; }
+.ai-chat-header,
+.ai-composer {
+  background: #ffffff;
+  border-color: #d9e5e8;
+}
+.ai-grounded-label {
+  color: #28634f;
+  background: #e5f3ed;
+  border-color: #c8e5d8;
+}
+.ai-conversation { background: #eff5f6; }
+.ai-message-avatar {
+  border-color: #b9d5d9;
+  background: #e4f0f1;
+  color: #286873;
+}
+.ai-message.user .ai-message-avatar {
+  border-color: #a9cbd0;
+  background: #dcebed;
+  color: #245d66;
+}
+.ai-message.user .ai-message-content > p {
+  border-color: #b6d4d8;
+  background: #e5f0f1;
+  color: #263f49;
+}
+.ai-message:not(.user) .ai-answer-block {
+  border-color: #d5e2e6;
+  background: #ffffff;
+}
+.ai-answer-heading { border-bottom-color: #e2ebed; }
+.ai-answer-source-label {
+  color: #286873;
+  background: #e4f0f1;
+}
+.ai-answer-heading strong { color: #263f49; }
+.ai-answer-block,
+.ai-answer-block p,
+.ai-answer-block li,
+.ai-answer-block td,
+.ai-answer-block th { color: #263b48; }
+.ai-answer-block a { color: #287f89; }
+.ai-answer-block code { color: #315b62; background: #edf5f5; }
+.ai-composer textarea {
+  border-color: #c7d9dd;
+  color: #263b48;
+}
+.ai-composer textarea:focus {
+  border-color: #5b9a9a;
+  box-shadow: 0 0 0 3px #5b9a9a20;
+}
+.ai-prompt-examples button,
+.ai-multiselect-trigger,
+.ai-selected-site,
+.ai-multiselect-option { color: #3c5661; }
+.ai-prompt-examples button:hover,
+.ai-multiselect-option.selected {
+  border-color: #9fc4c9;
+  background: #edf5f5;
+}
