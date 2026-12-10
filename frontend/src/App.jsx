@@ -275,11 +275,10 @@ function AIAssistant({ websites }) {
   const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
 
   useEffect(() => {
-    if (!websites.length) { setSelectedIds([]); return; }
-    setSelectedIds((current) => {
-      const valid = current.filter((id) => websites.some((site) => String(site.id) === id));
-      return valid.length ? valid : [String(websites[0].id)];
-    });
+    // Keep only explicit user selections. Never auto-select the first website.
+    setSelectedIds((current) =>
+      current.filter((id) => websites.some((site) => String(site.id) === id))
+    );
   }, [websites]);
 
   useEffect(() => {
