@@ -517,6 +517,7 @@ def retrieve_website_knowledge(
         and is_product_information_question
         and not matched_products
         and not all_products_review_scope
+        and not is_broad_site_question
     ):
         return []
 
