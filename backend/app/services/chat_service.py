@@ -977,6 +977,57 @@ def chat_with_website(
             "This website has not been successfully ingested yet. Ingest it before chatting."
         )
 
+    asks_for_website_overall_rating = bool(re.search(
+        r"\\b(?:overall|average|site[- ]wide)\\s+(?:customer\\s+)?rating\\b"
+        r"|\\b(?:rating|star rating)\\s+(?:of|for|on|in)\\s+(?:this|the)\\s+website\\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+    if asks_for_website_overall_rating:
+        rated_reviews = db.query(Review).filter(
+            Review.website_id == website_id,
+            Review.rating.isnot(None),
+            Review.rating > 0,
+        ).all()
+        if rated_reviews:
+            average = sum(float(item.rating) for item in rated_reviews) / len(rated_reviews)
+            answer = (
+                f"Based on the {len(rated_reviews)} customer review rating(s) collected "
+                f"from this website, the average is **{average:.1f}/5**. "
+                "This is an average of the ratings available in the ingested data, "
+                "not a claim that it is the website's official site-wide score."
+            )
+            sources = []
+            for item in rated_reviews:
+                if item.source_url and item.source_url not in {source["url"] for source in sources}:
+                    sources.append({
+                        "type": "review",
+                        "title": "Collected customer reviews",
+                        "url": item.source_url,
+                        "excerpt": f"Rating: {item.rating}/5. {(item.review_text or '')[:240]}",
+                        "matched_fields": ["rating"],
+                        "review_id": item.id,
+                    })
+            return {
+                "website_id": website_id,
+                "answer": answer,
+                "sources": sources,
+                "retrieved_items": len(rated_reviews),
+            }
+
+        return {
+            "website_id": website_id,
+            "answer": (
+                "I couldn't verify an overall website rating from the content collected. "
+                "No numerical customer-review ratings were saved during this website's "
+                "ingestion. That does not mean the website has no rating; the rating "
+                "information simply isn't present in the data I have. If you mean a "
+                "specific product's rating, tell me its name."
+            ),
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
     query_plan = understand_question(question, history=history)
 
     # Resolve pronoun-only follow-ups deterministically against this website's
