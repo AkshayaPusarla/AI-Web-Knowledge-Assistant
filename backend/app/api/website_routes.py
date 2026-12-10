@@ -33,6 +33,35 @@ def _normalised_website_host(value: str | None) -> str:
     return host
 
 
+@router.get("/duplicates")
+def list_duplicate_websites(db: Session = Depends(get_db)):
+    """Preview website records sharing the same normalized hostname."""
+    websites = db.query(Website).order_by(Website.id.asc()).all()
+    groups = {}
+    for website in websites:
+        host = _normalised_website_host(website.url) or _normalised_website_host(website.domain)
+        if host:
+            groups.setdefault(host, []).append(website)
+    return [
+        {
+            "domain": host,
+            "records": [
+                {
+                    "id": item.id,
+                    "url": item.url,
+                    "status": item.status,
+                    "created_at": item.created_at,
+                }
+                for item in records
+            ],
+            "keep_website_id": records[0].id,
+            "duplicate_ids": [item.id for item in records[1:]],
+        }
+        for host, records in groups.items()
+        if len(records) > 1
+    ]
+
+
 @router.post("/deduplicate")
 def deduplicate_websites(db: Session = Depends(get_db)):
     """
