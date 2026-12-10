@@ -483,3 +483,11 @@ h1,h2,h3,p { margin-top: 0; }
 .ai-answer-block .ai-sources > strong { color: #626d80; font-size: 10px; }
 .ai-answer-block .ai-sources a { background: #fff; }
 .ai-conversation { scroll-behavior: smooth; }
+
+.ai-answer-block .ai-sources a small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.45;
+}
