@@ -314,6 +314,9 @@ h1,h2,h3,p { margin-top: 0; }
   min-width: 205px;
   max-height: 310px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
   padding: 6px;
   border: 1px solid #e8e7ef;
   border-radius: 12px;
