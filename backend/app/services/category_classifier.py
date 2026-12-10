@@ -67,7 +67,20 @@ def classify_website_category(title=None, description=None, headings=None, conte
         if not isinstance(category, str):
             return None
         category_lookup = {value.lower(): value for value in ALLOWED_CATEGORIES}
-        normalized = category_lookup.get(category.strip().lower())
+        aliases = {
+            "restaurant": "Restaurants",
+            "dining": "Restaurants",
+            "golf course": "Golf",
+            "golf courses": "Golf",
+            "golf club": "Golf",
+            "badminton court": "Badminton",
+            "badminton courts": "Badminton",
+            "cricket board": "Cricket",
+            "ecommerce": "E-commerce",
+            "e-commerce store": "E-commerce",
+            "online store": "E-commerce",
+        }
+        normalized = category_lookup.get(category.strip().lower()) or aliases.get(category.strip().lower())
         if not normalized:
             return None
         confidence = max(0.0, min(1.0, float(result.get("confidence", 0))))
