@@ -1116,5 +1116,81 @@ class ChatServiceTests(unittest.TestCase):
                 generate_grounded_answer("Question", [])
 
 
+    def test_broad_website_question_retrieves_overview_pages(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Example Store",
+            meta_description="An online store for home and lifestyle products.",
+            content="Browse home decor, kitchen tools and everyday essentials.",
+        ))
+        self.db.commit()
+
+        results = retrieve_website_knowledge(
+            self.db, self.website.id, "Tell me about this website"
+        )
+
+        self.assertTrue(results)
+        self.assertTrue(any(item["type"] == "page" for item in results))
+        self.assertEqual(results[0]["url"], "https://example.test/")
+
+    def test_budget_product_question_returns_only_real_matching_products_and_links(self):
+        self.db.add_all([
+            Product(
+                website_id=self.website.id,
+                title="Cotton Socks",
+                product_url="https://example.test/products/cotton-socks",
+                price="₹99",
+                availability="In stock",
+            ),
+            Product(
+                website_id=self.website.id,
+                title="Premium T-shirt",
+                product_url="https://example.test/products/premium-tshirt",
+                price="₹199",
+            ),
+            Product(
+                website_id=self.website.id,
+                title="Notebook",
+                product_url="https://example.test/products/notebook",
+                price="₹79",
+            ),
+        ])
+        self.db.commit()
+
+        response = chat_with_website(
+            self.db, self.website.id, "Give me some products for 99/-"
+        )
+
+        self.assertEqual(response["retrieved_items"], 2)
+        self.assertIn("Cotton Socks", response["answer"])
+        self.assertIn("Notebook", response["answer"])
+        self.assertNotIn("Premium T-shirt", response["answer"])
+        self.assertEqual(
+            {source["url"] for source in response["sources"]},
+            {
+                "https://example.test/products/cotton-socks",
+                "https://example.test/products/notebook",
+            },
+        )
+
+    def test_budget_product_question_does_not_treat_promotional_page_as_product(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Example Store",
+            content="Products from ₹99. Lowest prices ever.",
+        ))
+        self.db.commit()
+
+        response = chat_with_website(
+            self.db, self.website.id, "Give me some products for 99/-"
+        )
+
+        self.assertEqual(response["retrieved_items"], 0)
+        self.assertEqual(response["sources"], [])
+        self.assertIn("individual product details and prices", response["answer"])
+
+
 if __name__ == "__main__":
     unittest.main()
