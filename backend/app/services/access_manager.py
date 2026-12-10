@@ -40,9 +40,10 @@ HTTP_HEADERS = {
 
 
 class WebsiteAccessError(Exception):
-    def __init__(self, message, access_status="failed"):
+    def __init__(self, message, access_status="failed", status_code=None):
         super().__init__(message)
         self.access_status = access_status
+        self.status_code = status_code
 
 
 def _write_access_log(
@@ -278,6 +279,34 @@ def _is_html_response(response):
     return soup.find("html") is not None or soup.find("body") is not None
 
 
+def _looks_like_javascript_shell(html):
+    """
+    Return True when the response looks like an unrendered JavaScript app shell.
+
+    A short page alone is not enough: static error/empty pages must not launch
+    a browser automatically. Require a known app-shell marker as well.
+    """
+    soup = BeautifulSoup(html or "", "html.parser")
+    visible_text = soup.get_text(" ", strip=True)
+    if len(visible_text) >= MIN_MEANINGFUL_CONTENT_CHARS:
+        return False
+
+    html_lower = (html or "").lower()
+    app_shell_markers = (
+        'id="root"',
+        "id='root'",
+        'id="app"',
+        "id='app'",
+        "__next_data__",
+        "__nuxt__",
+        "data-reactroot",
+        "ng-version=",
+        "type=\"module\"",
+        "type='module'",
+    )
+    return any(marker in html_lower for marker in app_shell_markers)
+
+
 def _build_result(html, final_url):
     """Convert HTTPX HTML into the same result shape as scraper.py."""
     page_data = extract_page_data(html, final_url)
@@ -356,6 +385,31 @@ def _scrape_product_details_httpx(result, website_id, db, limit=2):
     result["products_failed"] = len(details) - successful
     return result
 
+
+
+def _needs_javascript_review_rendering(result):
+    """
+    Decide whether HTTPX likely missed reviews rendered by a third-party widget.
+    Only product pages are considered; a category page may load review scripts
+    globally without actually containing product reviews.
+    """
+    if (
+        result.get("page_type") == "product_page"
+        and result.get("review_widget_detected")
+        and not result.get("reviews")
+    ):
+        return True
+
+    for detail in result.get("product_details") or []:
+        if (
+            isinstance(detail, dict)
+            and not detail.get("scrape_error")
+            and detail.get("review_widget_detected")
+            and not detail.get("reviews")
+        ):
+            return True
+
+    return False
 
 def _is_useful_result(result):
     """Require meaningful body content or useful structured information."""
@@ -451,7 +505,7 @@ def _get_httpx_response_with_retries(url, website_id, db):
     raise httpx.RequestError("HTTPX request failed without a response.")
 
 
-def access_website(url: str, website_id: int, db):
+def access_website(url: str, website_id: int, db, crawl_products: bool = True):
     """
     Check robots.txt, try HTTPX with limited transient retries, then use
     Selenium if browser rendering is required.
@@ -462,6 +516,7 @@ def access_website(url: str, website_id: int, db):
     _check_robots_permission(url, website_id, db)
 
     httpx_error = None
+    allow_selenium_fallback = False
 
     try:
         response = _get_httpx_response_with_retries(url, website_id, db)
@@ -475,7 +530,9 @@ def access_website(url: str, website_id: int, db):
                 db, website_id, "httpx", "login_required",
                 status_code, final_url, message
             )
-            raise WebsiteAccessError(message, "login_required")
+            raise WebsiteAccessError(
+                message, "login_required", status_code=status_code
+            )
 
         if status_code in (403, 429):
             message = f"HTTP {status_code}: access denied or rate limited."
@@ -483,7 +540,11 @@ def access_website(url: str, website_id: int, db):
                 db, website_id, "httpx", "blocked",
                 status_code, final_url, message
             )
-            raise WebsiteAccessError(message, "blocked")
+            raise WebsiteAccessError(
+                message,
+                "rate_limited" if status_code == 429 else "blocked",
+                status_code=status_code,
+            )
 
         if status_code >= 400:
             httpx_error = f"HTTP {status_code} returned by the website."
@@ -528,21 +589,31 @@ def access_website(url: str, website_id: int, db):
                 raise WebsiteAccessError(message, issue)
 
             if issue == "country_selection":
-                httpx_error = (
-                    "The website requires a country selection that needs "
-                    "a browser interaction."
+                message = (
+                    "The website requires a country selection. "
+                    "Automatic browser interaction was not started; "
+                    "complete the selection manually and retry ingestion."
                 )
                 _write_access_log(
                     db, website_id, "httpx", "human_intervention_required",
-                    status_code, final_url, httpx_error
+                    status_code, final_url, message
+                )
+                raise WebsiteAccessError(
+                    message, "human_intervention_required"
                 )
             else:
                 result = _build_result(response.text, final_url)
 
-                if result.get("products"):
+                if crawl_products and result.get("products"):
                     _scrape_product_details_httpx(result, website_id, db, limit=2)
 
-                if _is_useful_result(result):
+                    # Product detail failures are recorded, but they do not
+                    # launch a browser automatically. Browser rendering is
+                    # reserved for a root page proven to be a JS app shell.
+
+                needs_review_rendering = _needs_javascript_review_rendering(result)
+
+                if _is_useful_result(result) and not needs_review_rendering:
                     _write_access_log(
                         db, website_id, "httpx", "success",
                         status_code, final_url, None
@@ -550,12 +621,31 @@ def access_website(url: str, website_id: int, db):
                     result["access_method"] = "httpx"
                     return result
 
-                httpx_error = (
-                    "HTTPX retrieved HTML, but it did not contain enough "
-                    "meaningful page content. Selenium fallback is required."
-                )
+                if needs_review_rendering:
+                    httpx_error = (
+                        "A third-party review widget was detected, but HTTPX "
+                        "did not receive individual review cards. Browser "
+                        "rendering may be needed for this widget."
+                    )
+                    access_status = "review_widget_js_fallback"
+                    allow_selenium_fallback = True
+                elif _looks_like_javascript_shell(response.text):
+                    httpx_error = (
+                        "HTTPX received a JavaScript application shell with "
+                        "insufficient visible content; browser rendering is required."
+                    )
+                    access_status = "javascript_rendering_required"
+                    allow_selenium_fallback = True
+                else:
+                    httpx_error = (
+                        "HTTPX retrieved HTML, but it did not contain enough "
+                        "meaningful content and no JavaScript app-shell marker "
+                        "was found. Automatic browser fallback was skipped."
+                    )
+                    access_status = "incomplete"
+
                 _write_access_log(
-                    db, website_id, "httpx", "incomplete",
+                    db, website_id, "httpx", access_status,
                     status_code, final_url, httpx_error
                 )
 
@@ -590,9 +680,19 @@ def access_website(url: str, website_id: int, db):
             None, None, httpx_error
         )
 
-    # HTTPX did not produce usable HTML. Try the existing Selenium workflow.
+    # Do not open Chrome for timeouts, network errors, blocked pages,
+    # country-selection prompts, or generic incomplete static HTML.
+    if not allow_selenium_fallback:
+        raise WebsiteAccessError(
+            httpx_error or "HTTPX could not extract usable page content. "
+            "Automatic browser fallback was not justified.",
+            "incomplete",
+        )
+
+    # Browser rendering is only attempted for a detected JS app shell or
+    # a known review widget that HTTPX could not render.
     try:
-        result = scrape_website(url)
+        result = scrape_website(url, crawl_products=crawl_products)
 
         if not _is_useful_result(result):
             raise WebsiteAccessError(

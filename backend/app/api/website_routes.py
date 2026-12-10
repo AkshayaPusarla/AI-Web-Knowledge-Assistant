@@ -1,16 +1,22 @@
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from app.database.database import get_db
+from app.database.database import get_db, SessionLocal
 from app.models.website import Website
+from app.models.ingestion_job import IngestionJob
+from app.models.review import Review
 from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
+from app.schemas.review_schema import ReviewListResponse
 
 from app.services.ingestion import ingest_website
+from app.services.access_manager import WebsiteAccessError
 
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
+from app.services.category_classifier import classify_website_category
+import json
 from app.models.website_image import WebsiteImage
 
 
@@ -29,7 +35,6 @@ def add_website(
     website_data: WebsiteCreate,
     db: Session = Depends(get_db)
 ):
-
     url = str(website_data.url).rstrip("/")
 
     # Check whether the URL already exists
@@ -57,7 +62,6 @@ def add_website(
         db.add(new_website)
         db.commit()
         db.refresh(new_website)
-
         return new_website
 
     except Exception:
@@ -68,78 +72,222 @@ def add_website(
         )
 
 
+def _run_ingestion_job(job_id: int, website_id: int):
+    """Run ingestion outside the request and persist its outcome."""
+    db = SessionLocal()
+    try:
+        job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+        website = db.query(Website).filter(Website.id == website_id).first()
+        if not job or not website:
+            return
 
-@router.post("/{website_id}/refresh")
+        job.status = "running"
+        job.started_at = datetime.now(timezone.utc)
+        job.error_message = None
+        website.status = "processing"
+        db.commit()
+
+        try:
+            ingest_website(website_id, db)
+            job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+            if job:
+                job.status = "completed"
+                job.completed_at = datetime.now(timezone.utc)
+                job.error_message = None
+                db.commit()
+        except Exception as error:
+            db.rollback()
+            job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+            website = db.query(Website).filter(Website.id == website_id).first()
+            if job:
+                job.status = "failed"
+                job.error_message = str(error)[:4000]
+                job.completed_at = datetime.now(timezone.utc)
+            if website:
+                website.status = "failed"
+            db.commit()
+    finally:
+        db.close()
+
+
+def _queue_ingestion(website: Website, db: Session, background_tasks: BackgroundTasks):
+    active_job = db.query(IngestionJob).filter(
+        IngestionJob.website_id == website.id,
+        IngestionJob.status.in_(["pending", "running"]),
+    ).order_by(IngestionJob.id.desc()).first()
+
+    if active_job:
+        return active_job
+
+    job = IngestionJob(website_id=website.id, status="pending")
+    website.status = "pending"
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    background_tasks.add_task(_run_ingestion_job, job.id, website.id)
+    return job
+
+
+@router.post("/{website_id}/refresh", status_code=status.HTTP_202_ACCEPTED)
 def refresh_website(
     website_id: int,
-    db: Session = Depends(get_db)
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
-
-    website = db.query(Website).filter(
-        Website.id == website_id
-    ).first()
-
+    website = db.query(Website).filter(Website.id == website_id).first()
     if not website:
-        raise HTTPException(
-            status_code=404,
-            detail="Website not found."
-        )
-
-    website.status = "pending"
-
-    db.commit()
-    db.refresh(website)
-
+        raise HTTPException(status_code=404, detail="Website not found.")
+    job = _queue_ingestion(website, db, background_tasks)
     return {
-        "message": "Website marked for refresh successfully",
+        "message": "Website refresh queued.",
         "website_id": website.id,
-        "status": website.status
+        "job_id": job.id,
+        "status": job.status,
     }
 
 
-@router.post("/{website_id}/ingest")
+@router.post("/{website_id}/ingest", status_code=status.HTTP_202_ACCEPTED)
 def ingest_website_endpoint(
     website_id: int,
-    db: Session = Depends(get_db)
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
-    try:
-        result = ingest_website(website_id, db)
-        return result
-
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=str(e)
-        )
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=str(e)
-        )
+    website = db.query(Website).filter(Website.id == website_id).first()
+    if not website:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    job = _queue_ingestion(website, db, background_tasks)
+    return {
+        "message": "Website ingestion queued.",
+        "website_id": website.id,
+        "job_id": job.id,
+        "status": job.status,
+    }
 
 
+@router.get("/{website_id}/ingestion-jobs/latest")
+def get_latest_ingestion_job(website_id: int, db: Session = Depends(get_db)):
+    website = db.query(Website).filter(Website.id == website_id).first()
+    if not website:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    job = db.query(IngestionJob).filter(
+        IngestionJob.website_id == website_id
+    ).order_by(IngestionJob.id.desc()).first()
+    if not job:
+        return None
+    return {
+        "id": job.id,
+        "website_id": job.website_id,
+        "status": job.status,
+        "error_message": job.error_message,
+        "created_at": job.created_at,
+        "started_at": job.started_at,
+        "completed_at": job.completed_at,
+    }
 
-# Get all registered websites
+
+@router.get("/ingestion-jobs/")
+def get_ingestion_jobs(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    jobs = db.query(IngestionJob).order_by(
+        IngestionJob.id.desc()
+    ).limit(limit).all()
+    return [
+        {
+            "id": job.id,
+            "website_id": job.website_id,
+            "status": job.status,
+            "error_message": job.error_message,
+            "created_at": job.created_at,
+            "started_at": job.started_at,
+            "completed_at": job.completed_at,
+        }
+        for job in jobs
+    ]
+
 
 @router.get("/", response_model=list[WebsiteResponse])
 def get_all_websites(db: Session = Depends(get_db)):
-
     websites = db.query(Website).order_by(
         Website.id.desc()
     ).all()
-
     return websites
 
 
-# Get a specific website by ID
+@router.post("/classify-existing")
+def classify_existing_websites(db: Session = Depends(get_db)):
+    """Classify already-ingested websites using their saved page content."""
+    websites = db.query(Website).order_by(Website.id.asc()).all()
+    if not websites:
+        return {"message": "No websites are registered.", "classified": 0, "skipped": 0}
+
+    classified = 0
+    skipped = 0
+    results = []
+    for website in websites:
+        pages = db.query(ScrapedPage).filter(
+            ScrapedPage.website_id == website.id
+        ).order_by(ScrapedPage.id.asc()).all()
+        headings = []
+        content_parts = []
+        description = None
+        for page in pages:
+            if not description and page.meta_description:
+                description = page.meta_description
+            if page.headings:
+                try:
+                    parsed_headings = json.loads(page.headings)
+                    if isinstance(parsed_headings, list):
+                        headings.extend(str(item) for item in parsed_headings)
+                except (TypeError, ValueError):
+                    headings.append(str(page.headings))
+            if page.content:
+                content_parts.append(page.content)
+        classification = classify_website_category(
+            url=website.url,
+            title=website.title or (pages[0].title if pages else None),
+            description=description,
+            headings=headings,
+            content="\n".join(content_parts)[:5000],
+        )
+        if not classification:
+            # Do not overwrite a previous category with a guess when the saved
+            # content is insufficient or the classifier is temporarily unavailable.
+            skipped += 1
+            results.append({
+                "website_id": website.id,
+                "url": website.url,
+                "category": website.category,
+                "confidence": website.category_confidence,
+                "status": "needs_more_content",
+            })
+            continue
+
+        website.category = classification["category"]
+        website.category_confidence = classification["confidence"]
+        classified += 1
+        results.append({
+            "website_id": website.id,
+            "url": website.url,
+            "category": website.category,
+            "confidence": website.category_confidence,
+            "status": "classified",
+        })
+        db.commit()
+    return {
+        "message": "Website categorization finished.",
+        "classified": classified,
+        "skipped": skipped,
+        "results": results,
+    }
+
 
 @router.get("/{website_id}", response_model=WebsiteResponse)
 def get_website(
     website_id: int,
     db: Session = Depends(get_db)
 ):
-
     website = db.query(Website).filter(
         Website.id == website_id
     ).first()
@@ -149,9 +297,7 @@ def get_website(
             status_code=404,
             detail="Website not found."
         )
-
     return website
-
 
 
 @router.delete("/{website_id}")
@@ -170,6 +316,11 @@ def delete_website(
         )
 
     try:
+        # Delete dependent reviews before their parent pages and website.
+        db.query(Review).filter(
+            Review.website_id == website_id
+        ).delete(synchronize_session=False)
+
         # 1. Delete images associated with this website.
         db.query(WebsiteImage).filter(
             WebsiteImage.website_id == website_id
@@ -180,14 +331,16 @@ def delete_website(
             ScrapedPage.website_id == website_id
         ).delete(synchronize_session=False)
 
-        # 3. Delete access history.
+        # 3. Delete access history and ingestion jobs.
         db.query(WebsiteAccessLog).filter(
             WebsiteAccessLog.website_id == website_id
+        ).delete(synchronize_session=False)
+        db.query(IngestionJob).filter(
+            IngestionJob.website_id == website_id
         ).delete(synchronize_session=False)
 
         # 4. Delete the website itself.
         db.delete(website)
-
         db.commit()
 
         return {
@@ -218,11 +371,9 @@ def get_website_pages(
             detail="Website not found"
         )
 
-    pages = db.query(ScrapedPage).filter(
+    return db.query(ScrapedPage).filter(
         ScrapedPage.website_id == website_id
     ).all()
-
-    return pages
 
 
 @router.get("/{website_id}/images")
@@ -240,8 +391,50 @@ def get_website_images(
             detail="Website not found"
         )
 
-    images = db.query(WebsiteImage).filter(
+    return db.query(WebsiteImage).filter(
         WebsiteImage.website_id == website_id
     ).all()
 
-    return images
+
+@router.get(
+    "/{website_id}/reviews",
+    response_model=ReviewListResponse,
+    tags=["Review Management"],
+)
+def get_website_reviews(
+    website_id: int,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """Return stored reviews for a website, newest first, with pagination."""
+    website = db.query(Website).filter(
+        Website.id == website_id
+    ).first()
+
+    if not website:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Website with ID {website_id} was not found.",
+        )
+
+    query = db.query(Review).filter(
+        Review.website_id == website_id
+    )
+    total_records = query.count()
+
+    reviews = (
+        query
+        .order_by(Review.scraped_at.desc(), Review.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "website_id": website_id,
+        "total_records": total_records,
+        "limit": limit,
+        "offset": offset,
+        "reviews": reviews,
+    }

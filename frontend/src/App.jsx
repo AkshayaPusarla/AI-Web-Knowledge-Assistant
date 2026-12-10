@@ -1,0 +1,504 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft, ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight,
+  CircleHelp, ExternalLink, FileText, Filter, Globe2, Image as ImageIcon,
+  Layers, MessageSquare, Package, Plus, RefreshCw, Search, Send, Sparkles,
+  Star, X, Clock
+} from "lucide-react";
+import Sidebar from "./components/Sidebar";
+import { api } from "./services/api";
+
+const categoryOptions = [
+  { label: "All websites", value: "all" },
+  { label: "Golf", value: "golf" },
+  { label: "Restaurants", value: "restaurants" },
+  { label: "Badminton", value: "badminton" },
+  { label: "Cricket", value: "cricket" },
+  { label: "E-commerce", value: "e-commerce" },
+  { label: "News", value: "news" },
+  { label: "Education", value: "education" },
+  { label: "Healthcare", value: "healthcare" },
+  { label: "Finance", value: "finance" },
+  { label: "Technology", value: "technology" },
+  { label: "Travel", value: "travel" },
+  { label: "Food", value: "food" },
+  { label: "Entertainment", value: "entertainment" },
+  { label: "Government", value: "government" },
+  { label: "Community", value: "community" },
+  { label: "Blog", value: "blog" },
+  { label: "Business", value: "business" },
+  { label: "Other", value: "other" },
+];
+
+function hostOf(url = "") {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
+}
+function websiteDisplayName(site) {
+  const host = hostOf(site?.url || site?.domain || "");
+  const firstLabel = host.split(".")[0] || host;
+  return firstLabel.charAt(0).toUpperCase() + firstLabel.slice(1);
+}
+function cleanImages(images = []) {
+  const seen = new Set();
+  return images.filter((item) => {
+    const url = item?.image_url;
+    if (!url || seen.has(url)) return false;
+    seen.add(url);
+    const descriptiveText = `${item.alt_text || ""} ${item.caption || ""} ${url}`.toLowerCase();
+    return !/(logo|favicon|sprite|avatar|payment|social[-_ ]?icon|footer[-_ ]?icon)/i.test(descriptiveText);
+  });
+}
+function representativeImage(site) {
+  const images = cleanImages(site.images);
+  return images.find((item) => item.alt_text || item.caption) || images[0] || null;
+}
+function averageRating(reviews = []) {
+  const values = reviews.map((item) => Number(item.rating)).filter((n) => Number.isFinite(n) && n > 0);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+function getCategory(site) {
+  return String(site.category || "other").toLowerCase();
+}
+function statusLabel(status = "") {
+  const value = status.toLowerCase();
+  if (["completed", "success", "ingested", "done"].includes(value)) return "Ingested";
+  if (["pending", "processing", "running"].includes(value)) return value === "pending" ? "Pending" : "In progress";
+  if (["failed", "error"].includes(value)) return "Failed";
+  return status || "Not ingested";
+}
+function safeDate(value) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Not available" : date.toLocaleString();
+}
+
+function WebsiteCard({ site, onOpen, onRefresh }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const image = representativeImage(site)?.image_url;
+  const rating = averageRating(site.reviews);
+  const rawCategory = String(site.category || "").toLowerCase();
+  const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Other";
+  const status = statusLabel(site.status);
+  return (
+    <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
+      <div className="card-cover">
+        {image && !imageFailed ? <img src={image} alt={site.title || hostOf(site.url)} loading="lazy" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
+        <span className="category-pill" title={site.category_confidence != null ? `AI confidence: ${(site.category_confidence * 100).toFixed(0)}%` : "Category not classified"}><Globe2 size={13}/>{categoryLabel}{site.category_confidence != null ? ` · ${(site.category_confidence * 100).toFixed(0)}%` : ""}</span>
+        <span className={`status-pill ${status.toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{status}</span>
+      </div>
+      <div className="card-content">
+        <div className="card-title-row">
+          <h3>{websiteDisplayName(site)}</h3>
+          <div className="card-actions"><button className="icon-button tiny" aria-label="Refresh website" title="Re-scrape this website" onClick={(event) => { event.stopPropagation(); onRefresh(site.id); }}><RefreshCw size={14}/></button><button className="icon-button tiny" aria-label="Open website in a new tab" title="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button></div>
+        </div>
+        <a className="website-url" href={site.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{site.url}</a>
+        <p className="card-description">{site.description || `Website content collected from ${hostOf(site.url)}.`}</p>
+        <div className="rating-line">
+          {rating ? <><Star size={17} fill="currentColor"/><strong>{rating.toFixed(1)}</strong><span>({site.reviews.length} reviews)</span></> : <><Star size={17}/><span>No review rating available</span></>}
+        </div>
+        <div className="card-stats">
+          <div><FileText size={17}/><span><strong>{site.pages.length}</strong><small>Pages</small></span></div>
+          <div><Package size={17}/><span><strong>{site.products.length}</strong><small>Products / venues</small></span></div>
+          <div><MessageSquare size={17}/><span><strong>{site.reviewCount}</strong><small>Reviews</small></span></div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
+  const [tab, setTab] = useState("Overview");
+  const tabs = ["Overview", "Products / Venues", "Reviews", "Pages", "Images"];
+  const rating = averageRating(site.reviews);
+  const images = cleanImages(site.images);
+  return (
+    <section className="detail-page">
+      <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back to Websites</button>
+      <div className="detail-hero">
+        <div className="detail-hero-placeholder detail-brand-banner"><Globe2 size={42}/><span>{websiteDisplayName(site)}</span></div>
+        <div className="detail-heading">
+          <div>
+            <span className="eyebrow">WEBSITE PROFILE</span>
+            <h1>{websiteDisplayName(site)}</h1>
+            <a href={site.url} target="_blank" rel="noreferrer" className="website-url large">{site.url} <ExternalLink size={14}/></a>
+            <p>{site.description || "Description has not been collected for this website yet."}</p>
+          </div>
+          <div className="detail-actions">
+            <span className={`status-pill ${statusLabel(site.status).toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{statusLabel(site.status)}</span>
+            <button className="button button-primary" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? "spin" : ""}/>{refreshing ? "Queuing…" : "Re-ingest Website"}</button>
+            <a className="button button-secondary" href={site.url} target="_blank" rel="noreferrer">Visit Website <ArrowUpRight size={16}/></a>
+          </div>
+        </div>
+      </div>
+      <div className="metric-grid">
+        <Metric icon={FileText} label="Pages" value={site.pages.length}/>
+        <Metric icon={Package} label="Products / Venues" value={site.products.length}/>
+        <Metric icon={MessageSquare} label="Reviews" value={site.reviewCount}/>
+        <Metric icon={Star} label="Average rating" value={rating ? rating.toFixed(1) : "—"}/>
+      </div>
+      <div className="detail-tabs">{tabs.map((item) => <button key={item} className={tab === item ? "selected" : ""} onClick={() => setTab(item)}>{item}{item === "Products / Venues" ? ` (${site.products.length})` : item === "Reviews" ? ` (${site.reviewCount})` : item === "Pages" ? ` (${site.pages.length})` : item === "Images" ? ` (${images.length})` : ""}</button>)}</div>
+      <div className="detail-panel">
+        {tab === "Overview" && <div className="overview-grid">
+          <div className="info-panel"><h3>Website information</h3><InfoRow label="Domain" value={hostOf(site.url)}/><InfoRow label="Website ID" value={site.id}/><InfoRow label="Status" value={statusLabel(site.status)}/><InfoRow label="Added" value={safeDate(site.created_at)}/><InfoRow label="Last scraped" value={safeDate(site.last_scraped_at)}/><InfoRow label="Category" value={site.category || "Not classified"}/></div>
+          <div className="info-panel"><div className="panel-title"><h3>Collected images</h3><button className="text-button" onClick={() => setTab("Images")}>View all <ChevronRight size={14}/></button></div><div className="image-strip">{images.slice(0, 4).map((item) => <img key={item.id || item.image_url} src={item.image_url} alt={item.alt_text || "Scraped website image"}/>) }{!images.length && <EmptyState icon={ImageIcon} title="No images collected yet" text="Images will appear here after ingestion."/>}</div></div>
+        </div>}
+        {tab === "Products / Venues" && <div className="table-wrap"><table><thead><tr><th>Name</th><th>Price</th><th>Rating</th><th>Availability</th><th>Source</th></tr></thead><tbody>{site.products.map((item) => <tr key={item.id}><td><strong>{item.title}</strong></td><td>{item.price || "—"}</td><td>{item.rating || "—"}</td><td>{item.availability || "—"}</td><td><a href={item.product_url} target="_blank" rel="noreferrer">Open <ExternalLink size={12}/></a></td></tr>)}</tbody></table>{!site.products.length && <EmptyState icon={Package} title="No products or venues found" text="The scraper has not stored product records for this website yet."/>}</div>}
+        {tab === "Reviews" && <div className="review-list">{site.reviews.map((item) => <div className="review-row" key={item.id}><div className="review-avatar">{(item.reviewer_name || "A").slice(0,1).toUpperCase()}</div><div className="review-main"><strong>{item.reviewer_name || "Reviewer"}</strong><span className="review-stars">{item.rating ? `★ ${item.rating}` : "Rating not provided"}</span><p>{item.review_text}</p><small>{item.source_url || site.url}</small></div></div>)}{!site.reviews.length && <EmptyState icon={MessageSquare} title="No reviews collected" text="Individual reviews will appear here when the website provides them."/>}</div>}
+        {tab === "Pages" && <div className="table-wrap"><table><thead><tr><th>Page title</th><th>URL</th><th>Scraped</th></tr></thead><tbody>{site.pages.map((item) => <tr key={item.id}><td><strong>{item.title || "Untitled page"}</strong></td><td><a href={item.page_url} target="_blank" rel="noreferrer">Open page <ExternalLink size={12}/></a></td><td>{safeDate(item.scraped_at)}</td></tr>)}</tbody></table>{!site.pages.length && <EmptyState icon={FileText} title="No pages collected" text="Scraped pages will appear here."/>}</div>}
+        {tab === "Images" && <div className="gallery-grid">{images.map((item) => <a href={item.image_url} target="_blank" rel="noreferrer" key={item.id || item.image_url}><img src={item.image_url} alt={item.alt_text || "Scraped website image"}/><span>{item.alt_text || item.caption || "Website image"}</span></a>)}{!images.length && <EmptyState icon={ImageIcon} title="No images collected" text="Images will appear here after ingestion."/>}</div>}
+      </div>
+    </section>
+  );
+}
+
+function JobElapsed({ job }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const started = new Date(job.started_at || job.created_at || Date.now()).getTime();
+  const elapsed = Math.max(0, Math.floor((now - started) / 1000));
+  const minutes = Math.floor(elapsed / 60);
+  const seconds = elapsed % 60;
+  return <span className="job-elapsed">{minutes ? minutes + "m " : ""}{seconds}s elapsed</span>;
+}
+
+
+function IngestionJobs({ jobs, websites, dismissedJobIds, onDismiss, onClearCompleted }) {
+  const [tab, setTab] = useState("not-started");
+  const visibleJobs = jobs.filter((job) => !dismissedJobIds.includes(job.id));
+  const isPending = (status) => ["pending", "queued", "not_started", "created"].includes(String(status || "").toLowerCase());
+  const isRunning = (status) => ["running", "processing", "in_progress"].includes(String(status || "").toLowerCase());
+  const isTerminal = (status) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(status || "").toLowerCase());
+  const groups = {
+    "not-started": visibleJobs.filter((job) => isPending(job.status)),
+    "in-progress": visibleJobs.filter((job) => isRunning(job.status)),
+    completed: visibleJobs.filter((job) => isTerminal(job.status)),
+  };
+  const labels = { "not-started": "Not Started", "in-progress": "In Progress", completed: "Completed" };
+  const activeJobs = visibleJobs.filter((job) => isPending(job.status) || isRunning(job.status)).length;
+  const completedJobs = jobs.filter((job) => isTerminal(job.status));
+  const selectedJobs = groups[tab] || [];
+  return <section className="jobs-page">
+    <div className="page-heading">
+      <div><span className="eyebrow">BACKGROUND ACTIVITY</span><h1>Ingestion Jobs</h1><p>Track websites waiting to be scraped, currently being processed, and finished ingestion attempts.</p></div>
+      {completedJobs.length > 0 && <button className="button button-secondary" onClick={onClearCompleted}>Clear completed</button>}
+    </div>
+    <div className="jobs-summary">
+      <div><strong>{groups["not-started"].length}</strong><span>Not started</span></div>
+      <div><strong>{groups["in-progress"].length}</strong><span>In progress</span></div>
+      <div><strong>{groups.completed.length}</strong><span>Completed</span></div>
+      <div><strong>{activeJobs}</strong><span>Active jobs</span></div>
+    </div>
+    <div className="jobs-tabs" role="tablist" aria-label="Ingestion job status">
+      {Object.keys(labels).map((key) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "selected" : ""} onClick={() => setTab(key)}>{labels[key]} <span>{groups[key].length}</span></button>)}
+    </div>
+    <div className="jobs-list">
+      {selectedJobs.length ? selectedJobs.map((job) => {
+        const site = websites.find((item) => String(item.id) === String(job.website_id));
+        const name = site ? websiteDisplayName(site) : `Website #${job.website_id}`;
+        const status = String(job.status || "pending").toLowerCase();
+        const running = isRunning(status);
+        const pending = isPending(status);
+        const completed = ["completed", "success", "succeeded", "done"].includes(status);
+        const statusText = pending ? "Not started" : running ? "Scraping in progress" : completed ? "Completed" : "Failed";
+        return <article className="ingestion-job-card" key={job.id}>
+          <div className={`job-status-icon ${running ? "running" : pending ? "pending" : completed ? "completed" : "failed"}`}><Layers size={18}/></div>
+          <div className="ingestion-job-main">
+            <div className="ingestion-job-title"><strong>{name}</strong><span className={`job-state-pill ${running ? "running" : pending ? "pending" : completed ? "completed" : "failed"}`}>{statusText}</span></div>
+            <div className="ingestion-job-meta"><span>Job #{job.id}</span>{job.created_at && <span>Started {safeDate(job.started_at || job.created_at)}</span>}{running && <JobElapsed job={job}/>}</div>
+            {job.error_message && <p className="ingestion-job-error">{job.error_message}</p>}
+            {running && <div className="jobs-progress-track"><span/></div>}
+          </div>
+          {!pending && !running && <button className="job-dismiss-button" aria-label="Remove job from list" title="Remove from list" onClick={() => onDismiss(job.id)}><X size={15}/></button>}
+        </article>;
+      }) : <div className="jobs-empty"><Clock size={28}/><strong>No {labels[tab].toLowerCase()} jobs</strong><span>Jobs will appear here automatically when websites are queued for ingestion.</span></div>}
+    </div>
+    <p className="jobs-refresh-note"><Clock size={14}/> Job statuses update automatically while this page is open. Typical websites take about 1–5 minutes; larger sites or access restrictions can take longer.</p>
+  </section>;
+}
+
+function Metric({ icon: Icon, label, value }) {
+  return <div className="metric-card"><div className="metric-icon"><Icon size={18}/></div><div><strong>{value}</strong><span>{label}</span></div></div>;
+}
+function InfoRow({ label, value }) { return <div className="info-row"><span>{label}</span><strong>{value || "—"}</strong></div>; }
+function EmptyState({ icon: Icon, title, text }) { return <div className="empty-state"><Icon size={26}/><strong>{title}</strong><span>{text}</span></div>; }
+
+function AddWebsite({ onCreated, onCancel }) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState("");
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    let parsed;
+    try { parsed = new URL(url); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error(); }
+    catch { setError("Enter a valid website URL beginning with https:// or http://."); return; }
+    setBusy(true);
+    try {
+      setStage("Registering website…");
+      const created = await api.addWebsite(parsed.toString());
+      setStage("Scraping and ingesting website content…");
+      const job = await api.ingestWebsite(created.id);
+      onCreated(created.id, job);
+    } catch (err) {
+      setError(err.message || "Could not add this website.");
+    } finally { setBusy(false); setStage(""); }
+  }
+  return <section className="add-page">
+    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add New Website</h1><p>Enter a website URL to collect its accessible pages, images, products and reviews.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
+    <div className="add-layout">
+      <form className="add-form" onSubmit={submit}>
+        <label htmlFor="website-url">Website URL <span>*</span></label>
+        <div className="input-with-icon"><Globe2 size={17}/><input id="website-url" type="url" required placeholder="https://www.example.com" value={url} onChange={(event) => setUrl(event.target.value)}/></div>
+        <div className="form-note">Your website is registered immediately. Ingestion runs in the background, so you can navigate to other sections while progress is tracked.</div>
+        {error && <div className="error-message">{error}</div>}
+        {busy && <div className="progress-message"><RefreshCw size={16} className="spin"/><span>{stage}</span></div>}
+        <div className="form-actions"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !url.trim()}><Sparkles size={16}/>{busy ? "Working…" : "Add & Ingest Website"}</button></div>
+      </form>
+      <aside className="process-card"><div className="process-icon"><Layers size={20}/></div><h3>What happens next?</h3><div className="process-step"><span>1</span><div><strong>Register website</strong><p>Save the website URL in your knowledge base.</p></div></div><div className="process-step"><span>2</span><div><strong>Scrape accessible content</strong><p>Collect permitted pages and their available content.</p></div></div><div className="process-step"><span>3</span><div><strong>Build your knowledge base</strong><p>Store pages, images, products and individual reviews for AI search.</p></div></div><p className="compliance-note">Websites are processed subject to their access rules and robots.txt permissions. Restricted pages are not bypassed.</p></aside>
+    </div>
+  </section>;
+}
+
+function AIAssistant({ websites }) {
+  const [websiteId, setWebsiteId] = useState("");
+  const [message, setMessage] = useState("");
+  const [history, setHistory] = useState([]);
+  const [sources, setSources] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const selectedWebsite = websites.find((site) => String(site.id) === String(websiteId));
+
+  useEffect(() => {
+    if (!websites.length) { setWebsiteId(""); return; }
+    if (!websites.some((site) => String(site.id) === String(websiteId))) {
+      setWebsiteId(String(websites[0].id));
+      setHistory([]);
+      setSources([]);
+    }
+  }, [websites, websiteId]);
+
+  async function sendMessage(event) {
+    event.preventDefault();
+    const question = message.trim();
+    if (!question || !websiteId || loading) return;
+    const nextHistory = [...history, { role: "user", content: question }];
+    setHistory(nextHistory);
+    setMessage("");
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api.chatWebsite(websiteId, question, history);
+      setHistory([...nextHistory, { role: "assistant", content: response.answer || "I couldn't generate an answer for that question." }]);
+      setSources(response.sources || []);
+    } catch (err) {
+      setHistory(history);
+      setMessage(question);
+      setError(err.message || "The assistant couldn't answer right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function startNewChat() { setHistory([]); setSources([]); setError(""); setMessage(""); }
+
+  return <section className="dashboard ai-page">
+    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Get answers grounded in the content collected from your selected website.</p></div><button className="button button-secondary" onClick={startNewChat} disabled={!history.length}>New conversation</button></div>
+    <div className="ai-workspace">
+      <aside className="ai-context-panel">
+        <div className="ai-panel-icon"><Sparkles size={21}/></div>
+        <h2>Website context</h2>
+        <p>Choose a website. Answers will use its ingested pages, products and reviews.</p>
+        <label htmlFor="ai-website-select">Knowledge source</label>
+        <select id="ai-website-select" value={websiteId} onChange={(event) => { setWebsiteId(event.target.value); startNewChat(); }} disabled={!websites.length}>
+          {websites.map((site) => <option key={site.id} value={site.id}>{websiteDisplayName(site)} — {hostOf(site.url)}</option>)}
+        </select>
+        {selectedWebsite ? <div className="ai-source-summary"><strong>{websiteDisplayName(selectedWebsite)}</strong><a href={selectedWebsite.url} target="_blank" rel="noreferrer">{hostOf(selectedWebsite.url)} <ExternalLink size={12}/></a><div><span>{selectedWebsite.pages.length} pages</span><span>{selectedWebsite.products.length} products / venues</span><span>{selectedWebsite.reviewCount} reviews</span></div></div> : <div className="ai-no-source">Add and ingest a website to start asking questions.</div>}
+        <div className="ai-prompt-examples"><strong>Try asking</strong><button onClick={() => setMessage("Summarize the most important information on this website.")}>Summarize this website</button><button onClick={() => setMessage("What products, services or venues are available?")}>What does it offer?</button><button onClick={() => setMessage("What do customer reviews say?")}>What do reviews say?</button></div>
+      </aside>
+      <div className="ai-chat-panel">
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsite ? `Using ${websiteDisplayName(selectedWebsite)} as context` : "Select a website to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
+        <div className="ai-conversation">
+          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question about the selected website. The assistant will look for relevant information and show supporting sources.</p></div>}
+          {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}><span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span><div className="ai-message-content"><strong>{item.role === "user" ? "You" : "AI Assistant"}</strong><p>{item.content}</p></div></div>)}
+          {loading && <div className="ai-thinking"><span/><span/><span/> Searching the selected website…</div>}
+          {error && <div className="ai-error">{error}</div>}
+          {!!sources.length && <div className="ai-sources"><strong>Sources used</strong>{sources.map((source, index) => <a key={source.url || index} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${index + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+        </div>
+        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsite ? "Ask anything about this website…" : "Select a website first…"} rows={2} disabled={!selectedWebsite || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsite || loading}><Send size={16}/> Send</button><small>AI answers can be incomplete. Check the linked sources for details.</small></form>
+      </div>
+    </div>
+  </section>;
+}
+
+export default function App() {
+  const [active, setActive] = useState("websites");
+  const [websites, setWebsites] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [category, setCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [jobs, setJobs] = useState([]);
+  const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
+  const [dismissedJobIds, setDismissedJobIds] = useState([]);
+  const [classifyingExisting, setClassifyingExisting] = useState(false);
+  const [otherCategoriesOpen, setOtherCategoriesOpen] = useState(false);
+
+  async function loadWebsites(showLoading = true) {
+    if (showLoading) setLoading(true);
+    setError("");
+    try {
+      const rows = await api.getWebsites();
+      const enriched = await Promise.all(rows.map(async (site) => {
+        const [pages, products, reviews, images] = await Promise.allSettled([
+          api.getPages(site.id), api.getProducts(site.id), api.getReviews(site.id), api.getImages(site.id)
+        ]);
+        const values = (result, key) => result.status === "fulfilled" ? (Array.isArray(result.value) ? result.value : result.value?.[key] || []) : [];
+        const reviewValue = reviews.status === "fulfilled" ? reviews.value : {};
+        const reviewRows = Array.isArray(reviewValue) ? reviewValue : reviewValue?.reviews || [];
+        return {
+          ...site,
+          pages: values(pages, "pages"),
+          products: values(products, "products"),
+          reviews: reviewRows,
+          reviewCount: reviewValue?.total_records ?? reviewRows.length,
+          images: values(images, "images"),
+        };
+      }));
+      setWebsites(enriched);
+      if (selected) setSelected(enriched.find((item) => item.id === selected.id) || null);
+    } catch (err) {
+      setError(`${err.message}. Make sure the FastAPI backend is running at http://127.0.0.1:8000.`);
+    } finally { if (showLoading) setLoading(false); }
+  }
+
+  useEffect(() => { loadWebsites(); }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const completedSeen = new Set();
+    async function pollJobs() {
+      try {
+        const latestJobs = await api.getIngestionJobs();
+        if (!mounted || !Array.isArray(latestJobs)) return;
+        setJobs(latestJobs);
+        const newlyCompleted = latestJobs.some((job) => {
+          if (["completed", "failed"].includes(job.status) && !completedSeen.has(job.id)) {
+            completedSeen.add(job.id);
+            return true;
+          }
+          return false;
+        });
+        if (newlyCompleted) loadWebsites(false);
+      } catch {
+        // Keep the workspace usable if job polling is temporarily unavailable.
+      }
+    }
+    pollJobs();
+    const timer = window.setInterval(pollJobs, 2500);
+    return () => { mounted = false; window.clearInterval(timer); };
+  }, []);
+  const groupedCategories = useMemo(() => {
+    const groups = new Map();
+    websites.forEach((site) => {
+      const value = getCategory(site);
+      const option = categoryOptions.find((item) => item.value === value);
+      const label = option?.label || "Other";
+      const key = option?.value || "other";
+      if (!groups.has(key)) groups.set(key, { key, label, websites: [] });
+      groups.get(key).websites.push(site);
+    });
+    return [...groups.values()].sort((a, b) => {
+      const order = categoryOptions.findIndex((item) => item.value === a.key);
+      const otherOrder = categoryOptions.findIndex((item) => item.value === b.key);
+      return order - otherOrder;
+    });
+  }, [websites]);
+
+  const filtered = useMemo(() => websites.filter((site) => {
+    const matchesCategory = category === "all" || getCategory(site) === category;
+    const text = `${site.title || ""} ${site.url || ""} ${site.domain || ""}`.toLowerCase();
+    return matchesCategory && text.includes(search.toLowerCase());
+  }), [websites, category, search]);
+
+  function navigate(next) {
+    setActive(next);
+    // Sidebar navigation always returns to the selected section's landing page.
+    // In particular, clicking Websites while viewing a profile clears that profile.
+    setSelected(null);
+    if (next === "add") setNotice("");
+  }
+  function openSite(site) { setSelected(site); setActive("websites"); }
+  async function created(id, job) {
+    await loadWebsites(false);
+    setActive("websites");
+    setSelected(null);
+    setNotice(`Website #${id} was added. Ingestion job #${job?.job_id ?? "—"} is running in the background.`);
+  }
+
+  async function refreshWebsite(id) {
+    setRefreshingWebsiteId(id);
+    try {
+      const job = await api.refreshWebsite(id);
+      setNotice(`Refresh job #${job.job_id} was queued. You can continue using the workspace.`);
+      const latestJobs = await api.getIngestionJobs();
+      setJobs(latestJobs);
+    } catch (err) {
+      setNotice(err.message || "Could not queue website refresh.");
+    } finally {
+      setRefreshingWebsiteId(null);
+    }
+  }
+
+  async function classifyExistingWebsites() {
+    setClassifyingExisting(true);
+    setNotice("");
+    try {
+      const result = await api.classifyExistingWebsites();
+      await loadWebsites(false);
+      setNotice(result.skipped ? `Category review complete: ${result.classified} website(s) categorized; ${result.skipped} need more website content before they can be classified confidently.` : `Categories updated for all ${result.classified} website(s).`);
+    } catch (err) {
+      setNotice("We could not complete website classification. Please try again in a moment.");
+    } finally {
+      setClassifyingExisting(false);
+    }
+  }
+
+  return <div className="app-shell">
+    <Sidebar active={active} onNavigate={navigate}/>
+    <main className="main-area">
+      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
+      {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
+        <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
+        <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
+            <button type="button" className={`other-category-trigger ${otherCategoriesOpen ? "open" : ""}`} aria-haspopup="menu" aria-expanded={otherCategoriesOpen} onClick={() => setOtherCategoriesOpen((open) => !open)}>
+              <span>Other categories</span><ChevronDown size={15} className={otherCategoriesOpen ? "rotated" : ""}/>
+            </button>
+            {otherCategoriesOpen && <div className="other-category-menu" role="menu" aria-label="Other website categories" onWheel={(event) => event.stopPropagation()} onTouchMove={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+              {categoryOptions.filter((item) => !["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button type="button" role="menuitem" key={item.value} className={category === item.value ? "selected" : ""} onClick={() => { setCategory(item.value); setOtherCategoriesOpen(false); }}>{item.label}{category === item.value && <Check size={14}/>}</button>)}
+            </div>}
+          </div></div><div className="search-box"><Search size={17}/><input placeholder="Search websites, domains..." value={search} onChange={(event) => setSearch(event.target.value)}/>{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</div></div>
+        {notice && <div className="success-message"><Check size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
+        {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={loadWebsites}><RefreshCw size={14}/> Retry</button></div>}
+        <div className="section-meta"><div><strong>{filtered.length} websites</strong><span> · Live data from your backend</span></div><button className="refresh-button" onClick={loadWebsites}><RefreshCw size={15}/> Refresh</button></div>
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <div className="website-grid">{filtered.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
+      </section> : active === "categories" ? <section className="dashboard categories-page">
+        <div className="page-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Categories</h1><p>Browse your saved websites grouped by their category.</p></div><button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={15}/> Refresh</button></div>
+        {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={14}/> Retry</button></div>}
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : groupedCategories.length ? <div className="category-directory">
+          {groupedCategories.map((group, index) => <section className="category-group" key={group.key}>
+            {index > 0 && <div className="category-divider" aria-hidden="true" />}
+            <div className="category-group-heading"><div><h2>{group.label}</h2><span>{group.websites.length} {group.websites.length === 1 ? "website" : "websites"}</span></div><button className="text-button" onClick={() => { setCategory(group.key); setActive("websites"); }}>View category <ChevronRight size={15}/></button></div>
+            <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
+          </section>)}
+        </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>No categories yet</h2><p>Add and classify websites to see them organized here.</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
+      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} dismissedJobIds={dismissedJobIds} onDismiss={(id) => setDismissedJobIds((current) => [...new Set([...current, id])])} onClearCompleted={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(job.status || "").toLowerCase())).map((job) => job.id)])])}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
+      <footer className="app-footer"><span>VenueInsight AI</span><span>Web Knowledge Assistant</span><span>Connected to local API</span></footer>
+    </main>
+  </div>;
+}
