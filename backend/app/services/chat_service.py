@@ -448,8 +448,8 @@ def retrieve_website_knowledge(
 
     plan = query_plan or _fallback_query_plan(question)
     is_broad_site_question = bool(re.search(
-        r"\\b(tell me about|about this website|describe this website|what does this website|"
-        r"what is this website|summari[sz]e this website|overview of this website)\\b",
+        r"\b(tell me about|about this website|describe this website|what does this website|"
+        r"what is this website|summari[sz]e this website|overview of this website)\b",
         question or "",
         re.IGNORECASE,
     ))
