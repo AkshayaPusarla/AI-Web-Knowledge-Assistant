@@ -412,7 +412,7 @@ function AIAssistant({ websites }) {
             <div className="ai-message-content">
               <strong>{item.role === "user" ? "You" : "AI Assistant"}</strong>
               {item.role === "user" ? <p>{item.content}</p> : (item.responses || []).map((response) => <section className="ai-answer-block" key={response.websiteId}>
-                <div className="ai-answer-heading"><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
+                <div className="ai-answer-heading"><span className="ai-answer-source-label">ANSWER FROM</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
                 <p>{response.answer}</p>
                 {!!response.sources.length && <div className="ai-sources"><strong>Sources for this answer</strong>{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
               </section>)}
