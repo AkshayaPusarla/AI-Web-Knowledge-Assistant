@@ -1109,3 +1109,55 @@ td { border-bottom-color: #e5edef; }
   border-color: #9fc4c9;
   background: #edf5f5;
 }
+
+
+/* Accessibility pass: strengthen muted text without changing the teal layout. */
+:root {
+  --muted: #4b606b;
+}
+.page-heading p,
+.card-description,
+.detail-heading p,
+.info-row span,
+.metric-card span,
+.card-stats > div,
+.card-stats small,
+.rating-line span,
+.section-meta,
+.app-footer,
+.empty-state span,
+.empty-dashboard p,
+.placeholder-page p,
+.process-step p,
+.compliance-note,
+.breadcrumbs,
+.detail-tabs button,
+th,
+td,
+.review-main p,
+.review-main small,
+.search-box,
+.search-box input::placeholder,
+.add-form label,
+.form-note {
+  color: #435965;
+}
+.eyebrow { color: #326f78; }
+.website-url,
+.refresh-button,
+.text-button,
+td a { color: #236b75; }
+.card-title-row h3,
+.card-stats strong,
+.rating-line strong,
+.section-meta strong,
+.info-row strong,
+.metric-card strong,
+.empty-state strong,
+.process-step strong,
+.detail-heading h1,
+.page-heading h1 {
+  color: #1d3440;
+}
+.image-placeholder,
+.detail-hero-placeholder { color: #3e7079; }
