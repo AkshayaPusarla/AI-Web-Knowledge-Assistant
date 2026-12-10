@@ -9,6 +9,7 @@ from app.models.scraped_page import ScrapedPage
 from app.models.website_image import WebsiteImage
 from app.models.product import Product
 from app.services.access_manager import access_website
+from app.services.category_classifier import classify_website_category
 
 
 def _save_products(website_id: int, product_details: list, db: Session) -> int:
@@ -80,7 +81,15 @@ def _save_products(website_id: int, product_details: list, db: Session) -> int:
     return saved_count
 
 
-def ingest_website(website_id: int, db: Session):
+def ingest_website(website_id: int, db: Session, progress_callback=None):
+    def emit(event_type, message, details=None):
+        if progress_callback:
+            try:
+                progress_callback(event_type, message, details or {})
+            except Exception:
+                # Progress reporting must never break a valid ingestion.
+                pass
+
     website = db.query(Website).filter(
         Website.id == website_id
     ).first()
@@ -89,18 +98,45 @@ def ingest_website(website_id: int, db: Session):
         raise ValueError("Website not found")
 
     try:
+        emit("access_check", "Checking robots.txt and website accessibility.")
         # 1. Retrieve the website through HTTPX first, with Selenium fallback.
         result = access_website(
             url=website.url,
             website_id=website_id,
-            db=db
+            db=db,
+            progress_callback=emit
         )
+        emit("extracted", "Website content extracted.", {
+            "title": result.get("title"),
+            "headings": (result.get("headings") or [])[:20],
+            "images_found": len(result.get("images") or []),
+            "products_found": len(result.get("products") or []),
+            "reviews_found": len(result.get("reviews") or []),
+            "access_method": result.get("access_method"),
+        })
 
         # 2. Generate a hash of the extracted content.
         content = result.get("content") or ""
         content_hash = hashlib.sha256(
             content.encode("utf-8")
         ).hexdigest()
+
+        category_result = classify_website_category(
+            title=result.get("title"),
+            description=result.get("description"),
+            headings=result.get("headings"),
+            content=content,
+        )
+        if category_result:
+            website.category = category_result["category"]
+            website.category_confidence = category_result["confidence"]
+            emit("category_detected", "AI identified the website category.", category_result)
+        else:
+            emit(
+                "category_unavailable",
+                "AI category detection was unavailable; ingestion will continue.",
+                {"hint": "Configure GROQ_API_KEY and GROQ_MODEL to enable classification."},
+            )
 
         # 3. Check whether this page already exists.
         page = db.query(ScrapedPage).filter(
@@ -156,6 +192,10 @@ def ingest_website(website_id: int, db: Session):
             db=db
         )
 
+        emit("persisting", "Saving extracted pages, images and product details.", {
+            "images": len(images), "products_saved": products_saved
+        })
+
         # 6. Update website status and metadata.
         website.title = result.get("title")
         website.content_hash = content_hash
@@ -163,11 +203,18 @@ def ingest_website(website_id: int, db: Session):
         website.last_scraped_at = datetime.now(timezone.utc)
 
         db.commit()
+        emit("saved", "Extracted website data was saved successfully.", {
+            "images_saved": len(images),
+            "products_saved": products_saved,
+            "category": website.category,
+        })
 
         return {
             "message": "Website ingestion completed successfully",
             "website_id": website_id,
             "title": result.get("title"),
+            "category": website.category,
+            "category_confidence": website.category_confidence,
             "images_saved": len(images),
             "products_saved": products_saved,
             "access_method": result.get("access_method"),

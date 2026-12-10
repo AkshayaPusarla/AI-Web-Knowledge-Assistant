@@ -65,6 +65,18 @@ DIAGNOSTIC_MAP = {
         "retryable": False,
         "recommended_action": "This workflow accepts HTML pages only."
     },
+    "robots_disallowed": {
+        "code": "ROBOTS_DISALLOWED",
+        "category": "policy",
+        "retryable": False,
+        "recommended_action": "Do not scrape this URL while robots.txt disallows it."
+    },
+    "robots_unavailable": {
+        "code": "ROBOTS_UNAVAILABLE",
+        "category": "policy",
+        "retryable": True,
+        "recommended_action": "Try again only after robots.txt can be retrieved and checked."
+    },
     "disallowed": {
         "code": "ROBOTS_DISALLOWED",
         "category": "policy",
@@ -124,7 +136,8 @@ def build_diagnostic(access_status, status_code=None):
     if status_code == 403:
         return {
             **DIAGNOSTIC_MAP["blocked"],
-            "code": "HTTP_403_BLOCKED"
+            "code": "HTTP_403_BLOCKED",
+            "user_message": "The website refused this request (HTTP 403). The page was not scraped, and the system will not work around the restriction."
         }
 
     if status_code == 429:
@@ -132,13 +145,53 @@ def build_diagnostic(access_status, status_code=None):
             **DIAGNOSTIC_MAP["blocked"],
             "code": "HTTP_429_RATE_LIMITED",
             "retryable": True,
-            "recommended_action": "Respect the site's rate limits and retry only after an appropriate delay."
+            "recommended_action": "Respect the site's rate limits and retry only after an appropriate delay.",
+            "user_message": "The website is rate-limiting requests (HTTP 429). Scraping stopped; wait and follow the website's published rate limits before trying again."
         }
 
-    return DIAGNOSTIC_MAP.get(
+    diagnostic = dict(DIAGNOSTIC_MAP.get(
         access_status,
         DIAGNOSTIC_MAP["failed"]
-    )
+    ))
+    if status_code == 403:
+        diagnostic["user_message"] = (
+            "The website refused this request (HTTP 403). The page was not scraped, "
+            "and the system will not try to work around the restriction."
+        )
+    elif status_code == 429:
+        diagnostic["user_message"] = (
+            "The website is rate-limiting requests (HTTP 429). Scraping stopped; "
+            "wait and follow the website's published rate limits before trying again."
+        )
+    elif access_status in ("robots_disallowed", "disallowed"):
+        diagnostic["user_message"] = (
+            "The website's robots.txt rules disallow this page. No page request was made."
+        )
+    elif access_status in ("robots_unavailable", "check_restricted", "check_failed", "check_timeout"):
+        diagnostic["user_message"] = (
+            "The crawler could not verify robots.txt permission, so it stopped safely "
+            "without requesting the page."
+        )
+    elif access_status == "captcha":
+        diagnostic["user_message"] = (
+            "A CAPTCHA or human-verification screen was detected. Automated scraping stopped."
+        )
+    elif access_status == "login_required":
+        diagnostic["user_message"] = (
+            "This page requires sign-in. The scraper does not use credentials or bypass login."
+        )
+    elif access_status == "human_intervention_required":
+        diagnostic["user_message"] = (
+            "The page needs a permitted manual selection (such as a country/region choice). "
+            "A visible browser may be opened for that interaction only."
+        )
+    elif access_status == "access_denied":
+        diagnostic["user_message"] = (
+            "The website displayed an access-denied page. Scraping stopped without bypassing it."
+        )
+    else:
+        diagnostic["user_message"] = diagnostic["recommended_action"]
+    return diagnostic
 
 
 @router.get("/{website_id}/access-logs")

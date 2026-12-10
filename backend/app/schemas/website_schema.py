@@ -13,6 +13,8 @@ class WebsiteResponse(BaseModel):
     domain: str | None
     title: str | None
     status: str
+    category: str | None = None
+    category_confidence: float | None = None
     created_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)

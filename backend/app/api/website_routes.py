@@ -8,10 +8,13 @@ from app.models.website import Website
 from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
 
 from app.services.ingestion import ingest_website
+from app.api.access_log_routes import build_diagnostic
 
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
 from app.models.website_image import WebsiteImage
+from app.models.ingestion_job import IngestionJob
+from app.models.ingestion_event import IngestionEvent
 
 
 router = APIRouter(
@@ -112,10 +115,41 @@ def ingest_website_endpoint(
             detail=str(e)
         )
 
+    except HTTPException:
+        raise
+
     except Exception as e:
+        latest_log = db.query(WebsiteAccessLog).filter(
+            WebsiteAccessLog.website_id == website_id
+        ).order_by(
+            WebsiteAccessLog.attempted_at.desc(),
+            WebsiteAccessLog.id.desc()
+        ).first()
+        diagnostic = (
+            build_diagnostic(latest_log.access_status, latest_log.status_code)
+            if latest_log else None
+        )
+        response_status = 500
+        if latest_log:
+            if latest_log.status_code == 429:
+                response_status = 429
+            elif latest_log.status_code == 403 or latest_log.access_status in (
+                "disallowed", "captcha", "access_denied"
+            ):
+                response_status = 403
+            elif latest_log.access_status == "login_required":
+                response_status = 401
+            elif latest_log.access_status in (
+                "check_restricted", "check_failed", "check_timeout"
+            ):
+                response_status = 503
         raise HTTPException(
-            status_code=500,
-            detail=str(e)
+            status_code=response_status,
+            detail={
+                "message": "Website ingestion could not be completed.",
+                "reason": str(e),
+                "diagnostic": diagnostic,
+            }
         )
 
 
@@ -185,7 +219,21 @@ def delete_website(
             WebsiteAccessLog.website_id == website_id
         ).delete(synchronize_session=False)
 
-        # 4. Delete the website itself.
+        # 4. Delete progress events and jobs linked to this website.
+        job_ids = [
+            row[0] for row in db.query(IngestionJob.id).filter(
+                IngestionJob.website_id == website_id
+            ).all()
+        ]
+        if job_ids:
+            db.query(IngestionEvent).filter(
+                IngestionEvent.job_id.in_(job_ids)
+            ).delete(synchronize_session=False)
+            db.query(IngestionJob).filter(
+                IngestionJob.id.in_(job_ids)
+            ).delete(synchronize_session=False)
+
+        # 5. Delete the website itself.
         db.delete(website)
 
         db.commit()
