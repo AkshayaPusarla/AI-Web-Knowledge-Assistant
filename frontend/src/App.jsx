@@ -165,9 +165,9 @@ function JobElapsed({ job }) {
 }
 
 
-function IngestionJobs({ jobs, websites, dismissedJobIds, onDismiss, onClearCompleted }) {
+function IngestionJobs({ jobs, websites, onIngestAgain, refreshingWebsiteId }) {
   const [tab, setTab] = useState("not-started");
-  const visibleJobs = jobs.filter((job) => !dismissedJobIds.includes(job.id));
+  const visibleJobs = jobs;
   const isPending = (status) => ["pending", "queued", "not_started", "created"].includes(String(status || "").toLowerCase());
   const isRunning = (status) => ["running", "processing", "in_progress"].includes(String(status || "").toLowerCase());
   const isTerminal = (status) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(status || "").toLowerCase());
@@ -178,12 +178,11 @@ function IngestionJobs({ jobs, websites, dismissedJobIds, onDismiss, onClearComp
   };
   const labels = { "not-started": "Not Started", "in-progress": "In Progress", completed: "Completed" };
   const activeJobs = visibleJobs.filter((job) => isPending(job.status) || isRunning(job.status)).length;
-  const completedJobs = jobs.filter((job) => isTerminal(job.status));
   const selectedJobs = groups[tab] || [];
   return <section className="jobs-page">
     <div className="page-heading">
       <div><span className="eyebrow">BACKGROUND ACTIVITY</span><h1>Ingestion Jobs</h1><p>Track websites waiting to be scraped, currently being processed, and finished ingestion attempts.</p></div>
-      {completedJobs.length > 0 && <button className="button button-secondary" onClick={onClearCompleted}>Clear completed</button>}
+
     </div>
     <div className="jobs-summary">
       <div><strong>{groups["not-started"].length}</strong><span>Not started</span></div>
@@ -211,7 +210,10 @@ function IngestionJobs({ jobs, websites, dismissedJobIds, onDismiss, onClearComp
             {job.error_message && <p className="ingestion-job-error">{job.error_message}</p>}
             {running && <div className="jobs-progress-track"><span/></div>}
           </div>
-          {!pending && !running && <button className="job-dismiss-button" aria-label="Remove job from list" title="Remove from list" onClick={() => onDismiss(job.id)}><X size={15}/></button>}
+          {!pending && !running && <button className="button button-secondary job-reingest-button" onClick={() => onIngestAgain(job.website_id)} disabled={refreshingWebsiteId === job.website_id || !site}>
+            <RefreshCw size={14} className={refreshingWebsiteId === job.website_id ? "spin" : ""}/>
+            {refreshingWebsiteId === job.website_id ? "Queuing…" : "Ingest again"}
+          </button>}
         </article>;
       }) : <div className="jobs-empty"><Clock size={28}/><strong>No {labels[tab].toLowerCase()} jobs</strong><span>Jobs will appear here automatically when websites are queued for ingestion.</span></div>}
     </div>
@@ -549,7 +551,6 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [jobs, setJobs] = useState([]);
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
-  const [dismissedJobIds, setDismissedJobIds] = useState([]);
   const [classifyingExisting, setClassifyingExisting] = useState(false);
   const [otherCategoriesOpen, setOtherCategoriesOpen] = useState(false);
 
@@ -701,7 +702,7 @@ export default function App() {
             <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
           </section>)}
         </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>No categories yet</h2><p>Add and classify websites to see them organized here.</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
-      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} dismissedJobIds={dismissedJobIds} onDismiss={(id) => setDismissedJobIds((current) => [...new Set([...current, id])])} onClearCompleted={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(job.status || "").toLowerCase())).map((job) => job.id)])])}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
+      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
       <footer className="app-footer"><span>VenueInsight AI</span><span>Web Knowledge Assistant</span><span>Connected to local API</span></footer>
     </main>
   </div>;
