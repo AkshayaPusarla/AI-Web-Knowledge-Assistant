@@ -485,8 +485,8 @@ def retrieve_website_knowledge(
         r"what (?:are|is) the (?:main |key )?(?:services|features|offerings)\b|"
         r"what does [a-z0-9&.' -]+ (?:do|provide|offer)|"
         r"what is [a-z0-9&.' -]+ (?:all )?about|"
-        r"summar[iy]s[ez]e? (?:the )?(?:most important|key|main) information (?:on|about) (?:this|the selected|the) website|"
-        r"summar[iy]s[ez]e? (?:this|the selected|the) website|"
+        r"summari[sz]e? (?:the )?(?:most important|key|main) information (?:on|about) (?:this|the selected|the) website|"
+        r"summari[sz]e? (?:this|the selected|the) website|"
         r"overview of (?:this|the selected|the) website|"
         r"key information (?:on|about) (?:this|the selected|the) website"
         r")\b",
