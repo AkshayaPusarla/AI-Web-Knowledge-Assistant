@@ -447,6 +447,12 @@ def retrieve_website_knowledge(
         raise ValueError("Website not found.")
 
     plan = query_plan or _fallback_query_plan(question)
+    is_broad_site_question = bool(re.search(
+        r"\\b(tell me about|about this website|describe this website|what does this website|"
+        r"what is this website|summari[sz]e this website|overview of this website)\\b",
+        question or "",
+        re.IGNORECASE,
+    ))
     query_terms = set(plan.get("keywords", [])) | set(plan.get("semantic_terms", []))
     question_tokens = _tokens(question) | _tokens(" ".join(query_terms))
     requested_fields = plan.get("requested_fields", [])
@@ -602,6 +608,7 @@ def retrieve_website_knowledge(
         add_candidate(
             "product", product.title, product.product_url, text, entity_match,
             has_description_content=bool(product.description and product.description.strip()),
+            force_include=is_broad_site_question,
         )
 
     matched_product_page_urls = {
@@ -660,6 +667,7 @@ def retrieve_website_knowledge(
                 (page.content and page.content.strip())
                 or (page.meta_description and page.meta_description.strip())
             ),
+            force_include=is_broad_site_question,
         )
 
     # Reviews are often linked to a product through source_url or page_id,
