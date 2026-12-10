@@ -77,7 +77,7 @@ function WebsiteCard({ site, onOpen, onRefresh }) {
   const image = representativeImage(site)?.image_url;
   const rating = averageRating(site.reviews);
   const rawCategory = String(site.category || "").toLowerCase();
-  const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Not classified";
+  const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Other";
   const status = statusLabel(site.status);
   return (
     <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
@@ -372,7 +372,7 @@ export default function App() {
     try {
       const result = await api.classifyExistingWebsites();
       await loadWebsites(false);
-      setNotice(result.skipped ? `Classification complete: ${result.classified} website(s) categorized. ${result.skipped} need more website content or another attempt.` : `Classification complete: all ${result.classified} website(s) have been categorized.`);
+      setNotice(result.skipped ? `Website categories updated: ${result.classified} categorized and ${result.skipped} placed in Other because there was not enough clear information.` : `Website categories updated successfully for all ${result.classified} website(s).`);
     } catch (err) {
       setNotice("We could not complete website classification. Please try again in a moment.");
     } finally {
