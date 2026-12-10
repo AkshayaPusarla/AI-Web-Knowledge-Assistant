@@ -1231,3 +1231,28 @@ class ChatServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_greeting_returns_conversational_response_without_retrieval(self):
+        with patch("app.services.chat_service.retrieve_website_knowledge") as retrieve:
+            result = chat_with_website(
+                self.db,
+                self.website.id,
+                "Heyy",
+            )
+
+        self.assertIn("Hey!", result["answer"])
+        self.assertEqual(result["sources"], [])
+        self.assertEqual(result["retrieved_items"], 0)
+        retrieve.assert_not_called()
+
+    def test_thanks_returns_conversational_response_without_retrieval(self):
+        with patch("app.services.chat_service.retrieve_website_knowledge") as retrieve:
+            result = chat_with_website(
+                self.db,
+                self.website.id,
+                "Thank you!",
+            )
+
+        self.assertIn("welcome", result["answer"].lower())
+        retrieve.assert_not_called()
