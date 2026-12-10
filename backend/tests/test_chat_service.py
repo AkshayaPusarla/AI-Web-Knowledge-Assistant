@@ -1192,5 +1192,42 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("individual product details and prices", response["answer"])
 
 
+    def test_rejects_request_for_another_retailer(self):
+        response = chat_with_website(
+            self.db,
+            self.website.id,
+            "Give me a Samsung phone link from Amazon",
+        )
+
+        self.assertIn("amazon", response["answer"].lower())
+        self.assertIn("example.test", response["answer"])
+        self.assertEqual(response["sources"], [])
+
+    def test_product_link_question_returns_exact_saved_product_url(self):
+        self.db.add(Product(
+            website_id=self.website.id,
+            title="Samsung Galaxy S26 FE",
+            product_url="https://example.test/products/samsung-galaxy-s26-fe",
+            price="₹79,999",
+        ))
+        self.db.commit()
+
+        response = chat_with_website(
+            self.db,
+            self.website.id,
+            "Give me Samsung phone link",
+        )
+
+        self.assertEqual(response["retrieved_items"], 1)
+        self.assertEqual(
+            response["sources"][0]["url"],
+            "https://example.test/products/samsung-galaxy-s26-fe",
+        )
+        self.assertIn(
+            "https://example.test/products/samsung-galaxy-s26-fe",
+            response["answer"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
