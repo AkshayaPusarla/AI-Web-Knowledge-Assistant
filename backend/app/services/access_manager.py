@@ -297,7 +297,7 @@ def _build_result(html, final_url):
     }
 
 
-def _scrape_product_details_httpx(result, website_id, db, limit=2):
+def _scrape_product_details_httpx(result, website_id, db, limit=2, progress_callback=None):
     """Fetch a small, bounded number of same-site product pages with HTTPX.
 
     Each product URL is checked against robots.txt before it is requested.
@@ -307,7 +307,12 @@ def _scrape_product_details_httpx(result, website_id, db, limit=2):
     category_url = result.get("url") or ""
     details = []
 
-    for product in products[:limit]:
+    for index, product in enumerate(products[:limit], start=1):
+        if progress_callback:
+            progress_callback("product_started", "Inspecting an extracted product page.", {
+                "index": index, "total": min(len(products), limit),
+                "name": product.get("name"), "url": product.get("url")
+            })
         product_url = product.get("url")
         product_name = product.get("name")
 
@@ -343,6 +348,12 @@ def _scrape_product_details_httpx(result, website_id, db, limit=2):
                 raise WebsiteAccessError("The page loaded, but meaningful product details were not found.", "incomplete")
 
             details.append({**product, "url": final_url, **page_data})
+            if progress_callback:
+                progress_callback("product_extracted", "Product details extracted.", {
+                    "name": product_name, "url": final_url,
+                    "images_found": len(page_data.get("images") or []),
+                    "reviews_found": len(page_data.get("reviews") or []),
+                })
             _write_access_log(db, website_id, "httpx", "success", response.status_code, final_url, "Product detail page extracted.")
 
         except Exception as error:
@@ -451,7 +462,7 @@ def _get_httpx_response_with_retries(url, website_id, db):
     raise httpx.RequestError("HTTPX request failed without a response.")
 
 
-def access_website(url: str, website_id: int, db):
+def access_website(url: str, website_id: int, db, progress_callback=None):
     """
     Check robots.txt, try HTTPX with limited transient retries, then use
     Selenium if browser rendering is required.
@@ -459,7 +470,11 @@ def access_website(url: str, website_id: int, db):
     Security responses such as CAPTCHA, login requirements, HTTP 403, and
     HTTP 429 are recorded and are not bypassed or retried.
     """
+    if progress_callback:
+        progress_callback("robots_check", "Checking robots.txt permission.", {"url": url})
     _check_robots_permission(url, website_id, db)
+    if progress_callback:
+        progress_callback("httpx_started", "Trying the website with HTTPX first.", {"url": url})
 
     httpx_error = None
 
@@ -540,13 +555,21 @@ def access_website(url: str, website_id: int, db):
                 result = _build_result(response.text, final_url)
 
                 if result.get("products"):
-                    _scrape_product_details_httpx(result, website_id, db, limit=2)
+                    _scrape_product_details_httpx(result, website_id, db, limit=2, progress_callback=progress_callback)
 
                 if _is_useful_result(result):
                     _write_access_log(
                         db, website_id, "httpx", "success",
                         status_code, final_url, None
                     )
+                    if progress_callback:
+                        progress_callback("httpx_extracted", "HTTPX extracted usable page content.", {
+                            "title": result.get("title"),
+                            "headings": (result.get("headings") or [])[:20],
+                            "images_found": len(result.get("images") or []),
+                            "products_found": len(result.get("products") or []),
+                            "reviews_found": len(result.get("reviews") or []),
+                        })
                     result["access_method"] = "httpx"
                     return result
 
@@ -592,7 +615,9 @@ def access_website(url: str, website_id: int, db):
 
     # HTTPX did not produce usable HTML. Try the existing Selenium workflow.
     try:
-        result = scrape_website(url)
+        if progress_callback:
+            progress_callback("selenium_fallback", "HTTPX did not return usable content; trying browser rendering.")
+        result = scrape_website(url, progress_callback=progress_callback)
 
         if not _is_useful_result(result):
             raise WebsiteAccessError(
