@@ -332,6 +332,23 @@ export default function App() {
     const timer = window.setInterval(pollJobs, 2500);
     return () => { mounted = false; window.clearInterval(timer); };
   }, []);
+  const groupedCategories = useMemo(() => {
+    const groups = new Map();
+    websites.forEach((site) => {
+      const value = getCategory(site);
+      const option = categoryOptions.find((item) => item.value === value);
+      const label = option?.label || "Other";
+      const key = option?.value || "other";
+      if (!groups.has(key)) groups.set(key, { key, label, websites: [] });
+      groups.get(key).websites.push(site);
+    });
+    return [...groups.values()].sort((a, b) => {
+      const order = categoryOptions.findIndex((item) => item.value === a.key);
+      const otherOrder = categoryOptions.findIndex((item) => item.value === b.key);
+      return order - otherOrder;
+    });
+  }, [websites]);
+
   const filtered = useMemo(() => websites.filter((site) => {
     const matchesCategory = category === "all" || getCategory(site) === category;
     const text = `${site.title || ""} ${site.url || ""} ${site.domain || ""}`.toLowerCase();
@@ -399,7 +416,16 @@ export default function App() {
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={loadWebsites}><RefreshCw size={14}/> Retry</button></div>}
         <div className="section-meta"><div><strong>{filtered.length} websites</strong><span> · Live data from your backend</span></div><button className="refresh-button" onClick={loadWebsites}><RefreshCw size={15}/> Refresh</button></div>
         {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <div className="website-grid">{filtered.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
-      </section> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} dismissedJobIds={dismissedJobIds} onDismiss={(id) => setDismissedJobIds((current) => [...new Set([...current, id])])} onClearCompleted={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(job.status || "").toLowerCase())).map((job) => job.id)])])}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "categories" ? "Categories" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
+      </section> : active === "categories" ? <section className="dashboard categories-page">
+        <div className="page-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Categories</h1><p>Browse your saved websites grouped by their category.</p></div><button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={15}/> Refresh</button></div>
+        {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={14}/> Retry</button></div>}
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : groupedCategories.length ? <div className="category-directory">
+          {groupedCategories.map((group) => <section className="category-group" key={group.key}>
+            <div className="category-group-heading"><div><h2>{group.label}</h2><span>{group.websites.length} {group.websites.length === 1 ? "website" : "websites"}</span></div><button className="text-button" onClick={() => { setCategory(group.key); setActive("websites"); }}>View category <ChevronRight size={15}/></button></div>
+            <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
+          </section>)}
+        </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>No categories yet</h2><p>Add and classify websites to see them organized here.</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
+      </section> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} dismissedJobIds={dismissedJobIds} onDismiss={(id) => setDismissedJobIds((current) => [...new Set([...current, id])])} onClearCompleted={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(job.status || "").toLowerCase())).map((job) => job.id)])])}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
       <footer className="app-footer"><span>VenueInsight AI</span><span>Web Knowledge Assistant</span><span>Connected to local API</span></footer>
     </main>
   </div>;
