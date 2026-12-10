@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight,
   CircleHelp, ExternalLink, FileText, Filter, Globe2, Image as ImageIcon,
   Layers, MessageSquare, Package, Plus, RefreshCw, Search, Send, Sparkles,
-  Star, X
+  Star, X, Clock
 } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import { api } from "./services/api";
@@ -59,15 +59,18 @@ function safeDate(value) {
   return Number.isNaN(date.getTime()) ? "Not available" : date.toLocaleString();
 }
 
-function WebsiteCard({ site, onOpen }) {
+function WebsiteCard({ site, onOpen, onRefresh }) {
+  const [imageFailed, setImageFailed] = useState(false);
   const image = representativeImage(site)?.image_url;
   const rating = averageRating(site.reviews);
+  const rawCategory = String(site.category || "").toLowerCase();
+  const categoryLabel = ["golf", "restaurants", "badminton", "cricket"].includes(rawCategory) ? rawCategory.charAt(0).toUpperCase() + rawCategory.slice(1) : "Website";
   const status = statusLabel(site.status);
   return (
     <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
       <div className="card-cover">
-        {image ? <img src={image} alt={site.title || hostOf(site.url)} loading="lazy" /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
-        <span className="category-pill"><Globe2 size={13}/>{site.category || "Website"}</span>
+        {image && !imageFailed ? <img src={image} alt={site.title || hostOf(site.url)} loading="lazy" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
+        <span className="category-pill"><Globe2 size={13}/>{categoryLabel}</span>
         <span className={`status-pill ${status.toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{status}</span>
       </div>
       <div className="card-content">
