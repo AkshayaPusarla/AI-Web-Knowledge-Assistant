@@ -1161,3 +1161,67 @@ td a { color: #236b75; }
 }
 .image-placeholder,
 .detail-hero-placeholder { color: #3e7079; }
+
+
+/* Analytics dashboard */
+.analytics-page { padding: 30px clamp(20px, 3vw, 48px) 42px; }
+.analytics-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; margin:22px 0; }
+.analytics-metric-card { display:grid; grid-template-columns:42px 1fr; align-items:center; gap:2px 13px; padding:19px; border:1px solid #d9e5e8; border-radius:14px; background:#fff; box-shadow:0 4px 14px #23434b08; }
+.analytics-metric-icon { grid-row:span 2; display:grid; place-items:center; width:40px; height:40px; border-radius:12px; color:#286873; background:#e4f0f1; }
+.analytics-metric-icon.success { color:#287653; background:#e7f4ec; }
+.analytics-metric-icon.warning { color:#916a20; background:#fff4dc; }
+.analytics-metric-icon.danger { color:#a14b4b; background:#fceeee; }
+.analytics-metric-card div { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.analytics-metric-card div strong { color:#203746; font-size:26px; font-weight:800; }
+.analytics-metric-card div span { color:#334e5a; font-size:13px; font-weight:700; }
+.analytics-metric-card > small { grid-column:2; color:#536b75; font-size:11px; }
+.analytics-charts { display:grid; grid-template-columns: minmax(0,0.9fr) minmax(0,1.1fr); gap:16px; margin-bottom:16px; }
+.analytics-panel { min-width:0; padding:22px; border:1px solid #d9e5e8; border-radius:15px; background:#fff; box-shadow:0 4px 14px #23434b08; }
+.analytics-panel h2 { margin:0 0 6px; color:#203746; font-size:16px; }
+.analytics-panel > p,.analytics-panel-heading p { margin:0; color:#536b75; font-size:12px; }
+.analytics-panel-heading { display:flex; justify-content:space-between; gap:12px; }
+.status-chart-layout { display:flex; align-items:center; justify-content:center; gap:clamp(20px,4vw,54px); padding:26px 5px 22px; }
+.status-donut { display:grid; place-items:center; flex:0 0 158px; width:158px; height:158px; border-radius:50%; }
+.status-donut > div { display:flex; flex-direction:column; align-items:center; justify-content:center; width:108px; height:108px; border-radius:50%; background:#fff; }
+.status-donut strong { color:#203746; font-size:27px; }
+.status-donut span { color:#536b75; font-size:11px; }
+.chart-legend { display:grid; gap:15px; width:min(100%,240px); }
+.chart-legend > div { display:grid; grid-template-columns:10px 1fr auto; align-items:center; gap:9px; color:#405a65; font-size:12px; }
+.chart-legend i { width:9px; height:9px; border-radius:50%; }
+.legend-ingested { background:#39866e; }.legend-pending { background:#d6a64d; }.legend-failed { background:#c66b6b; }
+.chart-legend strong { color:#203746; font-size:13px; }
+.analytics-panel > .text-button { margin-top:8px; }
+.category-chart { display:grid; gap:15px; margin-top:24px; }
+.category-chart-label { display:flex; justify-content:space-between; gap:12px; margin-bottom:7px; color:#405a65; font-size:12px; }
+.category-chart-label strong { color:#203746; }
+.category-bar-track { height:10px; overflow:hidden; border-radius:20px; background:#edf3f4; }
+.category-bar-track span { display:block; height:100%; border-radius:20px; background:linear-gradient(90deg,#397f89,#76aeb1); min-width:3px; }
+.analytics-bottom-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.knowledge-counts { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:20px; }
+.knowledge-counts > div { display:flex; flex-direction:column; align-items:flex-start; gap:6px; padding:12px; border-radius:11px; color:#397f89; background:#f0f6f6; }
+.knowledge-counts strong { color:#203746; font-size:21px; }
+.knowledge-counts span { color:#536b75; font-size:11px; }
+.analytics-recent-jobs { display:grid; gap:0; margin:12px 0; }
+.analytics-recent-jobs > div { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid #edf1f2; color:#405a65; font-size:12px; }
+.analytics-recent-jobs strong { font-size:11px; }
+.analytics-recent-jobs .job-ok { color:#287653; }.analytics-recent-jobs .job-bad { color:#a14b4b; }.analytics-recent-jobs .job-wait { color:#916a20; }
+
+/* Guided product tour */
+.start-tour-button { min-height:36px; padding:0 13px; font-size:12px; }
+.tour-backdrop { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:20px; background:#102d35a8; backdrop-filter:blur(3px); }
+.tour-dialog { width:min(100%,520px); padding:25px; border:1px solid #d5e2e6; border-radius:19px; background:#fff; box-shadow:0 24px 80px #071f2866; }
+.tour-topline { display:flex; align-items:center; justify-content:space-between; color:#397f89; font-size:10px; font-weight:800; letter-spacing:1.2px; }
+.tour-progress { display:flex; gap:6px; margin:18px 0 24px; }
+.tour-progress span { height:5px; flex:1; border-radius:10px; background:#e5edef; }
+.tour-progress span.active { background:#397f89; }
+.tour-icon { display:grid; place-items:center; width:52px; height:52px; margin-bottom:18px; border-radius:15px; color:#286873; background:#e4f0f1; }
+.tour-dialog .eyebrow { font-size:10px; font-weight:800; }
+.tour-dialog h2 { margin:8px 0 10px; color:#203746; font-size:24px; }
+.tour-dialog > p { margin:0; color:#405a65; font-size:14px; line-height:1.7; }
+.tour-tip { display:grid; gap:6px; margin:20px 0 24px; padding:15px; border:1px solid #d8e7e9; border-radius:12px; background:#f1f7f7; }
+.tour-tip strong { color:#286873; font-size:12px; }
+.tour-tip span { color:#405a65; font-size:13px; line-height:1.6; }
+.tour-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.tour-controls > span { color:#617680; font-size:11px; }
+@media (max-width:900px) { .analytics-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }.analytics-charts,.analytics-bottom-grid { grid-template-columns:1fr; } }
+@media (max-width:560px) { .analytics-metrics { grid-template-columns:1fr; }.status-chart-layout { flex-direction:column; }.knowledge-counts { grid-template-columns:repeat(2,1fr); }.start-tour-button { font-size:0; padding:0 10px; }.start-tour-button svg { margin:0; } }
