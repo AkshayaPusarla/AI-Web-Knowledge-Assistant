@@ -188,5 +188,39 @@ class PageContentExtractionTests(unittest.TestCase):
             result["internal_links"],
         )
 
+
+    def test_extracts_real_lazy_image_when_src_is_data_placeholder(self):
+        html = """
+        <html><body><main>
+          <h1>Example shop</h1>
+          <img src="data:image/gif;base64,R0lGODlhAQABA"
+               data-src="/images/product-main.jpg"
+               alt="Product main image">
+        </main></body></html>
+        """
+        result = extract_page_data(html, "https://shop.example.test/")
+
+        self.assertEqual(len(result["images"]), 1)
+        self.assertEqual(
+            result["images"][0]["image_url"],
+            "https://shop.example.test/images/product-main.jpg",
+        )
+        self.assertEqual(result["images"][0]["alt_text"], "Product main image")
+
+    def test_extracts_images_from_data_original_and_data_srcset(self):
+        html = """
+        <html><body><main>
+          <h1>Example gallery</h1>
+          <img data-original="/images/original.jpg" alt="Original image">
+          <img data-srcset="/images/large.jpg 1200w, /images/small.jpg 400w"
+               alt="Responsive image">
+        </main></body></html>
+        """
+        result = extract_page_data(html, "https://shop.example.test/")
+
+        extracted_urls = [item["image_url"] for item in result["images"]]
+        self.assertIn("https://shop.example.test/images/original.jpg", extracted_urls)
+        self.assertIn("https://shop.example.test/images/large.jpg", extracted_urls)
+
 if __name__ == "__main__":
     unittest.main()
