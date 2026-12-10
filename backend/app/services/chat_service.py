@@ -450,7 +450,7 @@ def retrieve_website_knowledge(
     requested_domains = {
         match.group(1).lower()
         for match in re.finditer(
-            r"\\b(?:from|on|in)\\s+(?:www\\.)?([a-z0-9-]+\\.(?:com|in|org|net|tv))\\b",
+            r"\b(?:from|on|in)\s+(?:www\.)?([a-z0-9-]+\.(?:com|in|org|net|tv))\b",
             question or "",
             re.IGNORECASE,
         )
@@ -479,10 +479,10 @@ def retrieve_website_knowledge(
     # Product-link requests must return a saved product detail URL, never a
     # generic homepage or category URL as if it were an exact product link.
     asks_for_product_link = bool(re.search(
-        r"\\b(link|url|web address)\\b",
+        r"\b(link|url|web address)\b",
         question or "",
         re.IGNORECASE,
-    ) and re.search(r"\\b(product|phone|mobile|samsung|iphone|model)\\b", question or "", re.IGNORECASE))
+    ) and re.search(r"\b(product|phone|mobile|samsung|iphone|model)\b", question or "", re.IGNORECASE))
     if asks_for_product_link:
         products = db.query(Product).filter(Product.website_id == website_id).all()
         query_tokens = _tokens(question)
@@ -497,7 +497,7 @@ def retrieve_website_knowledge(
             matches = candidates[:5]
             return {
                 "website_id": website_id,
-                "answer": "Here are the exact product page link(s) saved from this website:\\n" + "\\n".join(
+                "answer": "Here are the exact product page link(s) saved from this website:\n" + "\n".join(
                     f"- **{product.title}**: {product.product_url}"
                     for product in matches if product.product_url
                 ),
