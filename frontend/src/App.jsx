@@ -221,6 +221,71 @@ function IngestionJobs({ jobs, websites, onIngestAgain, refreshingWebsiteId }) {
   </section>;
 }
 
+function AnalyticsDashboard({ websites, jobs, categories, onOpenWebsites, onOpenJobs }) {
+  const total = websites.length;
+  const ingested = websites.filter((site) => ["completed", "success", "ingested", "done"].includes(String(site.status || "").toLowerCase())).length;
+  const failed = websites.filter((site) => ["failed", "error"].includes(String(site.status || "").toLowerCase())).length;
+  const pending = Math.max(0, total - ingested - failed);
+  const pageCount = websites.reduce((sum, site) => sum + (site.pages?.length || 0), 0);
+  const productCount = websites.reduce((sum, site) => sum + (site.products?.length || 0), 0);
+  const reviewCount = websites.reduce((sum, site) => sum + (site.reviewCount ?? site.reviews?.length ?? 0), 0);
+  const maxCategory = Math.max(1, ...categories.map((item) => item.websites.length));
+  const statusTotal = Math.max(1, ingested + pending + failed);
+  const ingestedPct = (ingested / statusTotal) * 100;
+  const pendingPct = (pending / statusTotal) * 100;
+  const failedPct = (failed / statusTotal) * 100;
+  return <section className="analytics-page">
+    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE INSIGHTS</span><h1>Analytics</h1><p>A live overview of your websites and the information collected by the scraper.</p></div><button className="button button-secondary" onClick={onOpenWebsites}><Globe2 size={15}/> View websites</button></div>
+    <div className="analytics-metrics">
+      <div className="analytics-metric-card"><span className="analytics-metric-icon"><Globe2 size={18}/></span><div><strong>{total}</strong><span>Total websites</span></div><small>Registered in your knowledge base</small></div>
+      <div className="analytics-metric-card"><span className="analytics-metric-icon success"><Check size={18}/></span><div><strong>{ingested}</strong><span>Successfully ingested</span></div><small>{total ? Math.round((ingested / total) * 100) : 0}% of all websites</small></div>
+      <div className="analytics-metric-card"><span className="analytics-metric-icon warning"><Clock size={18}/></span><div><strong>{pending}</strong><span>Pending / in progress</span></div><small>Waiting for content collection</small></div>
+      <div className="analytics-metric-card"><span className="analytics-metric-icon danger"><X size={18}/></span><div><strong>{failed}</strong><span>Failed websites</span></div><small>May need a retry or access review</small></div>
+      <div className="analytics-metric-card"><span className="analytics-metric-icon"><FileText size={18}/></span><div><strong>{pageCount}</strong><span>Pages collected</span></div><small>Saved page records</small></div>
+      <div className="analytics-metric-card"><span className="analytics-metric-icon"><Package size={18}/></span><div><strong>{productCount}</strong><span>Products / venues</span></div><small>{reviewCount} reviews collected</small></div>
+    </div>
+    <div className="analytics-charts">
+      <article className="analytics-panel"><div className="analytics-panel-heading"><div><h2>Ingestion status</h2><p>Current website status based on saved records</p></div></div>
+        <div className="status-chart-layout"><div className="status-donut" style={{background:`conic-gradient(#39866e 0 ${ingestedPct}%, #d6a64d ${ingestedPct}% ${ingestedPct + pendingPct}%, #c66b6b ${ingestedPct + pendingPct}% 100%)`}}><div><strong>{total}</strong><span>websites</span></div></div>
+          <div className="chart-legend"><div><i className="legend-ingested"/><span>Ingested</span><strong>{ingested}</strong></div><div><i className="legend-pending"/><span>Pending / in progress</span><strong>{pending}</strong></div><div><i className="legend-failed"/><span>Failed</span><strong>{failed}</strong></div></div>
+        </div><button className="text-button" onClick={onOpenJobs}>View ingestion jobs <ChevronRight size={14}/></button>
+      </article>
+      <article className="analytics-panel"><div className="analytics-panel-heading"><div><h2>Websites by category</h2><p>Distribution of your saved websites</p></div></div>
+        {categories.length ? <div className="category-chart">{categories.map((item) => <div className="category-chart-row" key={item.key}><div className="category-chart-label"><span>{item.label}</span><strong>{item.websites.length}</strong></div><div className="category-bar-track"><span style={{width:`${(item.websites.length / maxCategory) * 100}%`}}/></div></div>)}</div> : <EmptyState icon={Layers} title="No categories yet" text="Add websites to see category distribution."/>}
+      </article>
+    </div>
+    <div className="analytics-bottom-grid">
+      <article className="analytics-panel"><h2>Collected knowledge</h2><p>Information currently available for Cookie to reference.</p><div className="knowledge-counts"><div><FileText size={18}/><strong>{pageCount}</strong><span>Pages</span></div><div><ImageIcon size={18}/><strong>{websites.reduce((sum, site) => sum + (site.images?.length || 0), 0)}</strong><span>Images</span></div><div><Package size={18}/><strong>{productCount}</strong><span>Products / venues</span></div><div><MessageSquare size={18}/><strong>{reviewCount}</strong><span>Reviews</span></div></div></article>
+      <article className="analytics-panel"><h2>Recent ingestion jobs</h2><p>Latest background scraping attempts.</p>{jobs.slice(0,5).length ? <div className="analytics-recent-jobs">{jobs.slice(0,5).map((job) => <div key={job.id}><span>{websites.find((site) => String(site.id) === String(job.website_id)) ? websiteDisplayName(websites.find((site) => String(site.id) === String(job.website_id))) : `Website #${job.website_id}`}</span><strong className={["completed","success","done"].includes(String(job.status).toLowerCase()) ? "job-ok" : ["failed","error"].includes(String(job.status).toLowerCase()) ? "job-bad" : "job-wait"}>{statusLabel(job.status)}</strong></div>)}</div> : <EmptyState icon={Clock} title="No ingestion jobs" text="Jobs will appear here after you add a website."/>}<button className="text-button" onClick={onOpenJobs}>Open all jobs <ChevronRight size={14}/></button></article>
+    </div>
+  </section>;
+}
+
+const tourSteps = [
+  { title: "Websites", icon: Globe2, description: "Your central knowledge base. Browse every registered website, search by domain, filter by category and open a website profile.", action: "Add Website lets you register a URL and start background scraping." },
+  { title: "Categories", icon: Layers, description: "Explore websites grouped by their detected category, such as shopping, news, technology, travel and food.", action: "Use View category to jump back to the matching website list." },
+  { title: "AI Chatbot — Cookie", icon: MessageSquare, description: "Ask questions about one or more selected websites. Cookie uses the ingested website information and shows the sources behind its answers.", action: "Select websites before asking questions when you want source-grounded answers." },
+  { title: "Ingestion Jobs", icon: RefreshCw, description: "Track background scraping jobs from queued to completed or failed. The list refreshes automatically.", action: "Use Ingest again on a finished job to collect the website content again." },
+  { title: "Analytics", icon: Activity, description: "See how many websites are registered and ingested, how much content has been collected, and how websites are distributed across categories.", action: "Charts are calculated from the current data loaded from your backend." },
+  { title: "Website profiles", icon: FileText, description: "Open any website card to inspect its overview, saved pages, images, products or venues, and reviews.", action: "Use Re-ingest Website when you want to refresh that website's collected information." },
+];
+function ProductTour({ step, onNext, onPrevious, onClose }) {
+  const item = tourSteps[step];
+  const Icon = item.icon;
+  return <div className="tour-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <section className="tour-dialog" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <div className="tour-topline"><span>VENUEINSIGHT AI · PRODUCT TOUR</span><button className="icon-button" onClick={onClose} aria-label="Close tour"><X size={17}/></button></div>
+      <div className="tour-progress">{tourSteps.map((_, index) => <span key={index} className={index <= step ? "active" : ""}/>)}</div>
+      <div className="tour-icon"><Icon size={25}/></div>
+      <span className="eyebrow">STEP {step + 1} OF {tourSteps.length}</span>
+      <h2 id="tour-title">{item.title}</h2>
+      <p>{item.description}</p>
+      <div className="tour-tip"><strong>What you can do</strong><span>{item.action}</span></div>
+      <div className="tour-controls"><button className="button button-secondary" onClick={onPrevious} disabled={step === 0}>Previous</button><span>{step + 1} / {tourSteps.length}</span>{step === tourSteps.length - 1 ? <button className="button button-primary" onClick={onClose}>Finish tour <Check size={15}/></button> : <button className="button button-primary" onClick={onNext}>Next <ChevronRight size={15}/></button>}</div>
+    </section>
+  </div>;
+}
+
 function Metric({ icon: Icon, label, value }) {
   return <div className="metric-card"><div className="metric-icon"><Icon size={18}/></div><div><strong>{value}</strong><span>{label}</span></div></div>;
 }
@@ -553,6 +618,8 @@ export default function App() {
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
   const [classifyingExisting, setClassifyingExisting] = useState(false);
   const [otherCategoriesOpen, setOtherCategoriesOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
 
   async function loadWebsites(showLoading = true) {
     if (showLoading) setLoading(true);
@@ -677,7 +744,7 @@ export default function App() {
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
+      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" title="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
       {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
@@ -702,8 +769,9 @@ export default function App() {
             <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
           </section>)}
         </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>No categories yet</h2><p>Add and classify websites to see them organized here.</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
-      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
+      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
       <footer className="app-footer"><span>VenueInsight AI</span><span>Web Knowledge Assistant</span><span>Connected to local API</span></footer>
+      {tourOpen && <ProductTour step={tourStep} onNext={() => setTourStep((current) => Math.min(tourSteps.length - 1, current + 1))} onPrevious={() => setTourStep((current) => Math.max(0, current - 1))} onClose={() => setTourOpen(false)}/ >}
     </main>
   </div>;
 }
