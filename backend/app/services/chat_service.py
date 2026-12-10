@@ -457,6 +457,14 @@ def retrieve_website_knowledge(
     }
     selected_host = (urlsplit(website.url or "").hostname or "").lower()
     selected_root = selected_host.removeprefix("www.")
+    retailer_aliases = {
+        "amazon": "amazon",
+        "flipkart": "flipkart",
+    }
+    for alias, root in retailer_aliases.items():
+        if re.search(rf"\b{alias}\b", question or "", re.IGNORECASE):
+            if root != selected_root.split(".")[0]:
+                requested_domains.add(f"{root}.com")
     mismatched_domains = {
         domain for domain in requested_domains
         if domain.removeprefix("www.") != selected_root
@@ -489,7 +497,7 @@ def retrieve_website_knowledge(
         candidates = []
         for product in products:
             title_tokens = _tokens(product.title or "")
-            meaningful_query_tokens = query_tokens - {"link", "url", "web", "address", "product", "phone", "mobile", "give"}
+            meaningful_query_tokens = query_tokens - {"link", "url", "web", "address", "product", "phone", "mobile", "give", selected_root.split(".")[0]}
             if meaningful_query_tokens and meaningful_query_tokens.issubset(title_tokens):
                 candidates.append(product)
         if candidates:
