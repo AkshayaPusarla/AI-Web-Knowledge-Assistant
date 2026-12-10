@@ -263,6 +263,67 @@ function AddWebsite({ onCreated, onCancel }) {
   </section>;
 }
 
+
+function renderInlineMarkdown(text) {
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|\`[^\`]+\`|\\[[^\\]]+\\]\\(https?:\\/\\/[^\\s)]+\\))/g;
+  return String(text || "").split(pattern).filter(Boolean).map((part, index) => {
+    const link = part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)$/);
+    if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+
+function MarkdownAnswer({ content }) {
+  const lines = String(content || "").replace(/\\r/g, "").split("\\n");
+  const blocks = [];
+  let paragraph = [];
+  let list = [];
+  let table = [];
+  const flushParagraph = () => {
+    if (paragraph.length) blocks.push(<p key={`p-${blocks.length}`}>{paragraph.join(" ") .split(/\\s{2,}/).map((part, i) => <span key={i}>{i > 0 && <br/>}{renderInlineMarkdown(part)}</span>)}</p>);
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (list.length) {
+      const ordered = /^\\d+[.)]\\s/.test(list[0]);
+      const Tag = ordered ? "ol" : "ul";
+      blocks.push(<Tag key={`l-${blocks.length}`}>{list.map((line, i) => <li key={i}>{renderInlineMarkdown(line.replace(/^(?:[-*+]\\s|\\d+[.)]\\s)/, ""))}</li>)}</Tag>);
+    }
+    list = [];
+  };
+  const flushTable = () => {
+    if (table.length) {
+      const rows = table.filter((line) => !/^\\s*\\|?\\s*:?-{3,}/.test(line));
+      const cells = rows.map((line) => line.trim().replace(/^\\||\\|$/g, "").split("|").map((cell) => cell.trim()));
+      if (cells.length) blocks.push(<div className="ai-markdown-table-wrap" key={`t-${blocks.length}`}><table><thead><tr>{cells[0].map((cell, i) => <th key={i}>{renderInlineMarkdown(cell)}</th>)}</tr></thead><tbody>{cells.slice(1).map((row, ri) => <tr key={ri}>{cells[0].map((_, ci) => <td key={ci}>{renderInlineMarkdown(row[ci] || "")}</td>)}</tr>)}</tbody></table></div>);
+    }
+    table = [];
+  };
+  lines.forEach((raw) => {
+    const line = raw.trim();
+    if (!line) { flushParagraph(); flushList(); flushTable(); return; }
+    if (/^\\|.*\\|$/.test(line)) { flushParagraph(); flushList(); table.push(line); return; }
+    flushTable();
+    if (/^#{1,4}\\s/.test(line)) {
+      flushParagraph(); flushList();
+      const level = Math.min(line.match(/^#+/)[0].length, 4);
+      const Tag = `h${level}`;
+      blocks.push(<Tag key={`h-${blocks.length}`}>{renderInlineMarkdown(line.replace(/^#{1,4}\\s+/, ""))}</Tag>);
+    } else if (/^[-*+]\\s|^\\d+[.)]\\s/.test(line)) {
+      flushParagraph(); list.push(line);
+    } else if (/^---+$/.test(line)) {
+      flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`}/>);
+    } else {
+      flushList(); paragraph.push(line);
+    }
+  });
+  flushParagraph(); flushList(); flushTable();
+  return <div className="ai-markdown">{blocks}</div>;
+}
+
 function AIAssistant({ websites }) {
   const [selectedIds, setSelectedIds] = useState([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -439,9 +500,9 @@ function AIAssistant({ websites }) {
             <div className="ai-message-content">
               <strong>{item.role === "user" ? "You" : "AI Assistant"}</strong>
               {item.role === "user" ? <p>{item.content}</p> : (item.responses || []).map((response) => <section className="ai-answer-block" key={response.websiteId}>
-                <div className="ai-answer-heading"><span className="ai-answer-source-label">ANSWER FROM</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
-                <p>{response.answer}</p>
-                {!!response.sources.length && <div className="ai-sources"><strong>Sources for this answer</strong>{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.website_name ? `${source.website_name} · ` : ""}{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+                <div className="ai-answer-heading"><span className="ai-answer-source-label">{response.websiteId === "comparison" ? "COMPARISON" : "ANSWER FROM"}</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
+                <MarkdownAnswer content={response.answer}/>
+                {!!response.sources.length && <details className="ai-sources"><summary><BookOpen size={14}/> Sources <span>{response.sources.length}</span></summary><div className="ai-source-list">{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || undefined} target={source.url ? "_blank" : undefined} rel="noreferrer" className={!source.url ? "source-unlinked" : ""}><span>{source.website_name ? `${source.website_name} · ` : ""}{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div></details>}
               </section>)}
             </div>
           </div>)}
