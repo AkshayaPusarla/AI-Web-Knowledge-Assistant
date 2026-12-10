@@ -258,30 +258,86 @@ h1,h2,h3,p { margin-top: 0; }
 .other-category-select {
   position: relative;
   display: inline-flex;
-  align-items: center;
   flex: 0 0 auto;
+  z-index: 5;
+}
+.other-category-trigger {
   min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
   padding: 0 12px;
-  gap: 8px;
   border: 1px solid var(--border, #e5e7eb);
   border-radius: 9px;
   background: #fff;
   color: var(--text, #374151);
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
-}
-.other-category-select select {
-  appearance: none;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  white-space: nowrap;
   cursor: pointer;
-  padding-right: 2px;
-  max-width: 150px;
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
 }
-.other-category-select:focus-within {
+.other-category-trigger:hover,
+.other-category-trigger.open {
   border-color: var(--primary, #6d45d8);
-  box-shadow: 0 0 0 2px rgba(109, 69, 216, .12);
+  background: #fcfbff;
+}
+.other-category-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary, #6d45d8);
+  box-shadow: 0 0 0 3px rgba(109, 69, 216, .13);
+}
+.other-category-trigger svg {
+  color: #7c8494;
+  transition: transform .16s ease;
+}
+.other-category-trigger svg.rotated { transform: rotate(180deg); }
+.other-category-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 205px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #e8e7ef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(25, 20, 55, .14), 0 2px 8px rgba(25, 20, 55, .06);
+  z-index: 30;
+  animation: category-menu-in .14s ease-out;
+}
+.other-category-menu button {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #485166;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .14s ease, color .14s ease;
+}
+.other-category-menu button:hover { background: #f5f2ff; color: #5e3ac5; }
+.other-category-menu button.selected {
+  background: #f0ebff;
+  color: #5e3ac5;
+  font-weight: 650;
+}
+.other-category-menu button:focus-visible {
+  outline: 2px solid rgba(109, 69, 216, .45);
+  outline-offset: -2px;
+}
+@keyframes category-menu-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
