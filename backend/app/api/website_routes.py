@@ -15,6 +15,8 @@ from app.services.access_manager import WebsiteAccessError
 
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
+from app.services.category_classifier import classify_website_category
+import json
 from app.models.website_image import WebsiteImage
 
 
@@ -211,6 +213,63 @@ def get_all_websites(db: Session = Depends(get_db)):
         Website.id.desc()
     ).all()
     return websites
+
+
+@router.post("/classify-existing")
+def classify_existing_websites(db: Session = Depends(get_db)):
+    """Classify already-ingested websites using their saved page content."""
+    websites = db.query(Website).order_by(Website.id.asc()).all()
+    if not websites:
+        return {"message": "No websites are registered.", "classified": 0, "skipped": 0}
+
+    classified = 0
+    skipped = 0
+    results = []
+    for website in websites:
+        pages = db.query(ScrapedPage).filter(
+            ScrapedPage.website_id == website.id
+        ).order_by(ScrapedPage.id.asc()).all()
+        headings = []
+        content_parts = []
+        description = None
+        for page in pages:
+            if not description and page.meta_description:
+                description = page.meta_description
+            if page.headings:
+                try:
+                    parsed_headings = json.loads(page.headings)
+                    if isinstance(parsed_headings, list):
+                        headings.extend(str(item) for item in parsed_headings)
+                except (TypeError, ValueError):
+                    headings.append(str(page.headings))
+            if page.content:
+                content_parts.append(page.content)
+        classification = classify_website_category(
+            url=website.url,
+            title=website.title or (pages[0].title if pages else None),
+            description=description,
+            headings=headings,
+            content="\n".join(content_parts)[:5000],
+        )
+        if not classification:
+            skipped += 1
+            continue
+        website.category = classification["category"]
+        website.category_confidence = classification["confidence"]
+        classified += 1
+        results.append({
+            "website_id": website.id,
+            "url": website.url,
+            "category": website.category,
+            "confidence": website.category_confidence,
+        })
+        db.commit()
+    return {
+        "message": "Existing website classification finished.",
+        "classified": classified,
+        "skipped": skipped,
+        "results": results,
+    }
 
 
 @router.get("/{website_id}", response_model=WebsiteResponse)
