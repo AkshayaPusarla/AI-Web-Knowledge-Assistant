@@ -1229,10 +1229,6 @@ class ChatServiceTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_greeting_returns_conversational_response_without_retrieval(self):
         with patch("app.services.chat_service.retrieve_website_knowledge") as retrieve:
             result = chat_with_website(
@@ -1256,3 +1252,7 @@ if __name__ == "__main__":
 
         self.assertIn("welcome", result["answer"].lower())
         retrieve.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
