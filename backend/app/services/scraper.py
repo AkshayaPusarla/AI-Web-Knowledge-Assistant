@@ -857,90 +857,150 @@ def wait_for_dynamic_content(driver, timeout=25):
     return driver.page_source
 
 
-def scrape_website(url: str):
+def _emit_progress(progress_callback, event_type, message, details=None):
+    if not progress_callback:
+        return
+    try:
+        progress_callback(event_type, message, details or {})
+    except Exception:
+        # UI progress must never interrupt extraction.
+        pass
+
+
+def _chrome_options(headless=True):
     options = Options()
-
-    # Do not wait for every image, analytics call, or third-party resource.
     options.page_load_strategy = "eager"
-
-    # Visible browser allows permitted manual interaction when required.
     options.add_argument("--disable-gpu")
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
-
-    # Best Buy product pages failed in standard Selenium Chrome with
-    # ERR_HTTP2_PROTOCOL_ERROR in the tested environment. Disabling HTTP/2
-    # allowed the same product URL to load successfully in our comparison.
     options.add_argument("--disable-http2")
+    if headless:
+        options.add_argument("--headless=new")
+    return options
 
+
+def scrape_website(url: str, progress_callback=None):
     driver = None
+    headless = True
 
     try:
-        driver = webdriver.Chrome(options=options)
+        _emit_progress(progress_callback, "browser_starting",
+                       "Starting headless Chrome for JavaScript rendering.",
+                       {"headless": True})
+        driver = webdriver.Chrome(options=_chrome_options(headless=True))
         driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
         driver.set_script_timeout(20)
 
-        print(f"\nOpening website: {url}")
-        _navigate_with_timeout(driver, url, label="category page")
+        _emit_progress(progress_callback, "browser_navigating",
+                       "Opening the website in the headless browser.", {"url": url})
+        html = _navigate_with_timeout(driver, url, label="category page")
 
-        wait_for_human_intervention(driver, timeout=180)
+        # A country/region chooser is a legitimate manual-intervention case.
+        # Re-open visibly only for that specific interaction; never use this
+        # path to bypass CAPTCHA, login, or access-denied restrictions.
+        issue = detect_page_issue(html)
+        if issue == "country_selection":
+            _emit_progress(
+                progress_callback,
+                "human_intervention_required",
+                "The website requires a country selection. Opening a visible browser for this permitted manual step.",
+                {"issue": issue},
+            )
+            driver.quit()
+            driver = None
+            headless = False
+            driver = webdriver.Chrome(options=_chrome_options(headless=False))
+            driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
+            driver.set_script_timeout(20)
+            _navigate_with_timeout(driver, url, label="manual country selection")
+            wait_for_human_intervention(driver, timeout=180)
+            html = driver.page_source
+        else:
+            # This raises for CAPTCHA/access-denied screens. Those are not
+            # candidates for manual bypass or automated retry.
+            wait_for_human_intervention(driver, timeout=180)
 
-        # The document can be ready before client-side JavaScript inserts
-        # the actual page content. Wait for meaningful rendered content.
-        wait_for_dynamic_content(driver, timeout=25)
-
-        # Country selection can reload Best Buy's page asynchronously.
-        # Wait for its search-result product anchors before classifying it.
+        html = wait_for_dynamic_content(driver, timeout=25)
         if _is_category_url(driver.current_url):
             html = wait_for_category_content(driver, timeout=30)
-        else:
-            html = driver.page_source
 
         current_url = _normalise_url(driver.current_url)
         validate_page(html, current_url)
         soup = BeautifulSoup(html, "html.parser")
 
         page_type = detect_page_type(soup, current_url)
-        print(f"\nDetected Page Type: {page_type}")
-        print(
-            "Product-link candidates in HTML: "
-            f"{_product_anchor_count(soup)}"
-        )
-
         products = (
             extract_product_links(soup, current_url)
             if page_type == "category_page"
             else []
         )
-
-        print(f"Product links extracted: {len(products)}")
-
         page_data = extract_page_data(html, current_url)
+
+        _emit_progress(
+            progress_callback,
+            "page_extracted",
+            "Rendered page content was extracted.",
+            {
+                "url": current_url,
+                "title": page_data.get("title"),
+                "page_type": page_type,
+                "headings": (page_data.get("headings") or [])[:20],
+                "images_found": len(page_data.get("images") or []),
+                "reviews_found": len(page_data.get("reviews") or []),
+                "products_found": len(products),
+                "browser_mode": "visible_manual" if not headless else "headless",
+            },
+        )
 
         product_details = []
         if page_type == "category_page" and products:
+            _emit_progress(
+                progress_callback,
+                "products_found",
+                "Product links were extracted; inspecting a limited number of product pages.",
+                {"products": products[:MAX_PRODUCTS_TO_CRAWL]},
+            )
             product_details = scrape_product_pages(
                 driver=driver,
                 products=products,
                 category_url=current_url,
-                limit=MAX_PRODUCTS_TO_CRAWL
+                limit=MAX_PRODUCTS_TO_CRAWL,
+            )
+            _emit_progress(
+                progress_callback,
+                "products_processed",
+                "Product-page inspection finished.",
+                {
+                    "products_scraped": sum(
+                        1 for item in product_details if "scrape_error" not in item
+                    ),
+                    "products_failed": sum(
+                        1 for item in product_details if "scrape_error" in item
+                    ),
+                    "product_details": product_details,
+                },
             )
 
         successful_products = sum(
             1 for item in product_details if "scrape_error" not in item
         )
-
         return {
             "url": current_url,
             **page_data,
             "products": products,
             "product_details": product_details,
             "products_scraped": successful_products,
-            "products_failed": len(product_details) - successful_products
+            "products_failed": len(product_details) - successful_products,
         }
 
     except Exception as error:
-        raise Exception(f"Scraping failed: {str(error)}")
+        _emit_progress(
+            progress_callback,
+            "browser_error",
+            "Browser rendering did not complete.",
+            {"reason": str(error)[:1000]},
+        )
+        raise Exception(f"Scraping failed: {str(error)}") from error
 
     finally:
         if driver:
