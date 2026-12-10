@@ -8,6 +8,7 @@ from app.models.website import Website
 from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
 
 from app.services.ingestion import ingest_website
+from app.api.access_log_routes import build_diagnostic
 
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
@@ -113,9 +114,23 @@ def ingest_website_endpoint(
         )
 
     except Exception as e:
+        latest_log = db.query(WebsiteAccessLog).filter(
+            WebsiteAccessLog.website_id == website_id
+        ).order_by(
+            WebsiteAccessLog.attempted_at.desc(),
+            WebsiteAccessLog.id.desc()
+        ).first()
+        diagnostic = (
+            build_diagnostic(latest_log.access_status, latest_log.status_code)
+            if latest_log else None
+        )
         raise HTTPException(
             status_code=500,
-            detail=str(e)
+            detail={
+                "message": "Website ingestion could not be completed.",
+                "reason": str(e),
+                "diagnostic": diagnostic,
+            }
         )
 
 
