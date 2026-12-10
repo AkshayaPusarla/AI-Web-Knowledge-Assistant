@@ -196,3 +196,7 @@ h1,h2,h3,p { margin-top: 0; }
   .job-tray { left: 16px; right: 16px; width: auto; }
   .job-tray-item { flex-wrap: wrap; }
 }
+
+.job-progress-track { position: relative; width: 48px; height: 5px; flex: 0 0 48px; overflow: hidden; border-radius: 8px; background: #eee9fc; }
+.job-progress-track > span { position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: inherit; background: var(--purple); animation: ingestion-progress 1.25s ease-in-out infinite; }
+@keyframes ingestion-progress { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
