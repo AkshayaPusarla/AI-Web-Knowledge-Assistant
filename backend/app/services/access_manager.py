@@ -279,6 +279,34 @@ def _is_html_response(response):
     return soup.find("html") is not None or soup.find("body") is not None
 
 
+def _looks_like_javascript_shell(html):
+    """
+    Return True when the response looks like an unrendered JavaScript app shell.
+
+    A short page alone is not enough: static error/empty pages must not launch
+    a browser automatically. Require a known app-shell marker as well.
+    """
+    soup = BeautifulSoup(html or "", "html.parser")
+    visible_text = soup.get_text(" ", strip=True)
+    if len(visible_text) >= MIN_MEANINGFUL_CONTENT_CHARS:
+        return False
+
+    html_lower = (html or "").lower()
+    app_shell_markers = (
+        'id="root"',
+        "id='root'",
+        'id="app"',
+        "id='app'",
+        "__next_data__",
+        "__nuxt__",
+        "data-reactroot",
+        "ng-version=",
+        "type=\"module\"",
+        "type='module'",
+    )
+    return any(marker in html_lower for marker in app_shell_markers)
+
+
 def _build_result(html, final_url):
     """Convert HTTPX HTML into the same result shape as scraper.py."""
     page_data = extract_page_data(html, final_url)
@@ -488,6 +516,7 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
     _check_robots_permission(url, website_id, db)
 
     httpx_error = None
+    allow_selenium_fallback = False
 
     try:
         response = _get_httpx_response_with_retries(url, website_id, db)
@@ -560,13 +589,17 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
                 raise WebsiteAccessError(message, issue)
 
             if issue == "country_selection":
-                httpx_error = (
-                    "The website requires a country selection that needs "
-                    "a browser interaction."
+                message = (
+                    "The website requires a country selection. "
+                    "Automatic browser interaction was not started; "
+                    "complete the selection manually and retry ingestion."
                 )
                 _write_access_log(
                     db, website_id, "httpx", "human_intervention_required",
-                    status_code, final_url, httpx_error
+                    status_code, final_url, message
+                )
+                raise WebsiteAccessError(
+                    message, "human_intervention_required"
                 )
             else:
                 result = _build_result(response.text, final_url)
@@ -574,75 +607,9 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
                 if crawl_products and result.get("products"):
                     _scrape_product_details_httpx(result, website_id, db, limit=2)
 
-                    # A category page can be useful even when HTTPX cannot
-                    # extract its JavaScript-rendered product detail pages.
-                    # In that case, try Selenium only for the failed product
-                    # URLs, and only after checking robots.txt for each URL.
-                    failed_details = [
-                        item for item in result.get("product_details", [])
-                        if isinstance(item, dict) and item.get("scrape_error")
-                    ]
-                    permitted_fallback_urls = []
-                    for item in failed_details:
-                        product_url = item.get("url") or item.get("product_url")
-                        if not product_url:
-                            continue
-                        try:
-                            _check_robots_permission(product_url, website_id, db)
-                            permitted_fallback_urls.append(product_url)
-                        except WebsiteAccessError as robots_error:
-                            _write_access_log(
-                                db, website_id, "selenium", robots_error.access_status,
-                                robots_error.status_code, product_url,
-                                "Product fallback was skipped because robots.txt "
-                                f"did not permit access: {robots_error}",
-                            )
-
-                    if permitted_fallback_urls:
-                        try:
-                            browser_result = scrape_website(
-                                final_url,
-                                crawl_products=True,
-                                product_urls=permitted_fallback_urls,
-                            )
-                            browser_details = browser_result.get("product_details") or []
-                            browser_by_url = {
-                                item.get("url") or item.get("product_url"): item
-                                for item in browser_details
-                                if isinstance(item, dict)
-                                and not item.get("scrape_error")
-                            }
-
-                            merged_details = []
-                            for item in result.get("product_details", []):
-                                item_url = item.get("url") or item.get("product_url")
-                                merged_details.append(
-                                    browser_by_url.get(item_url, item)
-                                )
-
-                            result["product_details"] = merged_details
-                            result["products_scraped"] = sum(
-                                1 for item in merged_details
-                                if not item.get("scrape_error")
-                            )
-                            result["products_failed"] = sum(
-                                1 for item in merged_details
-                                if item.get("scrape_error")
-                            )
-                            _write_access_log(
-                                db, website_id, "selenium",
-                                "product_fallback_success"
-                                if browser_by_url else "product_fallback_incomplete",
-                                None, final_url,
-                                f"Browser fallback extracted {len(browser_by_url)} "
-                                f"of {len(permitted_fallback_urls)} failed product pages.",
-                            )
-                        except Exception as browser_error:
-                            _write_access_log(
-                                db, website_id, "selenium",
-                                "product_fallback_failed", None, final_url,
-                                str(browser_error),
-                            )
+                    # Product detail failures are recorded, but they do not
+                    # launch a browser automatically. Browser rendering is
+                    # reserved for a root page proven to be a JS app shell.
 
                 needs_review_rendering = _needs_javascript_review_rendering(result)
 
@@ -657,14 +624,23 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
                 if needs_review_rendering:
                     httpx_error = (
                         "A third-party review widget was detected, but HTTPX "
-                        "did not receive individual review cards. Selenium "
-                        "fallback is required to render the widget."
+                        "did not receive individual review cards. Browser "
+                        "rendering may be needed for this widget."
                     )
                     access_status = "review_widget_js_fallback"
+                    allow_selenium_fallback = True
+                elif _looks_like_javascript_shell(response.text):
+                    httpx_error = (
+                        "HTTPX received a JavaScript application shell with "
+                        "insufficient visible content; browser rendering is required."
+                    )
+                    access_status = "javascript_rendering_required"
+                    allow_selenium_fallback = True
                 else:
                     httpx_error = (
                         "HTTPX retrieved HTML, but it did not contain enough "
-                        "meaningful page content. Selenium fallback is required."
+                        "meaningful content and no JavaScript app-shell marker "
+                        "was found. Automatic browser fallback was skipped."
                     )
                     access_status = "incomplete"
 
@@ -704,7 +680,17 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
             None, None, httpx_error
         )
 
-    # HTTPX did not produce usable HTML. Try the existing Selenium workflow.
+    # Do not open Chrome for timeouts, network errors, blocked pages,
+    # country-selection prompts, or generic incomplete static HTML.
+    if not allow_selenium_fallback:
+        raise WebsiteAccessError(
+            httpx_error or "HTTPX could not extract usable page content. "
+            "Automatic browser fallback was not justified.",
+            "incomplete",
+        )
+
+    # Browser rendering is only attempted for a detected JS app shell or
+    # a known review widget that HTTPX could not render.
     try:
         result = scrape_website(url, crawl_products=crawl_products)
 
