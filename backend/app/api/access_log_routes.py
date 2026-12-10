@@ -136,7 +136,8 @@ def build_diagnostic(access_status, status_code=None):
     if status_code == 403:
         return {
             **DIAGNOSTIC_MAP["blocked"],
-            "code": "HTTP_403_BLOCKED"
+            "code": "HTTP_403_BLOCKED",
+            "user_message": "The website refused this request (HTTP 403). The page was not scraped, and the system will not work around the restriction."
         }
 
     if status_code == 429:
@@ -144,7 +145,8 @@ def build_diagnostic(access_status, status_code=None):
             **DIAGNOSTIC_MAP["blocked"],
             "code": "HTTP_429_RATE_LIMITED",
             "retryable": True,
-            "recommended_action": "Respect the site's rate limits and retry only after an appropriate delay."
+            "recommended_action": "Respect the site's rate limits and retry only after an appropriate delay.",
+            "user_message": "The website is rate-limiting requests (HTTP 429). Scraping stopped; wait and follow the website's published rate limits before trying again."
         }
 
     diagnostic = dict(DIAGNOSTIC_MAP.get(
