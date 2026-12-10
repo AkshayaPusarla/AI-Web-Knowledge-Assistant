@@ -449,7 +449,7 @@ def retrieve_website_knowledge(
     # Greetings and lightweight social messages are conversation, not website
     # knowledge queries. Handle them before ingestion checks and retrieval.
     conversational = (question or "").strip().lower()
-    conversational = re.sub(r"[!?.\\s]+$", "", conversational)
+    conversational = re.sub(r"[!?.\s]+$", "", conversational)
     if re.fullmatch(
         r"(?:hi+|hey+|hello+|heya+|hii+|good morning|good afternoon|good evening|"
         r"how are you|how are you doing|thanks|thank you|thx|bye+|goodbye)",
