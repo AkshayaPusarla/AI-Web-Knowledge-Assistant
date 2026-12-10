@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from datetime import datetime, timezone
 
 from app.database.database import create_tables
 from app.api.website_routes import router as website_router
@@ -9,6 +10,9 @@ from app.api.product_routes import router as product_router
 import app.models
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.product import Product
+from app.models.ingestion_job import IngestionJob
+from app.models.website import Website
+from app.database.database import SessionLocal
 
 
 app = FastAPI(
@@ -20,8 +24,32 @@ app = FastAPI(
 
 @app.on_event("startup")
 def startup_event():
-    # Importing WebsiteAccessLog above registers the model with SQLAlchemy.
+    # Importing models above registers their tables with SQLAlchemy.
     create_tables()
+
+    # Background tasks are process-local. If the API stopped while a job was
+    # running, mark it interrupted so the user can safely retry it.
+    db = SessionLocal()
+    try:
+        interrupted_jobs = db.query(IngestionJob).filter(
+            IngestionJob.status.in_(["pending", "running"])
+        ).all()
+        for job in interrupted_jobs:
+            job.status = "failed"
+            job.error_message = (
+                "Ingestion was interrupted because the backend stopped. "
+                "Use Re-ingest Website to retry."
+            )
+            job.completed_at = datetime.now(timezone.utc)
+            website = db.query(Website).filter(
+                Website.id == job.website_id
+            ).first()
+            if website:
+                website.status = "failed"
+        if interrupted_jobs:
+            db.commit()
+    finally:
+        db.close()
 
 
 app.include_router(website_router)
