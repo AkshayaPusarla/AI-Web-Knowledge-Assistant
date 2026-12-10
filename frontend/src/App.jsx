@@ -272,6 +272,8 @@ function AIAssistant({ websites }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const conversationEndRef = useRef(null);
+  const pickerRef = useRef(null);
+  const composerRef = useRef(null);
   const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
 
   useEffect(() => {
@@ -285,6 +287,16 @@ function AIAssistant({ websites }) {
     conversationEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [history, loading, error]);
 
+  useEffect(() => {
+    function closePicker(event) {
+      if (pickerRef.current && !pickerRef.current.contains(event.target)) {
+        setPickerOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", closePicker);
+    return () => document.removeEventListener("pointerdown", closePicker);
+  }, []);
+
   function toggleWebsite(id) {
     setSelectedIds((current) => current.includes(String(id))
       ? current.filter((item) => item !== String(id))
@@ -296,6 +308,7 @@ function AIAssistant({ websites }) {
     event.preventDefault();
     const question = message.trim();
     if (!question || !selectedWebsites.length || loading) return;
+    setPickerOpen(false);
 
     setHistory((current) => [...current, { role: "user", content: question }]);
     setMessage("");
@@ -364,7 +377,7 @@ function AIAssistant({ websites }) {
         <h2>Website context</h2>
         <p>Select one or more websites. Your question will be sent to each selected knowledge source.</p>
         <label>KNOWLEDGE SOURCES</label>
-        <div className="ai-multiselect">
+        <div className="ai-multiselect" ref={pickerRef}>
           <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!websites.length}>
             <span>{selectedWebsites.length ? `${selectedWebsites.length} website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
           </button>
@@ -388,7 +401,7 @@ function AIAssistant({ websites }) {
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
         </div> : <div className="ai-no-source">Add and ingest a website to start asking questions.</div>}
-        <div className="ai-prompt-examples"><strong>Try asking</strong><button onClick={() => setMessage("Summarize the most important information across these websites.")}>Summarize these websites</button><button onClick={() => setMessage("Compare the products, services or venues offered by these websites.")}>Compare what they offer</button><button onClick={() => setMessage("What do customer reviews say across these websites?")}>Compare customer reviews</button></div>
+        <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
       </aside>
       <div className="ai-chat-panel">
         <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "Select websites to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
@@ -409,7 +422,7 @@ function AIAssistant({ websites }) {
           {error && <div className="ai-error">{error}</div>}
           <div ref={conversationEndRef}/>
         </div>
-        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Select at least one website first…"} rows={2} disabled={!selectedWebsites.length || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsites.length || loading}><Send size={16}/> Send</button><small>Follow-up questions retain separate context for each selected website. Sources stay with their answers.</small></form>
+        <form className="ai-composer" onSubmit={sendMessage}><textarea ref={composerRef} value={message} onFocus={() => setPickerOpen(false)} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Select at least one website first…"} rows={2} disabled={!selectedWebsites.length || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsites.length || loading}><Send size={16}/> Send</button><small>Follow-up questions retain separate context for each selected website. Sources stay with their answers.</small></form>
       </div>
     </div>
   </section>;
