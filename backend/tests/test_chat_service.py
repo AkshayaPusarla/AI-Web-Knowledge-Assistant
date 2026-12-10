@@ -1229,6 +1229,45 @@ class ChatServiceTests(unittest.TestCase):
         )
 
 
+    def test_website_services_and_summary_questions_use_site_level_retrieval(self):
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/services",
+            title="Services and activities",
+            meta_description="Discover the services and activities available on this platform.",
+            content=(
+                "The platform offers court booking, coaching programmes, tournaments, "
+                "corporate events, school partnerships, and local sports communities."
+            ),
+        ))
+        self.db.commit()
+
+        questions = [
+            "What services does Playall offer?",
+            "Summarize the most important information on this website.",
+        ]
+        for question in questions:
+            with self.subTest(question=question):
+                plan = {
+                    "intent": "product_attributes",
+                    "entities": ["Playall"],
+                    "keywords": ["services", "website"],
+                    "semantic_terms": ["offerings", "activities", "platform"],
+                    "requested_fields": ["description"],
+                }
+                results = retrieve_website_knowledge(
+                    self.db,
+                    self.website.id,
+                    question,
+                    query_plan=plan,
+                )
+                self.assertTrue(results)
+                self.assertTrue(any(item["type"] == "page" for item in results))
+                self.assertIn(
+                    "court booking",
+                    " ".join(item["text"] for item in results).lower(),
+                )
+
     def test_broad_website_overview_is_not_blocked_by_website_name_entity(self):
         self.db.add(ScrapedPage(
             website_id=self.website.id,
