@@ -252,3 +252,36 @@ h1,h2,h3,p { margin-top: 0; }
   .toolbar { align-items: stretch; flex-direction: column; }
   .search-box { width: 100%; }
 }
+
+
+/* Compact category dropdown beside the primary website filters */
+.other-category-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 12px;
+  gap: 8px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text, #374151);
+  font-size: 12px;
+  font-weight: 600;
+}
+.other-category-select select {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding-right: 2px;
+  max-width: 150px;
+}
+.other-category-select:focus-within {
+  border-color: var(--primary, #6d45d8);
+  box-shadow: 0 0 0 2px rgba(109, 69, 216, .12);
+}
