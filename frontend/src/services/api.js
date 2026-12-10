@@ -32,4 +32,8 @@ export const api = {
     method: "POST",
     body: JSON.stringify({ message, history }),
   }),
+  compareWebsites: (website_ids, message, histories = {}) => request("/websites/chat/compare", {
+    method: "POST",
+    body: JSON.stringify({ website_ids, message, histories }),
+  }),
 };
