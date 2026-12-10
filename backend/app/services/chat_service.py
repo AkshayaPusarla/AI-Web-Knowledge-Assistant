@@ -978,8 +978,8 @@ def chat_with_website(
         )
 
     asks_for_website_overall_rating = bool(re.search(
-        r"\\b(?:overall|average|site[- ]wide)\\s+(?:customer\\s+)?rating\\b"
-        r"|\\b(?:rating|star rating)\\s+(?:of|for|on|in)\\s+(?:this|the)\\s+website\\b",
+        r"\b(?:overall|average|site[- ]wide)\s+(?:customer\s+)?rating\b"
+        r"|\b(?:rating|star rating)\s+(?:of|for|on|in)\s+(?:this|the)\s+website\b",
         question or "",
         re.IGNORECASE,
     ))
@@ -1026,6 +1026,70 @@ def chat_with_website(
             ),
             "sources": [],
             "retrieved_items": 0,
+        }
+
+    # Price searches must return saved product records, not promotional banners
+    # or generic category pages that merely mention a low starting price.
+    price_match = re.search(
+        r"(?:₹|rs\\.?|inr)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(?:/-)?",
+        question or "",
+        re.IGNORECASE,
+    )
+    asks_for_budget_products = bool(
+        price_match
+        and re.search(r"\\b(product|products|item|items|buy|find|show|give)\\b", question or "", re.IGNORECASE)
+        and re.search(r"\\b(for|under|below|within|upto|up to|around|worth)\\b|₹|rs\\.?|inr", question or "", re.IGNORECASE)
+    )
+    if asks_for_budget_products:
+        budget = float(price_match.group(1).replace(",", ""))
+        saved_products = db.query(Product).filter(
+            Product.website_id == website_id
+        ).all()
+        matching_products = []
+        for product in saved_products:
+            raw_price = (product.price or "").replace(",", "")
+            numeric_price = re.search(r"\\d+(?:\\.\\d{1,2})?", raw_price)
+            if not numeric_price:
+                continue
+            amount = float(numeric_price.group(0))
+            if amount <= budget:
+                matching_products.append((amount, product))
+        matching_products.sort(key=lambda item: item[0])
+        matching_products = matching_products[:10]
+        if not matching_products:
+            return {
+                "website_id": website_id,
+                "answer": (
+                    f"I couldn't find any ingested product records priced at ₹{budget:,.0f} "
+                    "or below. The website may advertise offers at this price, but its "
+                    "individual product details and prices have not been collected. "
+                    "Try re-ingesting a product/category page that displays those items."
+                ),
+                "sources": [],
+                "retrieved_items": 0,
+            }
+        sources = []
+        lines = [
+            f"Here are {len(matching_products)} product(s) in the collected data priced at ₹{budget:,.0f} or below:"
+        ]
+        for amount, product in matching_products:
+            lines.append(
+                f"- **{product.title}** — ₹{amount:,.2f}"
+                + (f" ({product.availability})" if product.availability else "")
+            )
+            if product.product_url:
+                sources.append({
+                    "type": "product",
+                    "title": product.title,
+                    "url": product.product_url,
+                    "excerpt": f"Price: ₹{amount:,.2f}. {product.availability or ''}".strip(),
+                    "matched_fields": ["price", "availability"] if product.availability else ["price"],
+                })
+        return {
+            "website_id": website_id,
+            "answer": "\\n".join(lines),
+            "sources": sources,
+            "retrieved_items": len(matching_products),
         }
 
     query_plan = understand_question(question, history=history)
