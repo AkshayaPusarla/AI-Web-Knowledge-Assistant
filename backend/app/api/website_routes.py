@@ -13,6 +13,8 @@ from app.api.access_log_routes import build_diagnostic
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
 from app.models.website_image import WebsiteImage
+from app.models.ingestion_job import IngestionJob
+from app.models.ingestion_event import IngestionEvent
 
 
 router = APIRouter(
@@ -200,7 +202,21 @@ def delete_website(
             WebsiteAccessLog.website_id == website_id
         ).delete(synchronize_session=False)
 
-        # 4. Delete the website itself.
+        # 4. Delete progress events and jobs linked to this website.
+        job_ids = [
+            row[0] for row in db.query(IngestionJob.id).filter(
+                IngestionJob.website_id == website_id
+            ).all()
+        ]
+        if job_ids:
+            db.query(IngestionEvent).filter(
+                IngestionEvent.job_id.in_(job_ids)
+            ).delete(synchronize_session=False)
+            db.query(IngestionJob).filter(
+                IngestionJob.id.in_(job_ids)
+            ).delete(synchronize_session=False)
+
+        # 5. Delete the website itself.
         db.delete(website)
 
         db.commit()
