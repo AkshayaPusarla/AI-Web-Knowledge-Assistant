@@ -359,3 +359,16 @@ h1,h2,h3,p { margin-top: 0; }
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+
+/* Categories navigation: grouped website directory */
+.categories-page .page-heading { margin-bottom: 22px; }
+.category-directory { display: flex; flex-direction: column; gap: 28px; }
+.category-group { min-width: 0; }
+.category-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.category-group-heading > div { display: flex; align-items: baseline; gap: 10px; }
+.category-group-heading h2 { margin: 0; color: var(--ink); font: 750 17px Manrope,sans-serif; }
+.category-group-heading span { color: var(--muted); font-size: 11px; }
+.category-group .website-grid { margin-bottom: 0; }
+@media (max-width: 1050px) { .category-group .website-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 680px) { .category-group .website-grid { grid-template-columns: 1fr; } .category-group-heading > div { align-items: flex-start; flex-direction: column; gap: 3px; } }
