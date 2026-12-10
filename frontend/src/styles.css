@@ -245,8 +245,20 @@ h1,h2,h3,p { margin-top: 0; }
 
 /* AI category controls */
 .heading-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.category-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 3px; scrollbar-width: thin; }
+.category-tabs {
+  position: relative;
+  z-index: 21;
+  max-width: 100%;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 0;
+}
 .category-tabs button { flex: 0 0 auto; }
+.other-category-select { position: relative; z-index: 100; }
+.other-category-menu { position: absolute; z-index: 1000; }
 @media (max-width: 760px) {
   .dashboard-heading { align-items: flex-start; flex-direction: column; }
   .heading-actions { width: 100%; }
