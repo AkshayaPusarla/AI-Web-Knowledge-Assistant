@@ -390,7 +390,7 @@ export default function App() {
     try {
       const result = await api.classifyExistingWebsites();
       await loadWebsites(false);
-      setNotice(result.skipped ? `Website categories updated: ${result.classified} categorized and ${result.skipped} placed in Other because there was not enough clear information.` : `Website categories updated successfully for all ${result.classified} website(s).`);
+      setNotice(result.skipped ? `Category review complete: ${result.classified} website(s) categorized; ${result.skipped} need more website content before they can be classified confidently.` : `Categories updated for all ${result.classified} website(s).`);
     } catch (err) {
       setNotice("We could not complete website classification. Please try again in a moment.");
     } finally {
