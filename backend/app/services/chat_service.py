@@ -474,8 +474,22 @@ def retrieve_website_knowledge(
 
     plan = query_plan or _fallback_query_plan(question)
     is_broad_site_question = bool(re.search(
-        r"\b(tell me about|about this website|describe this website|what does this website|"
-        r"what is this website|summari[sz]e this website|overview of this website)\b",
+        r"\b(?:"
+        r"tell me about|"
+        r"about this website|"
+        r"describe (?:this|the selected) website|"
+        r"what (?:does|is) (?:this|the selected) website|"
+        r"what services? does [a-z0-9&.' -]+ offer|"
+        r"what services? (?:are|does) (?:available|offered)\b|"
+        r"what (?:can|do) [a-z0-9&.' -]+ offer|"
+        r"what (?:are|is) the (?:main |key )?(?:services|features|offerings)\b|"
+        r"what does [a-z0-9&.' -]+ (?:do|provide|offer)|"
+        r"what is [a-z0-9&.' -]+ (?:all )?about|"
+        r"summar[iy]s[ez]e? (?:the )?(?:most important|key|main) information (?:on|about) (?:this|the selected|the) website|"
+        r"summar[iy]s[ez]e? (?:this|the selected|the) website|"
+        r"overview of (?:this|the selected|the) website|"
+        r"key information (?:on|about) (?:this|the selected|the) website"
+        r")\b",
         question or "",
         re.IGNORECASE,
     ))
