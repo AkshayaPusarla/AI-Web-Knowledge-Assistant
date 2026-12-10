@@ -14,6 +14,19 @@ const categoryOptions = [
   { label: "Restaurants", value: "restaurants" },
   { label: "Badminton", value: "badminton" },
   { label: "Cricket", value: "cricket" },
+  { label: "E-commerce", value: "e-commerce" },
+  { label: "News", value: "news" },
+  { label: "Education", value: "education" },
+  { label: "Healthcare", value: "healthcare" },
+  { label: "Finance", value: "finance" },
+  { label: "Technology", value: "technology" },
+  { label: "Travel", value: "travel" },
+  { label: "Food", value: "food" },
+  { label: "Entertainment", value: "entertainment" },
+  { label: "Government", value: "government" },
+  { label: "Community", value: "community" },
+  { label: "Blog", value: "blog" },
+  { label: "Business", value: "business" },
   { label: "Other", value: "other" },
 ];
 
@@ -64,13 +77,13 @@ function WebsiteCard({ site, onOpen, onRefresh }) {
   const image = representativeImage(site)?.image_url;
   const rating = averageRating(site.reviews);
   const rawCategory = String(site.category || "").toLowerCase();
-  const categoryLabel = ["golf", "restaurants", "badminton", "cricket"].includes(rawCategory) ? rawCategory.charAt(0).toUpperCase() + rawCategory.slice(1) : "Website";
+  const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Not classified";
   const status = statusLabel(site.status);
   return (
     <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
       <div className="card-cover">
         {image && !imageFailed ? <img src={image} alt={site.title || hostOf(site.url)} loading="lazy" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
-        <span className="category-pill"><Globe2 size={13}/>{categoryLabel}</span>
+        <span className="category-pill" title={site.category_confidence != null ? `AI confidence: ${(site.category_confidence * 100).toFixed(0)}%` : "Category not classified"}><Globe2 size={13}/>{categoryLabel}{site.category_confidence != null ? ` · ${(site.category_confidence * 100).toFixed(0)}%` : ""}</span>
         <span className={`status-pill ${status.toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{status}</span>
       </div>
       <div className="card-content">
@@ -262,6 +275,7 @@ export default function App() {
   const [jobs, setJobs] = useState([]);
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
   const [dismissedJobIds, setDismissedJobIds] = useState([]);
+  const [classifyingExisting, setClassifyingExisting] = useState(false);
 
   async function loadWebsites(showLoading = true) {
     if (showLoading) setLoading(true);
@@ -352,12 +366,26 @@ export default function App() {
     }
   }
 
+  async function classifyExistingWebsites() {
+    setClassifyingExisting(true);
+    setNotice("");
+    try {
+      const result = await api.classifyExistingWebsites();
+      await loadWebsites(false);
+      setNotice(`AI classified ${result.classified} existing website(s). ${result.skipped} could not be classified; check GROQ_API_KEY and available scraped content.`);
+    } catch (err) {
+      setNotice(err.message || "Could not classify existing websites.");
+    } finally {
+      setClassifyingExisting(false);
+    }
+  }
+
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : "Websites"}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
       {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
-        <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div>
+        <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}</div><div className="search-box"><Search size={17}/><input placeholder="Search websites, domains..." value={search} onChange={(event) => setSearch(event.target.value)}/>{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</div></div>
         {notice && <div className="success-message"><Check size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={loadWebsites}><RefreshCw size={14}/> Retry</button></div>}
