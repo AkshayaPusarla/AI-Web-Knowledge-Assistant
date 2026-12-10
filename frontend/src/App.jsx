@@ -265,9 +265,9 @@ function AddWebsite({ onCreated, onCancel }) {
 
 
 function renderInlineMarkdown(text) {
-  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|\`[^\`]+\`|\\[[^\\]]+\\]\\(https?:\\/\\/[^\\s)]+\\))/g;
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|\`[^\`]+\`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
   return String(text || "").split(pattern).filter(Boolean).map((part, index) => {
-    const link = part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)$/);
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
     if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
@@ -277,27 +277,27 @@ function renderInlineMarkdown(text) {
 }
 
 function MarkdownAnswer({ content }) {
-  const lines = String(content || "").replace(/\\r/g, "").split("\\n");
+  const lines = String(content || "").replace(/\r/g, "").split("\n");
   const blocks = [];
   let paragraph = [];
   let list = [];
   let table = [];
   const flushParagraph = () => {
-    if (paragraph.length) blocks.push(<p key={`p-${blocks.length}`}>{paragraph.join(" ") .split(/\\s{2,}/).map((part, i) => <span key={i}>{i > 0 && <br/>}{renderInlineMarkdown(part)}</span>)}</p>);
+    if (paragraph.length) blocks.push(<p key={`p-${blocks.length}`}>{paragraph.join(" ") .split(/\s{2,}/).map((part, i) => <span key={i}>{i > 0 && <br/>}{renderInlineMarkdown(part)}</span>)}</p>);
     paragraph = [];
   };
   const flushList = () => {
     if (list.length) {
-      const ordered = /^\\d+[.)]\\s/.test(list[0]);
+      const ordered = /^\d+[.)]\s/.test(list[0]);
       const Tag = ordered ? "ol" : "ul";
-      blocks.push(<Tag key={`l-${blocks.length}`}>{list.map((line, i) => <li key={i}>{renderInlineMarkdown(line.replace(/^(?:[-*+]\\s|\\d+[.)]\\s)/, ""))}</li>)}</Tag>);
+      blocks.push(<Tag key={`l-${blocks.length}`}>{list.map((line, i) => <li key={i}>{renderInlineMarkdown(line.replace(/^(?:[-*+]\s|\d+[.)]\s)/, ""))}</li>)}</Tag>);
     }
     list = [];
   };
   const flushTable = () => {
     if (table.length) {
-      const rows = table.filter((line) => !/^\\s*\\|?\\s*:?-{3,}/.test(line));
-      const cells = rows.map((line) => line.trim().replace(/^\\||\\|$/g, "").split("|").map((cell) => cell.trim()));
+      const rows = table.filter((line) => !/^\s*\|?\s*:?-{3,}/.test(line));
+      const cells = rows.map((line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim()));
       if (cells.length) blocks.push(<div className="ai-markdown-table-wrap" key={`t-${blocks.length}`}><table><thead><tr>{cells[0].map((cell, i) => <th key={i}>{renderInlineMarkdown(cell)}</th>)}</tr></thead><tbody>{cells.slice(1).map((row, ri) => <tr key={ri}>{cells[0].map((_, ci) => <td key={ci}>{renderInlineMarkdown(row[ci] || "")}</td>)}</tr>)}</tbody></table></div>);
     }
     table = [];
@@ -305,14 +305,14 @@ function MarkdownAnswer({ content }) {
   lines.forEach((raw) => {
     const line = raw.trim();
     if (!line) { flushParagraph(); flushList(); flushTable(); return; }
-    if (/^\\|.*\\|$/.test(line)) { flushParagraph(); flushList(); table.push(line); return; }
+    if (/^\|.*\|$/.test(line)) { flushParagraph(); flushList(); table.push(line); return; }
     flushTable();
-    if (/^#{1,4}\\s/.test(line)) {
+    if (/^#{1,4}\s/.test(line)) {
       flushParagraph(); flushList();
       const level = Math.min(line.match(/^#+/)[0].length, 4);
       const Tag = `h${level}`;
-      blocks.push(<Tag key={`h-${blocks.length}`}>{renderInlineMarkdown(line.replace(/^#{1,4}\\s+/, ""))}</Tag>);
-    } else if (/^[-*+]\\s|^\\d+[.)]\\s/.test(line)) {
+      blocks.push(<Tag key={`h-${blocks.length}`}>{renderInlineMarkdown(line.replace(/^#{1,4}\s+/, ""))}</Tag>);
+    } else if (/^[-*+]\s|^\d+[.)]\s/.test(line)) {
       flushParagraph(); list.push(line);
     } else if (/^---+$/.test(line)) {
       flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`}/>);
