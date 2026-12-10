@@ -104,7 +104,7 @@ def ingest_website(website_id: int, db: Session, progress_callback=None):
             url=website.url,
             website_id=website_id,
             db=db,
-            progress_callback=progress_callback
+            progress_callback=emit
         )
         emit("extracted", "Website content extracted.", {
             "title": result.get("title"),
