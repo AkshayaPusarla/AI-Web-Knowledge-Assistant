@@ -372,3 +372,8 @@ h1,h2,h3,p { margin-top: 0; }
 .category-group .website-grid { margin-bottom: 0; }
 @media (max-width: 1050px) { .category-group .website-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 680px) { .category-group .website-grid { grid-template-columns: 1fr; } .category-group-heading > div { align-items: flex-start; flex-direction: column; gap: 3px; } }
+
+/* Make category section names prominent and easy to scan. */
+.categories-page .category-group-heading h2 { font-size: 24px; line-height: 1.25; letter-spacing: -.45px; }
+.categories-page .category-group-heading span { font-size: 12px; }
+@media (max-width: 680px) { .categories-page .category-group-heading h2 { font-size: 21px; } }
