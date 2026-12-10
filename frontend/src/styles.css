@@ -240,3 +240,15 @@ h1,h2,h3,p { margin-top: 0; }
 .jobs-refresh-note { display: flex; align-items: center; gap: 7px; margin-top: 16px; color: #8790a0; font-size: 10px; }
 @media (max-width: 900px) { .jobs-page { padding: 23px 16px 30px; } .jobs-summary { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 520px) { .jobs-tabs { overflow-x: auto; } .jobs-tabs button { flex: 0 0 auto; } .ingestion-job-card { align-items: flex-start; } .jobs-page .page-heading { align-items: flex-start; flex-direction: column; } }
+
+
+/* AI category controls */
+.heading-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.category-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 3px; scrollbar-width: thin; }
+.category-tabs button { flex: 0 0 auto; }
+@media (max-width: 760px) {
+  .dashboard-heading { align-items: flex-start; flex-direction: column; }
+  .heading-actions { width: 100%; }
+  .toolbar { align-items: stretch; flex-direction: column; }
+  .search-box { width: 100%; }
+}
