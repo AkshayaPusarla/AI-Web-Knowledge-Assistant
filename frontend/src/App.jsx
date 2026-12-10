@@ -368,7 +368,7 @@ function AIAssistant({ websites }) {
   async function sendMessage(event) {
     event.preventDefault();
     const question = message.trim();
-    if (!question || !selectedWebsites.length || loading) return;
+    if (!question || loading) return;
     setPickerOpen(false);
 
     setHistory((current) => [...current, { role: "user", content: question }]);
@@ -377,7 +377,29 @@ function AIAssistant({ websites }) {
     setError("");
 
     try {
-      if (selectedWebsites.length > 1) {
+      if (selectedWebsites.length === 0) {
+        const previous = history
+          .filter((item) => item.role === "user" || item.role === "assistant")
+          .slice(-10)
+          .map((item) => ({
+            role: item.role,
+            content: item.role === "user"
+              ? item.content
+              : (item.responses || []).map((response) => response.answer).join("\n"),
+          }))
+          .filter((item) => item.content);
+        const response = await api.generalChat(question, previous);
+        setHistory((current) => [...current, {
+          role: "assistant",
+          responses: [{
+            websiteId: "general",
+            websiteName: "General assistant",
+            websiteHost: "General chat · no website selected",
+            answer: response.answer || "I couldn't generate a response. Please try again.",
+            sources: [],
+          }],
+        }]);
+      } else if (selectedWebsites.length > 1) {
         const histories = Object.fromEntries(
           selectedWebsites.map((site) => [
             String(site.id),
@@ -463,7 +485,7 @@ function AIAssistant({ websites }) {
       <aside className="ai-context-panel">
         <div className="ai-panel-icon"><Sparkles size={21}/></div>
         <h2>Website context</h2>
-        <p>Select one or more websites. Your question will be sent to each selected knowledge source.</p>
+        <p>Select websites to ask questions about their content, or leave them unselected to chat with the general AI assistant.</p>
         <label>KNOWLEDGE SOURCES</label>
         <div className="ai-multiselect" ref={pickerRef}>
           <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!websites.length}>
@@ -488,13 +510,13 @@ function AIAssistant({ websites }) {
             <div><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small><small>{site.pages.length} pages · {site.products.length} products · {site.reviewCount} reviews</small></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
-        </div> : <div className="ai-no-source">Add and ingest a website to start asking questions.</div>}
+        </div> : <div className="ai-no-source">No website selected. You can still chat with the general AI assistant.</div>}
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
       </aside>
       <div className="ai-chat-panel">
-        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "Select websites to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Website assistant" : "General AI assistant"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
         <div className="ai-conversation">
-          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question across your selected websites. Each answer includes its own supporting sources.</p></div>}
+          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>{selectedWebsites.length ? "Ask a question across your selected websites. Each answer includes its own supporting sources." : "Ask me anything. You can chat without selecting a website, or select websites for source-based answers."}</p></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
             <span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span>
             <div className="ai-message-content">
@@ -510,7 +532,7 @@ function AIAssistant({ websites }) {
           {error && <div className="ai-error">{error}</div>}
           <div ref={conversationEndRef}/>
         </div>
-        <form className="ai-composer" onSubmit={sendMessage}><textarea ref={composerRef} value={message} onFocus={() => setPickerOpen(false)} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Select at least one website first…"} rows={2} disabled={!selectedWebsites.length || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsites.length || loading}><Send size={16}/> Send</button><small>Follow-up questions retain separate context for each selected website. Sources stay with their answers.</small></form>
+        <form className="ai-composer" onSubmit={sendMessage}><textarea ref={composerRef} value={message} onFocus={() => setPickerOpen(false)} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Message the general AI assistant…"} rows={2} disabled={loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || loading}><Send size={16}/> Send</button><small>{selectedWebsites.length ? "Follow-up questions retain separate context for each selected website. Sources stay with their answers." : "General chat is not grounded in ingested websites. Select a website whenever you want source-based answers."}</small></form>
       </div>
     </div>
   </section>;
