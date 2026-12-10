@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, Integer, String, DateTime, Float
 from sqlalchemy.sql import func
 
 from app.database.database import Base
@@ -20,6 +20,10 @@ class Website(Base):
     status = Column(String, default="pending")
 
     content_hash = Column(String, nullable=True)
+
+    category = Column(String(80), nullable=True)
+
+    category_confidence = Column(Float, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
