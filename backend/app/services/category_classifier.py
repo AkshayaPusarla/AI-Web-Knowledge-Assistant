@@ -2,6 +2,10 @@ import json
 import os
 
 import httpx
+from dotenv import load_dotenv
+
+
+load_dotenv()
 
 
 GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
