@@ -491,3 +491,11 @@ h1,h2,h3,p { margin-top: 0; }
   -webkit-line-clamp: 3;
   line-height: 1.45;
 }
+
+.ai-answer-source-label { color: #8b82a8; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.ai-answer-heading { padding-bottom: 7px; border-bottom: 1px solid #eeedf5; }
+.ai-answer-block { margin-top: 12px; }
+.ai-multiselect-menu { z-index: 40; }
+.ai-prompt-examples button { cursor: pointer; }
+.ai-prompt-examples button:focus-visible,
+.ai-composer textarea:focus-visible { outline: 2px solid #8b6be8; outline-offset: 2px; }
