@@ -446,81 +446,6 @@ def retrieve_website_knowledge(
     if website is None:
         raise ValueError("Website not found.")
 
-    # Do not answer a request for another retailer using the currently selected site.
-    requested_domains = {
-        match.group(1).lower()
-        for match in re.finditer(
-            r"\b(?:from|on|in)\s+(?:www\.)?([a-z0-9-]+\.(?:com|in|org|net|tv))\b",
-            question or "",
-            re.IGNORECASE,
-        )
-    }
-    selected_host = (urlsplit(website.url or "").hostname or "").lower()
-    selected_root = selected_host.removeprefix("www.")
-    retailer_aliases = {
-        "amazon": "amazon",
-        "flipkart": "flipkart",
-    }
-    for alias, root in retailer_aliases.items():
-        if re.search(rf"\b{alias}\b", question or "", re.IGNORECASE):
-            if root != selected_root.split(".")[0]:
-                requested_domains.add(f"{root}.com")
-    mismatched_domains = {
-        domain for domain in requested_domains
-        if domain.removeprefix("www.") != selected_root
-        and not selected_root.endswith("." + domain.removeprefix("www."))
-    }
-    if mismatched_domains:
-        requested_domain = sorted(mismatched_domains)[0]
-        return {
-            "website_id": website_id,
-            "answer": (
-                f"You asked for information from {requested_domain}, but the selected "
-                f"knowledge source is {selected_host or website.url}. I can only provide "
-                "verified links from the selected website. Select or ingest the requested "
-                "website before asking for its product links."
-            ),
-            "sources": [],
-            "retrieved_items": 0,
-        }
-
-    # Product-link requests must return a saved product detail URL, never a
-    # generic homepage or category URL as if it were an exact product link.
-    asks_for_product_link = bool(re.search(
-        r"\b(link|url|web address)\b",
-        question or "",
-        re.IGNORECASE,
-    ) and re.search(r"\b(product|phone|mobile|samsung|iphone|model)\b", question or "", re.IGNORECASE))
-    if asks_for_product_link:
-        products = db.query(Product).filter(Product.website_id == website_id).all()
-        query_tokens = _tokens(question)
-        candidates = []
-        for product in products:
-            title_tokens = _tokens(product.title or "")
-            meaningful_query_tokens = query_tokens - {"link", "url", "web", "address", "product", "phone", "mobile", "give", selected_root.split(".")[0]}
-            if meaningful_query_tokens and meaningful_query_tokens.issubset(title_tokens):
-                candidates.append(product)
-        if candidates:
-            candidates.sort(key=lambda product: len(_tokens(product.title or "")))
-            matches = candidates[:5]
-            return {
-                "website_id": website_id,
-                "answer": "Here are the exact product page link(s) saved from this website:\n" + "\n".join(
-                    f"- **{product.title}**: {product.product_url}"
-                    for product in matches if product.product_url
-                ),
-                "sources": [
-                    {
-                        "type": "product",
-                        "title": product.title,
-                        "url": product.product_url,
-                        "excerpt": product.description or product.title,
-                    }
-                    for product in matches if product.product_url
-                ],
-                "retrieved_items": len(matches),
-            }
-
     plan = query_plan or _fallback_query_plan(question)
     is_broad_site_question = bool(re.search(
         r"\b(tell me about|about this website|describe this website|what does this website|"
@@ -1059,6 +984,82 @@ def chat_with_website(
         raise ValueError(
             "This website has not been successfully ingested yet. Ingest it before chatting."
         )
+
+    # Do not answer a request for another retailer using the currently selected site.
+    requested_domains = {
+        match.group(1).lower()
+        for match in re.finditer(
+            r"\b(?:from|on|in)\s+(?:www\.)?([a-z0-9-]+\.(?:com|in|org|net|tv))\b",
+            question or "",
+            re.IGNORECASE,
+        )
+    }
+    selected_host = (urlsplit(website.url or "").hostname or "").lower()
+    selected_root = selected_host.removeprefix("www.")
+    retailer_aliases = {
+        "amazon": "amazon",
+        "flipkart": "flipkart",
+    }
+    for alias, root in retailer_aliases.items():
+        if re.search(rf"\b{alias}\b", question or "", re.IGNORECASE):
+            if root != selected_root.split(".")[0]:
+                requested_domains.add(f"{root}.com")
+    mismatched_domains = {
+        domain for domain in requested_domains
+        if domain.removeprefix("www.") != selected_root
+        and not selected_root.endswith("." + domain.removeprefix("www."))
+    }
+    if mismatched_domains:
+        requested_domain = sorted(mismatched_domains)[0]
+        return {
+            "website_id": website_id,
+            "answer": (
+                f"You asked for information from {requested_domain}, but the selected "
+                f"knowledge source is {selected_host or website.url}. I can only provide "
+                "verified links from the selected website. Select or ingest the requested "
+                "website before asking for its product links."
+            ),
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
+    # Product-link requests must return a saved product detail URL, never a
+    # generic homepage or category URL as if it were an exact product link.
+    asks_for_product_link = bool(re.search(
+        r"\b(link|url|web address)\b",
+        question or "",
+        re.IGNORECASE,
+    ) and re.search(r"\b(product|phone|mobile|samsung|iphone|model)\b", question or "", re.IGNORECASE))
+    if asks_for_product_link:
+        products = db.query(Product).filter(Product.website_id == website_id).all()
+        query_tokens = _tokens(question)
+        candidates = []
+        for product in products:
+            title_tokens = _tokens(product.title or "")
+            meaningful_query_tokens = query_tokens - {"link", "url", "web", "address", "product", "phone", "mobile", "give", selected_root.split(".")[0]}
+            if meaningful_query_tokens and meaningful_query_tokens.issubset(title_tokens):
+                candidates.append(product)
+        if candidates:
+            candidates.sort(key=lambda product: len(_tokens(product.title or "")))
+            matches = candidates[:5]
+            return {
+                "website_id": website_id,
+                "answer": "Here are the exact product page link(s) saved from this website:\n" + "\n".join(
+                    f"- **{product.title}**: {product.product_url}"
+                    for product in matches if product.product_url
+                ),
+                "sources": [
+                    {
+                        "type": "product",
+                        "title": product.title,
+                        "url": product.product_url,
+                        "excerpt": product.description or product.title,
+                    }
+                    for product in matches if product.product_url
+                ],
+                "retrieved_items": len(matches),
+            }
+
 
     asks_for_website_overall_rating = bool(re.search(
         r"\b(?:overall|average|site[- ]wide)\s+(?:customer\s+)?rating\b"
