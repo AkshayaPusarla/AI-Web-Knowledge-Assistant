@@ -553,3 +553,109 @@ h1,h2,h3,p { margin-top: 0; }
   .ai-answer-block { padding: 13px; }
   .ai-markdown p,.ai-markdown li { font-size: 12px; }
 }
+
+
+/* Clear visual separation between the user's messages and Cookie's replies. */
+.ai-conversation {
+  background: #f7f8fc;
+  padding: 28px clamp(18px, 4vw, 48px);
+}
+.ai-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 26px;
+}
+.ai-message.user {
+  flex-direction: row-reverse;
+}
+.ai-message-avatar {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e9e4ff;
+  color: #6545c5;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 5px #20204412;
+}
+.ai-message.user .ai-message-avatar {
+  background: #dceafe;
+  color: #2459a6;
+}
+.ai-message-content {
+  min-width: 0;
+  max-width: min(820px, calc(100% - 50px));
+  padding-top: 1px;
+}
+.ai-message.user .ai-message-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.ai-message-content > strong {
+  display: block;
+  margin: 0 0 8px;
+  color: #596579;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .02em;
+}
+.ai-message.user .ai-message-content > p {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #cbdcf8;
+  border-radius: 16px 4px 16px 16px;
+  background: #eaf2ff;
+  color: #1f3c63;
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-message:not(.user) .ai-message-content {
+  flex: 1;
+}
+.ai-message:not(.user) .ai-answer-block {
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid #e4defb;
+  border-radius: 4px 16px 16px 16px;
+  background: #fff;
+  box-shadow: 0 3px 12px #30205b0a;
+}
+.ai-answer-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.ai-answer-source-label {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #eee9ff;
+  color: #6949bd;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+.ai-answer-heading strong {
+  color: #392b66;
+  font-size: 12px;
+}
+.ai-answer-heading > span:last-child {
+  color: #8a849c;
+  font-size: 10px;
+}
+@media (max-width: 600px) {
+  .ai-conversation { padding: 18px 12px; }
+  .ai-message-content { max-width: calc(100% - 48px); }
+  .ai-message:not(.user) .ai-answer-block { padding: 14px; }
+}
