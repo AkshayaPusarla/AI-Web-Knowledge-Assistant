@@ -438,3 +438,35 @@ h1,h2,h3,p { margin-top: 0; }
 .ai-composer > small { grid-column: 1 / -1; color: #929aa8; font-size: 9px; }
 @media (max-width: 900px) { .ai-workspace { grid-template-columns: 1fr; } .ai-context-panel { display: grid; grid-template-columns: 1fr 2fr; column-gap: 14px; } .ai-context-panel .ai-panel-icon,.ai-context-panel h2,.ai-context-panel > p { grid-column: 1 / -1; } .ai-prompt-examples { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .ai-chat-header { align-items: flex-start; flex-direction: column; } .ai-composer { grid-template-columns: 1fr; } .ai-composer .button { justify-self: end; } .ai-conversation { padding: 15px; } }
+
+/* AI website multi-select: custom searchable-style list instead of native select */
+.ai-context-panel label { margin-top: 4px; letter-spacing: .055em; }
+.ai-multiselect { position: relative; z-index: 40; width: 100%; }
+.ai-multiselect-trigger { width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 13px; border: 1px solid #dfe3eb; border-radius: 10px; background: #fff; color: #344054; font: 600 12px Manrope,sans-serif; cursor: pointer; transition: border-color .16s,box-shadow .16s,background .16s; }
+.ai-multiselect-trigger:hover,.ai-multiselect-trigger.open { border-color: #a995e8; background: #fdfcff; box-shadow: 0 0 0 3px #6845d80d; }
+.ai-multiselect-trigger svg { color: #778196; transition: transform .16s; }
+.ai-multiselect-trigger.open svg { transform: rotate(180deg); }
+.ai-multiselect-menu { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 1000; max-height: 330px; overflow-y: auto; overscroll-behavior: contain; padding: 7px; border: 1px solid #e7e5ef; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px #20243b20,0 3px 9px #20243b0d; }
+.ai-multiselect-actions,.ai-multiselect-footer { position: sticky; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 8px; background: #fff; color: #818a9a; font-size: 9px; font-weight: 700; }
+.ai-multiselect-actions { top: -7px; border-bottom: 1px solid #eff0f4; }
+.ai-multiselect-footer { bottom: -7px; border-top: 1px solid #eff0f4; }
+.ai-multiselect-actions button,.ai-multiselect-footer button { border: 0; background: transparent; color: #6845c8; font: 700 10px Manrope,sans-serif; cursor: pointer; }
+.ai-multiselect-option { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.ai-multiselect-option:hover { background: #f7f5fd; }
+.ai-multiselect-option.selected { background: #f3efff; }
+.ai-option-check { flex: 0 0 17px; width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid #cbd1dc; border-radius: 5px; background: #fff; color: #fff; }
+.ai-option-check.checked { border-color: #7353cc; background: #7353cc; }
+.ai-option-copy { min-width: 0; display: grid; gap: 3px; }
+.ai-option-copy strong { overflow: hidden; color: #344054; font: 650 10px Manrope,sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.ai-option-copy small { overflow: hidden; color: #8992a1; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.ai-picker-empty { padding: 12px 8px; color: #858e9d; font-size: 10px; }
+.ai-selected-sources { display: grid; gap: 7px; margin-top: 16px; }
+.ai-selected-heading { display: flex; justify-content: space-between; color: #7d8797; font-size: 9px; font-weight: 800; letter-spacing: .05em; }
+.ai-selected-heading span { display: grid; min-width: 19px; height: 19px; place-items: center; border-radius: 6px; background: #f0ecff; color: #6747c3; }
+.ai-selected-site { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 10px; border: 1px solid #eceaf3; border-radius: 9px; background: #fcfbff; }
+.ai-selected-site > div { min-width: 0; display: grid; gap: 4px; }
+.ai-selected-site strong { overflow: hidden; color: #344054; font: 650 10px Manrope,sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.ai-selected-site small { overflow: hidden; color: #828c9c; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.ai-selected-site button { flex: 0 0 25px; width: 25px; height: 25px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #8a92a0; cursor: pointer; }
+.ai-selected-site button:hover { background: #fceeee; color: #bd4d55; }
+.ai-chat-header,.ai-chat-panel { position: relative; z-index: 1; }
