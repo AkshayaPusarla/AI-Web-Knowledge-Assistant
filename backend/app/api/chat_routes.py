@@ -1,10 +1,16 @@
+import os
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from groq import APIConnectionError, APIStatusError, APITimeoutError
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
-from app.schemas.chat_schema import WebsiteChatRequest, WebsiteChatResponse
+from app.schemas.chat_schema import (
+    WebsiteChatRequest, WebsiteChatResponse,
+    WebsiteComparisonRequest, WebsiteComparisonResponse,
+)
 from app.services.chat_service import chat_with_website
+from app.models.website import Website
 
 
 router = APIRouter(tags=["AI Assistant"])
@@ -54,3 +60,146 @@ def chat_with_website_endpoint(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"The AI provider returned an error (HTTP {error.status_code}).",
         )
+
+
+@router.post(
+    "/websites/chat/compare",
+    response_model=WebsiteComparisonResponse,
+)
+def compare_selected_websites_endpoint(
+    request: WebsiteComparisonRequest,
+    db: Session = Depends(get_db),
+):
+    """Answer once using evidence retrieved separately from every selected website."""
+    website_ids = list(dict.fromkeys(request.website_ids))
+    if len(website_ids) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Select at least two different websites to compare.",
+        )
+
+    websites = {
+        website.id: website
+        for website in db.query(Website).filter(Website.id.in_(website_ids)).all()
+    }
+    missing = [website_id for website_id in website_ids if website_id not in websites]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Website record(s) not found: {missing}",
+        )
+
+    website_results = []
+    combined_sources = []
+    for website_id in website_ids:
+        website = websites[website_id]
+        history = [
+            item.model_dump()
+            for item in request.histories.get(str(website_id), [])
+        ]
+        try:
+            result = chat_with_website(
+                db=db,
+                website_id=website_id,
+                question=request.message,
+                history=history,
+            )
+            website_results.append({
+                "website_id": website_id,
+                "website_name": website.title or website.domain or website.url,
+                "website_url": website.url,
+                "answer": result["answer"],
+                "retrieved_items": result["retrieved_items"],
+                "error": None,
+            })
+            for source in result.get("sources", []):
+                combined_sources.append({
+                    "website_id": website_id,
+                    "website_name": website.title or website.domain or website.url,
+                    "website_url": website.url,
+                    **source,
+                })
+        except (ValueError, RuntimeError) as error:
+            website_results.append({
+                "website_id": website_id,
+                "website_name": website.title or website.domain or website.url,
+                "website_url": website.url,
+                "answer": "",
+                "retrieved_items": 0,
+                "error": str(error),
+            })
+
+    usable = [item for item in website_results if item["answer"]]
+    if not usable:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="None of the selected websites returned usable ingested information.",
+        )
+
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GROQ_API_KEY is not configured. Add it to backend/.env and restart the API.",
+        )
+
+    from groq import Groq
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    evidence = []
+    for item in usable:
+        evidence.append(
+            f"WEBSITE: {item['website_name']} ({item['website_url']})\n"
+            f"RETRIEVED ITEMS: {item['retrieved_items']}\n"
+            f"WEBSITE-SPECIFIC ANSWER: {item['answer']}"
+        )
+    source_evidence = "\n\n".join(
+        f"[{item['website_name']}] {item.get('title') or 'Source'} | "
+        f"URL: {item.get('url') or 'Not available'} | "
+        f"Evidence: {item.get('excerpt') or ''}"
+        for item in combined_sources
+    )
+    prompt = (
+        "Answer the user's question across the selected websites. Each website's answer "
+        "and its source excerpts below are independent evidence groups. Never describe "
+        "two pages from one website as two different websites. Compare the actual selected "
+        "websites by the requested criteria. For 'which is better', state which is better "
+        "for each supported use case and explain why; if the evidence is insufficient for "
+        "a fair winner, say exactly what is missing. Do not invent features, prices, quality, "
+        "ratings, popularity, or services. Do not treat a missing fact as a negative fact. "
+        "Use clear website names as section labels and finish with a concise verdict. "
+        "If the question is a follow-up such as 'which is better in what', use the previous "
+        "conversation context only to understand what is being compared; the supplied "
+        "website evidence remains the only source of factual claims.\n\n"
+        f"User question: {request.message}\n\n"
+        f"Website evidence groups:\n{chr(10).join(evidence)}\n\n"
+        f"Source excerpts:\n{source_evidence or 'No source excerpts were returned.'}"
+    )
+    try:
+        client = Groq(api_key=api_key, timeout=45.0, max_retries=1)
+        completion = client.chat.completions.create(
+            model=model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a careful comparative website research assistant. Use only supplied evidence.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.1,
+            max_completion_tokens=1800,
+        )
+        answer = completion.choices[0].message.content or (
+            "I couldn't produce a comparison from the collected website evidence."
+        )
+    except APITimeoutError:
+        raise HTTPException(status_code=504, detail="The AI provider timed out. Please try again.")
+    except APIConnectionError:
+        raise HTTPException(status_code=503, detail="Could not connect to the AI provider. Please try again.")
+    except APIStatusError as error:
+        raise HTTPException(status_code=502, detail=f"The AI provider returned an error (HTTP {error.status_code}).")
+
+    return {
+        "answer": answer,
+        "sources": combined_sources,
+        "website_results": website_results,
+    }
