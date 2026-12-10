@@ -329,6 +329,7 @@ function AIAssistant({ websites }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [history, setHistory] = useState([]);
+  const [generalHistory, setGeneralHistory] = useState([]);
   const [siteHistories, setSiteHistories] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -378,25 +379,24 @@ function AIAssistant({ websites }) {
 
     try {
       if (selectedWebsites.length === 0) {
-        const previous = history
-          .filter((item) => item.role === "user" || item.role === "assistant")
-          .slice(-10)
-          .map((item) => ({
-            role: item.role,
-            content: item.role === "user"
-              ? item.content
-              : (item.responses || []).map((response) => response.answer).join("\n"),
-          }))
-          .filter((item) => item.content);
+        // General chat has its own history. Never send website-specific
+        // conversation turns to the general assistant as background context.
+        const previous = generalHistory.slice(-10);
         const response = await api.generalChat(question, previous);
+        const answer = response.answer || "I couldn't generate a response. Please try again.";
+        setGeneralHistory((current) => [
+          ...current,
+          { role: "user", content: question },
+          { role: "assistant", content: answer },
+        ].slice(-12));
         setHistory((current) => [...current, {
           role: "assistant",
           responses: [{
             websiteId: "general",
             websiteName: "Cookie",
             websiteHost: "General chat",
-            answer: response.answer || "I couldn't generate a response. Please try again.",
-            sources: [],
+            answer,
+            sources: response.sources || [],
           }],
         }]);
       } else if (selectedWebsites.length > 1) {
