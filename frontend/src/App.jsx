@@ -394,7 +394,7 @@ function AIAssistant({ websites }) {
           responses: [{
             websiteId: "general",
             websiteName: "Cookie",
-            websiteHost: "General chat · no website selected",
+            websiteHost: "General chat",
             answer: response.answer || "I couldn't generate a response. Please try again.",
             sources: [],
           }],
@@ -518,11 +518,11 @@ function AIAssistant({ websites }) {
         <div className="ai-conversation">
           {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>{selectedWebsites.length ? "Ask a question across your selected websites. Each answer includes its own supporting sources." : "Ask me anything. You can chat without selecting a website, or select websites for source-based answers."}</p></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
-            <span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span>
+            <span className="ai-message-avatar">{item.role === "user" ? "U" : <Sparkles size={15}/>}</span>
             <div className="ai-message-content">
               <strong>{item.role === "user" ? "You" : "Cookie"}</strong>
               {item.role === "user" ? <p>{item.content}</p> : (item.responses || []).map((response) => <section className="ai-answer-block" key={response.websiteId}>
-                <div className="ai-answer-heading"><span className="ai-answer-source-label">{response.websiteId === "comparison" ? "COMPARISON" : "ANSWER FROM"}</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
+                <div className="ai-answer-heading"><span className="ai-answer-source-label">{response.websiteId === "comparison" ? "COMPARISON" : response.websiteId === "general" ? "COOKIE" : "WEBSITE ANSWER"}</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
                 <MarkdownAnswer content={response.answer}/>
                 {!!response.sources.length && <details className="ai-sources"><summary><BookOpen size={14}/> Sources <span>{response.sources.length}</span></summary><div className="ai-source-list">{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || undefined} target={source.url ? "_blank" : undefined} rel="noreferrer" className={!source.url ? "source-unlinked" : ""}><span>{source.website_name ? `${source.website_name} · ` : ""}{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div></details>}
               </section>)}
