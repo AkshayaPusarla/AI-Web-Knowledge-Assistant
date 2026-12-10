@@ -16,6 +16,59 @@ from app.models.website import Website
 router = APIRouter(tags=["AI Assistant"])
 
 
+
+@router.post("/chat/general")
+def general_chat_endpoint(
+    request: WebsiteChatRequest,
+):
+    """General assistant chat that does not require a selected website."""
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GROQ_API_KEY is not configured. Add it to backend/.env and restart the API.",
+        )
+
+    from groq import Groq
+
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    messages = [{
+        "role": "system",
+        "content": (
+            "You are a helpful general-purpose AI assistant. The user has not selected "
+            "a website, so answer using your general knowledge and reasoning. Be friendly "
+            "and conversational, including when the user greets you. Do not claim to have "
+            "visited, searched, or retrieved information from a website. Be clear when "
+            "information may be uncertain or time-sensitive. Format useful answers with "
+            "Markdown headings, bullets, numbered steps, and tables when appropriate. "
+            "Keep simple conversational replies concise."
+        ),
+    }]
+    messages.extend(
+        {"role": item.role, "content": item.content}
+        for item in request.history[-10:]
+    )
+    messages.append({"role": "user", "content": request.message})
+
+    try:
+        client = Groq(api_key=api_key, timeout=45.0, max_retries=1)
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.3,
+            max_completion_tokens=1800,
+        )
+        answer = completion.choices[0].message.content or "I couldn't generate a response. Please try again."
+    except APITimeoutError:
+        raise HTTPException(status_code=504, detail="The AI provider timed out. Please try again.")
+    except APIConnectionError:
+        raise HTTPException(status_code=503, detail="Could not connect to the AI provider. Please try again.")
+    except APIStatusError as error:
+        raise HTTPException(status_code=502, detail=f"The AI provider returned an error (HTTP {error.status_code}).")
+
+    return {"answer": answer, "sources": [], "retrieved_items": 0}
+
+
 @router.post(
     "/websites/{website_id}/chat",
     response_model=WebsiteChatResponse,
