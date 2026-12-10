@@ -28,6 +28,10 @@ export const api = {
   refreshWebsite: (id) => request(`/websites/${id}/refresh`, { method: "POST" }),
   getIngestionJobs: () => request("/websites/ingestion-jobs/?limit=30"),
   getLatestIngestionJob: (id) => request(`/websites/${id}/ingestion-jobs/latest`),
+  generalChat: (message, history = []) => request("/chat/general", {
+    method: "POST",
+    body: JSON.stringify({ message, history }),
+  }),
   chatWebsite: (id, message, history = []) => request(`/websites/${id}/chat`, {
     method: "POST",
     body: JSON.stringify({ message, history }),
