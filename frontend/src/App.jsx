@@ -315,49 +315,76 @@ function AIAssistant({ websites }) {
     setLoading(true);
     setError("");
 
-    const results = await Promise.allSettled(selectedWebsites.map(async (site) => {
-      const previous = siteHistories[String(site.id)] || [];
-      const response = await api.chatWebsite(site.id, question, previous);
-      return { site, response, previous };
-    }));
+    try {
+      if (selectedWebsites.length > 1) {
+        const histories = Object.fromEntries(
+          selectedWebsites.map((site) => [
+            String(site.id),
+            siteHistories[String(site.id)] || [],
+          ])
+        );
+        const result = await api.compareWebsites(
+          selectedWebsites.map((site) => site.id),
+          question,
+          histories
+        );
 
-    const successful = results.filter((item) => item.status === "fulfilled").map((item) => item.value);
-    const failed = results.filter((item) => item.status === "rejected");
-    const assistantTurn = {
-      role: "assistant",
-      responses: successful.map(({ site, response }) => ({
-        websiteId: site.id,
-        websiteName: websiteDisplayName(site),
-        websiteHost: hostOf(site.url),
-        answer: response.answer || "No answer was returned for this website.",
-        sources: response.sources || [],
-      })),
-    };
+        setHistory((current) => [...current, {
+          role: "assistant",
+          responses: [{
+            websiteId: "comparison",
+            websiteName: `Comparison across ${selectedWebsites.length} websites`,
+            websiteHost: selectedWebsites.map((site) => hostOf(site.url)).join(" · "),
+            answer: result.answer || "No comparison answer was returned.",
+            sources: result.sources || [],
+          }],
+        }]);
 
-    if (successful.length) {
-      setHistory((current) => [...current, assistantTurn]);
-      setSiteHistories((current) => {
-        const next = { ...current };
-        successful.forEach(({ site, response, previous }) => {
-          next[String(site.id)] = [
+        setSiteHistories((current) => {
+          const next = { ...current };
+          (result.website_results || []).forEach((item) => {
+            if (!item.error && item.answer) {
+              const key = String(item.website_id);
+              next[key] = [
+                ...(next[key] || []),
+                { role: "user", content: question },
+                { role: "assistant", content: item.answer },
+              ].slice(-12);
+            }
+          });
+          return next;
+        });
+        const unavailable = (result.website_results || []).filter((item) => item.error);
+        if (unavailable.length) {
+          setError(`${unavailable.length} selected website(s) could not provide information. The comparison uses the available sources only.`);
+        }
+      } else {
+        const site = selectedWebsites[0];
+        const previous = siteHistories[String(site.id)] || [];
+        const response = await api.chatWebsite(site.id, question, previous);
+        setHistory((current) => [...current, {
+          role: "assistant",
+          responses: [{
+            websiteId: site.id,
+            websiteName: websiteDisplayName(site),
+            websiteHost: hostOf(site.url),
+            answer: response.answer || "No answer was returned for this website.",
+            sources: response.sources || [],
+          }],
+        }]);
+        setSiteHistories((current) => ({
+          ...current,
+          [String(site.id)]: [
             ...previous,
             { role: "user", content: question },
             { role: "assistant", content: response.answer || "No answer was returned." },
-          ].slice(-12);
-        });
-        return next;
-      });
-    }
-
-    if (failed.length) {
-      const firstError = failed[0].reason;
-      setError(successful.length
-        ? `Some websites could not respond. ${failed.length} of ${selectedWebsites.length} request(s) failed. The available answers are shown below.`
-        : (firstError?.message || "The assistant couldn't answer right now. Please try again."));
-      if (!successful.length) {
-        setHistory((current) => current.slice(0, -1));
-        setMessage(question);
+          ].slice(-12),
+        }));
       }
+    } catch (requestError) {
+      setError(requestError?.message || "The assistant couldn't answer right now. Please try again.");
+      setHistory((current) => current.slice(0, -1));
+      setMessage(question);
     }
     setLoading(false);
   }
@@ -414,7 +441,7 @@ function AIAssistant({ websites }) {
               {item.role === "user" ? <p>{item.content}</p> : (item.responses || []).map((response) => <section className="ai-answer-block" key={response.websiteId}>
                 <div className="ai-answer-heading"><span className="ai-answer-source-label">ANSWER FROM</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
                 <p>{response.answer}</p>
-                {!!response.sources.length && <div className="ai-sources"><strong>Sources for this answer</strong>{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+                {!!response.sources.length && <div className="ai-sources"><strong>Sources for this answer</strong>{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.website_name ? `${source.website_name} · ` : ""}{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
               </section>)}
             </div>
           </div>)}
