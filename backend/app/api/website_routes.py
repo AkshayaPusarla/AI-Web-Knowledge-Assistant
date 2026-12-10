@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from app.database.database import get_db
+from app.database.database import get_db, SessionLocal
 from app.models.website import Website
+from app.models.ingestion_job import IngestionJob
 from app.models.review import Review
 from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
 from app.schemas.review_schema import ReviewListResponse
@@ -68,75 +70,139 @@ def add_website(
         )
 
 
-@router.post("/{website_id}/refresh")
+def _run_ingestion_job(job_id: int, website_id: int):
+    """Run ingestion outside the request and persist its outcome."""
+    db = SessionLocal()
+    try:
+        job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+        website = db.query(Website).filter(Website.id == website_id).first()
+        if not job or not website:
+            return
+
+        job.status = "running"
+        job.started_at = datetime.now(timezone.utc)
+        job.error_message = None
+        website.status = "processing"
+        db.commit()
+
+        try:
+            ingest_website(website_id, db)
+            job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+            if job:
+                job.status = "completed"
+                job.completed_at = datetime.now(timezone.utc)
+                job.error_message = None
+                db.commit()
+        except Exception as error:
+            db.rollback()
+            job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+            website = db.query(Website).filter(Website.id == website_id).first()
+            if job:
+                job.status = "failed"
+                job.error_message = str(error)[:4000]
+                job.completed_at = datetime.now(timezone.utc)
+            if website:
+                website.status = "failed"
+            db.commit()
+    finally:
+        db.close()
+
+
+def _queue_ingestion(website: Website, db: Session, background_tasks: BackgroundTasks):
+    active_job = db.query(IngestionJob).filter(
+        IngestionJob.website_id == website.id,
+        IngestionJob.status.in_(["pending", "running"]),
+    ).order_by(IngestionJob.id.desc()).first()
+
+    if active_job:
+        return active_job
+
+    job = IngestionJob(website_id=website.id, status="pending")
+    website.status = "pending"
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    background_tasks.add_task(_run_ingestion_job, job.id, website.id)
+    return job
+
+
+@router.post("/{website_id}/refresh", status_code=status.HTTP_202_ACCEPTED)
 def refresh_website(
     website_id: int,
-    db: Session = Depends(get_db)
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
-    website = db.query(Website).filter(
-        Website.id == website_id
-    ).first()
-
+    website = db.query(Website).filter(Website.id == website_id).first()
     if not website:
-        raise HTTPException(
-            status_code=404,
-            detail="Website not found."
-        )
-
-    website.status = "pending"
-    db.commit()
-    db.refresh(website)
-
+        raise HTTPException(status_code=404, detail="Website not found.")
+    job = _queue_ingestion(website, db, background_tasks)
     return {
-        "message": "Website marked for refresh successfully",
+        "message": "Website refresh queued.",
         "website_id": website.id,
-        "status": website.status
+        "job_id": job.id,
+        "status": job.status,
     }
 
 
-@router.post("/{website_id}/ingest")
+@router.post("/{website_id}/ingest", status_code=status.HTTP_202_ACCEPTED)
 def ingest_website_endpoint(
     website_id: int,
-    db: Session = Depends(get_db)
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
-    try:
-        result = ingest_website(website_id, db)
-        return result
+    website = db.query(Website).filter(Website.id == website_id).first()
+    if not website:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    job = _queue_ingestion(website, db, background_tasks)
+    return {
+        "message": "Website ingestion queued.",
+        "website_id": website.id,
+        "job_id": job.id,
+        "status": job.status,
+    }
 
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=str(e)
-        )
 
-    except WebsiteAccessError as e:
-        status_by_access_status = {
-            "rate_limited": status.HTTP_429_TOO_MANY_REQUESTS,
-            "blocked": status.HTTP_403_FORBIDDEN,
-            "access_denied": status.HTTP_403_FORBIDDEN,
-            "captcha": status.HTTP_403_FORBIDDEN,
-            "login_required": status.HTTP_401_UNAUTHORIZED,
-            "robots_disallowed": status.HTTP_403_FORBIDDEN,
-            "robots_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
-            "timeout": status.HTTP_503_SERVICE_UNAVAILABLE,
-            "connection_error": status.HTTP_503_SERVICE_UNAVAILABLE,
-            "incomplete": status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "unsupported_content_type": status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+@router.get("/{website_id}/ingestion-jobs/latest")
+def get_latest_ingestion_job(website_id: int, db: Session = Depends(get_db)):
+    website = db.query(Website).filter(Website.id == website_id).first()
+    if not website:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    job = db.query(IngestionJob).filter(
+        IngestionJob.website_id == website_id
+    ).order_by(IngestionJob.id.desc()).first()
+    if not job:
+        return None
+    return {
+        "id": job.id,
+        "website_id": job.website_id,
+        "status": job.status,
+        "error_message": job.error_message,
+        "created_at": job.created_at,
+        "started_at": job.started_at,
+        "completed_at": job.completed_at,
+    }
+
+
+@router.get("/ingestion-jobs/")
+def get_ingestion_jobs(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    jobs = db.query(IngestionJob).order_by(
+        IngestionJob.id.desc()
+    ).limit(limit).all()
+    return [
+        {
+            "id": job.id,
+            "website_id": job.website_id,
+            "status": job.status,
+            "error_message": job.error_message,
+            "created_at": job.created_at,
+            "started_at": job.started_at,
+            "completed_at": job.completed_at,
         }
-        response_status = e.status_code or status_by_access_status.get(
-            e.access_status,
-            status.HTTP_502_BAD_GATEWAY,
-        )
-        raise HTTPException(
-            status_code=response_status,
-            detail=str(e),
-        )
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=str(e)
-        )
+        for job in jobs
+    ]
 
 
 @router.get("/", response_model=list[WebsiteResponse])
@@ -195,9 +261,12 @@ def delete_website(
             ScrapedPage.website_id == website_id
         ).delete(synchronize_session=False)
 
-        # 3. Delete access history.
+        # 3. Delete access history and ingestion jobs.
         db.query(WebsiteAccessLog).filter(
             WebsiteAccessLog.website_id == website_id
+        ).delete(synchronize_session=False)
+        db.query(IngestionJob).filter(
+            IngestionJob.website_id == website_id
         ).delete(synchronize_session=False)
 
         # 4. Delete the website itself.
