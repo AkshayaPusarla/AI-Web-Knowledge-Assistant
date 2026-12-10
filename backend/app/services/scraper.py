@@ -945,9 +945,13 @@ def scrape_website(url: str, progress_callback=None):
                 "title": page_data.get("title"),
                 "page_type": page_type,
                 "headings": (page_data.get("headings") or [])[:20],
+                "content_preview": (page_data.get("content") or "")[:1800],
                 "images_found": len(page_data.get("images") or []),
+                "images": (page_data.get("images") or [])[:15],
                 "reviews_found": len(page_data.get("reviews") or []),
+                "reviews": (page_data.get("reviews") or [])[:10],
                 "products_found": len(products),
+                "products": products[:20],
                 "browser_mode": "visible_manual" if not headless else "headless",
             },
         )
