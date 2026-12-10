@@ -252,8 +252,7 @@ def classify_existing_websites(db: Session = Depends(get_db)):
             content="\n".join(content_parts)[:5000],
         )
         if not classification:
-            skipped += 1
-            continue
+            classification = {"category": "Other", "confidence": 0.35}
         website.category = classification["category"]
         website.category_confidence = classification["confidence"]
         classified += 1
