@@ -351,6 +351,9 @@ def _scrape_product_details_httpx(result, website_id, db, limit=2, progress_call
             if progress_callback:
                 progress_callback("product_extracted", "Product details extracted.", {
                     "name": product_name, "url": final_url,
+                    "content_preview": (page_data.get("content") or "")[:1200],
+                    "images": (page_data.get("images") or [])[:10],
+                    "reviews": (page_data.get("reviews") or [])[:10],
                     "images_found": len(page_data.get("images") or []),
                     "reviews_found": len(page_data.get("reviews") or []),
                 })
