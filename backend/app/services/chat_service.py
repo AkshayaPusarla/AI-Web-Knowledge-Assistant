@@ -1059,7 +1059,17 @@ def chat_with_website(
                 ],
                 "retrieved_items": len(matches),
             }
-
+        return {
+            "website_id": website_id,
+            "answer": (
+                "I couldn't find an exact product page URL for that item in the "
+                "collected website data. I won't substitute a homepage or category "
+                "page and present it as a product link. Re-ingest the specific "
+                "product page or ask for a product that has been collected."
+            ),
+            "sources": [],
+            "retrieved_items": 0,
+        }
 
     asks_for_website_overall_rating = bool(re.search(
         r"\b(?:overall|average|site[- ]wide)\s+(?:customer\s+)?rating\b"
