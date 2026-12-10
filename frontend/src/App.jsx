@@ -264,36 +264,54 @@ function AddWebsite({ onCreated, onCancel }) {
 }
 
 function AIAssistant({ websites }) {
-  const [websiteId, setWebsiteId] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [history, setHistory] = useState([]);
   const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const selectedWebsite = websites.find((site) => String(site.id) === String(websiteId));
+  const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
 
   useEffect(() => {
-    if (!websites.length) { setWebsiteId(""); return; }
-    if (!websites.some((site) => String(site.id) === String(websiteId))) {
-      setWebsiteId(String(websites[0].id));
-      setHistory([]);
-      setSources([]);
-    }
-  }, [websites, websiteId]);
+    if (!websites.length) { setSelectedIds([]); return; }
+    setSelectedIds((current) => {
+      const valid = current.filter((id) => websites.some((site) => String(site.id) === id));
+      return valid.length ? valid : [String(websites[0].id)];
+    });
+  }, [websites]);
+
+  function toggleWebsite(id) {
+    setSelectedIds((current) => current.includes(String(id))
+      ? current.filter((item) => item !== String(id))
+      : [...current, String(id)]);
+    setHistory([]);
+    setSources([]);
+    setError("");
+  }
 
   async function sendMessage(event) {
     event.preventDefault();
     const question = message.trim();
-    if (!question || !websiteId || loading) return;
+    if (!question || !selectedWebsites.length || loading) return;
     const nextHistory = [...history, { role: "user", content: question }];
     setHistory(nextHistory);
     setMessage("");
     setLoading(true);
     setError("");
     try {
-      const response = await api.chatWebsite(websiteId, question, history);
-      setHistory([...nextHistory, { role: "assistant", content: response.answer || "I couldn't generate an answer for that question." }]);
-      setSources(response.sources || []);
+      const responses = await Promise.all(selectedWebsites.map(async (site) => {
+        const response = await api.chatWebsite(site.id, question, []);
+        return { site, response };
+      }));
+      const answer = responses.map(({ site, response }) =>
+        `**${websiteDisplayName(site)}** ( ${hostOf(site.url)} )\n${response.answer || "No answer was returned for this website."}`
+      ).join("\n\n---\n\n");
+      const combinedSources = responses.flatMap(({ site, response }) =>
+        (response.sources || []).map((source) => ({ ...source, websiteName: websiteDisplayName(site), websiteHost: hostOf(site.url) }))
+      );
+      setHistory([...nextHistory, { role: "assistant", content: answer }]);
+      setSources(combinedSources);
     } catch (err) {
       setHistory(history);
       setMessage(question);
@@ -306,29 +324,50 @@ function AIAssistant({ websites }) {
   function startNewChat() { setHistory([]); setSources([]); setError(""); setMessage(""); }
 
   return <section className="dashboard ai-page">
-    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Get answers grounded in the content collected from your selected website.</p></div><button className="button button-secondary" onClick={startNewChat} disabled={!history.length}>New conversation</button></div>
+    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><button className="button button-secondary" onClick={startNewChat} disabled={!history.length}>New conversation</button></div>
     <div className="ai-workspace">
       <aside className="ai-context-panel">
         <div className="ai-panel-icon"><Sparkles size={21}/></div>
         <h2>Website context</h2>
-        <p>Choose a website. Answers will use its ingested pages, products and reviews.</p>
-        <label htmlFor="ai-website-select">Knowledge source</label>
-        <select id="ai-website-select" value={websiteId} onChange={(event) => { setWebsiteId(event.target.value); startNewChat(); }} disabled={!websites.length}>
-          {websites.map((site) => <option key={site.id} value={site.id}>{websiteDisplayName(site)} — {hostOf(site.url)}</option>)}
-        </select>
-        {selectedWebsite ? <div className="ai-source-summary"><strong>{websiteDisplayName(selectedWebsite)}</strong><a href={selectedWebsite.url} target="_blank" rel="noreferrer">{hostOf(selectedWebsite.url)} <ExternalLink size={12}/></a><div><span>{selectedWebsite.pages.length} pages</span><span>{selectedWebsite.products.length} products / venues</span><span>{selectedWebsite.reviewCount} reviews</span></div></div> : <div className="ai-no-source">Add and ingest a website to start asking questions.</div>}
-        <div className="ai-prompt-examples"><strong>Try asking</strong><button onClick={() => setMessage("Summarize the most important information on this website.")}>Summarize this website</button><button onClick={() => setMessage("What products, services or venues are available?")}>What does it offer?</button><button onClick={() => setMessage("What do customer reviews say?")}>What do reviews say?</button></div>
+        <p>Select one or more websites. Your question will be sent to each selected knowledge source.</p>
+        <label>KNOWLEDGE SOURCES</label>
+        <div className="ai-multiselect">
+          <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!websites.length}>
+            <span>{selectedWebsites.length ? `${selectedWebsites.length} website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
+          </button>
+          {pickerOpen && <div className="ai-multiselect-menu" role="listbox" aria-multiselectable="true">
+            <div className="ai-multiselect-actions"><span>Select knowledge sources</span><button type="button" onClick={() => setSelectedIds(websites.map((site) => String(site.id)))}>Select all</button></div>
+            {websites.map((site) => {
+              const id = String(site.id);
+              const checked = selectedIds.includes(id);
+              return <button type="button" role="option" aria-selected={checked} className={`ai-multiselect-option ${checked ? "selected" : ""}`} key={id} onClick={() => toggleWebsite(id)}>
+                <span className={`ai-option-check ${checked ? "checked" : ""}`}>{checked && <Check size={12}/>}</span>
+                <span className="ai-option-copy"><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small></span>
+              </button>;
+            })}
+            {!websites.length && <p className="ai-picker-empty">No websites available yet.</p>}
+            <div className="ai-multiselect-footer"><span>{selectedWebsites.length} selected</span><button type="button" onClick={() => setPickerOpen(false)}>Done</button></div>
+          </div>}
+        </div>
+        {!!selectedWebsites.length ? <div className="ai-selected-sources">
+          <div className="ai-selected-heading">SELECTED WEBSITES <span>{selectedWebsites.length}</span></div>
+          {selectedWebsites.map((site) => <div className="ai-selected-site" key={site.id}>
+            <div><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small><small>{site.pages.length} pages · {site.products.length} products · {site.reviewCount} reviews</small></div>
+            <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
+          </div>)}
+        </div> : <div className="ai-no-source">Add and ingest a website to start asking questions.</div>}
+        <div className="ai-prompt-examples"><strong>Try asking</strong><button onClick={() => setMessage("Summarize the most important information across these websites.")}>Summarize these websites</button><button onClick={() => setMessage("Compare the products, services or venues offered by these websites.")}>Compare what they offer</button><button onClick={() => setMessage("What do customer reviews say across these websites?")}>Compare customer reviews</button></div>
       </aside>
       <div className="ai-chat-panel">
-        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsite ? `Using ${websiteDisplayName(selectedWebsite)} as context` : "Select a website to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "Select websites to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
         <div className="ai-conversation">
-          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question about the selected website. The assistant will look for relevant information and show supporting sources.</p></div>}
+          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question across your selected websites. Answers are organized by website, with supporting sources.</p></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}><span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span><div className="ai-message-content"><strong>{item.role === "user" ? "You" : "AI Assistant"}</strong><p>{item.content}</p></div></div>)}
-          {loading && <div className="ai-thinking"><span/><span/><span/> Searching the selected website…</div>}
+          {loading && <div className="ai-thinking"><span/><span/><span/> Searching {selectedWebsites.length} website{selectedWebsites.length === 1 ? "" : "s"}…</div>}
           {error && <div className="ai-error">{error}</div>}
-          {!!sources.length && <div className="ai-sources"><strong>Sources used</strong>{sources.map((source, index) => <a key={source.url || index} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${index + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+          {!!sources.length && <div className="ai-sources"><strong>Sources used</strong>{sources.map((source, index) => <a key={source.url || index} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${index + 1}`} · {source.websiteName}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
         </div>
-        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsite ? "Ask anything about this website…" : "Select a website first…"} rows={2} disabled={!selectedWebsite || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsite || loading}><Send size={16}/> Send</button><small>AI answers can be incomplete. Check the linked sources for details.</small></form>
+        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Select at least one website first…"} rows={2} disabled={!selectedWebsites.length || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsites.length || loading}><Send size={16}/> Send</button><small>AI answers are generated separately for each selected website. Review the linked sources for details.</small></form>
       </div>
     </div>
   </section>;
