@@ -393,7 +393,7 @@ function AIAssistant({ websites }) {
           role: "assistant",
           responses: [{
             websiteId: "general",
-            websiteName: "General assistant",
+            websiteName: "Cookie",
             websiteHost: "General chat · no website selected",
             answer: response.answer || "I couldn't generate a response. Please try again.",
             sources: [],
@@ -514,13 +514,13 @@ function AIAssistant({ websites }) {
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
       </aside>
       <div className="ai-chat-panel">
-        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Website assistant" : "General AI assistant"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
         <div className="ai-conversation">
           {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>{selectedWebsites.length ? "Ask a question across your selected websites. Each answer includes its own supporting sources." : "Ask me anything. You can chat without selecting a website, or select websites for source-based answers."}</p></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
             <span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span>
             <div className="ai-message-content">
-              <strong>{item.role === "user" ? "You" : "AI Assistant"}</strong>
+              <strong>{item.role === "user" ? "You" : "Cookie"}</strong>
               {item.role === "user" ? <p>{item.content}</p> : (item.responses || []).map((response) => <section className="ai-answer-block" key={response.websiteId}>
                 <div className="ai-answer-heading"><span className="ai-answer-source-label">{response.websiteId === "comparison" ? "COMPARISON" : "ANSWER FROM"}</span><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
                 <MarkdownAnswer content={response.answer}/>
