@@ -1,11 +1,13 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks
 
 from app.services.access_manager import WebsiteAccessError, access_website
 from app.api.website_routes import ingest_website_endpoint
+from app.models.website import Website
+from app.models.ingestion_job import IngestionJob
 
 
 class FakeDatabase:
@@ -50,22 +52,51 @@ class RateLimitHandlingTests(unittest.TestCase):
         self.assertEqual(db.logs[0].status_code, 429)
         selenium_scraper.assert_not_called()
 
-    def test_ingestion_endpoint_returns_http_429_not_500(self):
-        error = WebsiteAccessError(
-            "HTTP 429: access denied or rate limited.",
-            "rate_limited",
-            status_code=429,
+    def test_ingestion_endpoint_queues_background_job(self):
+        website = SimpleNamespace(id=10, status="pending")
+        query_results = {
+            Website: website,
+            IngestionJob: None,
+        }
+        db = MagicMock()
+        db.query.side_effect = lambda model: _FakeQuery(query_results[model])
+        created_jobs = []
+
+        def add_job(job):
+            job.id = 42
+            created_jobs.append(job)
+
+        db.add.side_effect = add_job
+        background_tasks = BackgroundTasks()
+
+        response = ingest_website_endpoint(
+            website_id=10,
+            background_tasks=background_tasks,
+            db=db,
         )
 
-        with patch(
-            "app.api.website_routes.ingest_website",
-            side_effect=error,
-        ):
-            with self.assertRaises(HTTPException) as context:
-                ingest_website_endpoint(website_id=10, db=None)
+        self.assertEqual(response["website_id"], 10)
+        self.assertEqual(response["job_id"], 42)
+        self.assertEqual(response["status"], "pending")
+        self.assertEqual(website.status, "pending")
+        self.assertEqual(len(created_jobs), 1)
+        self.assertIsInstance(created_jobs[0], IngestionJob)
+        self.assertEqual(len(background_tasks.tasks), 1)
+        self.assertEqual(background_tasks.tasks[0].args, (42, 10))
 
-        self.assertEqual(context.exception.status_code, 429)
-        self.assertIn("HTTP 429", context.exception.detail)
+
+class _FakeQuery:
+    def __init__(self, result):
+        self.result = result
+
+    def filter(self, *args, **kwargs):
+        return self
+
+    def order_by(self, *args, **kwargs):
+        return self
+
+    def first(self):
+        return self.result
 
 
 if __name__ == "__main__":
