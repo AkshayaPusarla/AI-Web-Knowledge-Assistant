@@ -1031,14 +1031,14 @@ def chat_with_website(
     # Price searches must return saved product records, not promotional banners
     # or generic category pages that merely mention a low starting price.
     price_match = re.search(
-        r"(?:₹|rs\\.?|inr)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(?:/-)?",
+        r"(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:/-)?",
         question or "",
         re.IGNORECASE,
     )
     asks_for_budget_products = bool(
         price_match
-        and re.search(r"\\b(product|products|item|items|buy|find|show|give)\\b", question or "", re.IGNORECASE)
-        and re.search(r"\\b(for|under|below|within|upto|up to|around|worth)\\b|₹|rs\\.?|inr", question or "", re.IGNORECASE)
+        and re.search(r"\b(product|products|item|items|buy|find|show|give)\b", question or "", re.IGNORECASE)
+        and re.search(r"\b(for|under|below|within|upto|up to|around|worth)\b|₹|rs\.?|inr", question or "", re.IGNORECASE)
     )
     if asks_for_budget_products:
         budget = float(price_match.group(1).replace(",", ""))
@@ -1048,7 +1048,7 @@ def chat_with_website(
         matching_products = []
         for product in saved_products:
             raw_price = (product.price or "").replace(",", "")
-            numeric_price = re.search(r"\\d+(?:\\.\\d{1,2})?", raw_price)
+            numeric_price = re.search(r"\d+(?:\.\d{1,2})?", raw_price)
             if not numeric_price:
                 continue
             amount = float(numeric_price.group(0))
@@ -1087,7 +1087,7 @@ def chat_with_website(
                 })
         return {
             "website_id": website_id,
-            "answer": "\\n".join(lines),
+            "answer": "\n".join(lines),
             "sources": sources,
             "retrieved_items": len(matching_products),
         }
