@@ -252,7 +252,18 @@ def classify_existing_websites(db: Session = Depends(get_db)):
             content="\n".join(content_parts)[:5000],
         )
         if not classification:
-            classification = {"category": "Other", "confidence": 0.35}
+            # Do not overwrite a previous category with a guess when the saved
+            # content is insufficient or the classifier is temporarily unavailable.
+            skipped += 1
+            results.append({
+                "website_id": website.id,
+                "url": website.url,
+                "category": website.category,
+                "confidence": website.category_confidence,
+                "status": "needs_more_content",
+            })
+            continue
+
         website.category = classification["category"]
         website.category_confidence = classification["confidence"]
         classified += 1
@@ -261,10 +272,11 @@ def classify_existing_websites(db: Session = Depends(get_db)):
             "url": website.url,
             "category": website.category,
             "confidence": website.category_confidence,
+            "status": "classified",
         })
         db.commit()
     return {
-        "message": "Existing website classification finished.",
+        "message": "Website categorization finished.",
         "classified": classified,
         "skipped": skipped,
         "results": results,
