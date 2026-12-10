@@ -372,9 +372,9 @@ export default function App() {
     try {
       const result = await api.classifyExistingWebsites();
       await loadWebsites(false);
-      setNotice(`AI classified ${result.classified} existing website(s). ${result.skipped} could not be classified; check GROQ_API_KEY and available scraped content.`);
+      setNotice(result.skipped ? `Classification complete: ${result.classified} website(s) categorized. ${result.skipped} need more website content or another attempt.` : `Classification complete: all ${result.classified} website(s) have been categorized.`);
     } catch (err) {
-      setNotice(err.message || "Could not classify existing websites.");
+      setNotice("We could not complete website classification. Please try again in a moment.");
     } finally {
       setClassifyingExisting(false);
     }
