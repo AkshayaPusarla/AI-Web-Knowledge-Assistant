@@ -24,4 +24,7 @@ export const api = {
     body: JSON.stringify({ url }),
   }),
   ingestWebsite: (id) => request(`/websites/${id}/ingest`, { method: "POST" }),
+  refreshWebsite: (id) => request(`/websites/${id}/refresh`, { method: "POST" }),
+  getIngestionJobs: () => request("/websites/ingestion-jobs/?limit=30"),
+  getLatestIngestionJob: (id) => request(`/websites/${id}/ingestion-jobs/latest`),
 };
