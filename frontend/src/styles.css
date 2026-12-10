@@ -19,8 +19,8 @@ body { margin: 0; min-width: 320px; min-height: 100vh; background: #f5f6fa; }
 button, input { font: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
-.app-shell { min-height: 100vh; display: flex; }
-.sidebar { width: 252px; flex: 0 0 252px; min-height: 100vh; padding: 25px 17px 18px; background: var(--sidebar); color: #f7f7fc; display: flex; flex-direction: column; }
+.app-shell { height: 100vh; min-height: 100vh; display: flex; overflow: hidden; }
+.sidebar { width: 252px; flex: 0 0 252px; height: 100vh; min-height: 0; padding: 25px 17px 18px; background: var(--sidebar); color: #f7f7fc; display: flex; flex-direction: column; position: sticky; top: 0; overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 9px 37px; }
 .brand-mark { width: 42px; height: 42px; border-radius: 14px; background: linear-gradient(145deg,#8c6bf0,#5634c5); display: grid; place-items: center; font: 800 22px Manrope; color: white; box-shadow: 0 7px 18px #080b1e55; }
 .brand strong { display: block; font: 700 16px Manrope; letter-spacing: -.3px; }
@@ -35,7 +35,7 @@ a { color: inherit; }
 .profile span { color: #9ca5bb; margin-top: 3px; }
 .profile > svg { margin-left: auto; color: #9ca5bb; }
 .avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #e8e1ff; color: #5635bc; font-weight: 800; }
-.main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main-area { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; }
 .topbar { height: 68px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 34px; }
 .breadcrumbs,.top-actions { display: flex; align-items: center; gap: 10px; color: #8790a1; font-size: 12px; }
 .breadcrumbs strong { color: #394356; font-weight: 600; }
