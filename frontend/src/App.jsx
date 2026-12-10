@@ -263,6 +263,77 @@ function AddWebsite({ onCreated, onCancel }) {
   </section>;
 }
 
+function AIAssistant({ websites }) {
+  const [websiteId, setWebsiteId] = useState("");
+  const [message, setMessage] = useState("");
+  const [history, setHistory] = useState([]);
+  const [sources, setSources] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const selectedWebsite = websites.find((site) => String(site.id) === String(websiteId));
+
+  useEffect(() => {
+    if (!websites.length) { setWebsiteId(""); return; }
+    if (!websites.some((site) => String(site.id) === String(websiteId))) {
+      setWebsiteId(String(websites[0].id));
+      setHistory([]);
+      setSources([]);
+    }
+  }, [websites, websiteId]);
+
+  async function sendMessage(event) {
+    event.preventDefault();
+    const question = message.trim();
+    if (!question || !websiteId || loading) return;
+    const nextHistory = [...history, { role: "user", content: question }];
+    setHistory(nextHistory);
+    setMessage("");
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api.chatWebsite(websiteId, question, history);
+      setHistory([...nextHistory, { role: "assistant", content: response.answer || "I couldn't generate an answer for that question." }]);
+      setSources(response.sources || []);
+    } catch (err) {
+      setHistory(history);
+      setMessage(question);
+      setError(err.message || "The assistant couldn't answer right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function startNewChat() { setHistory([]); setSources([]); setError(""); setMessage(""); }
+
+  return <section className="dashboard ai-page">
+    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Get answers grounded in the content collected from your selected website.</p></div><button className="button button-secondary" onClick={startNewChat} disabled={!history.length}>New conversation</button></div>
+    <div className="ai-workspace">
+      <aside className="ai-context-panel">
+        <div className="ai-panel-icon"><Sparkles size={21}/></div>
+        <h2>Website context</h2>
+        <p>Choose a website. Answers will use its ingested pages, products and reviews.</p>
+        <label htmlFor="ai-website-select">Knowledge source</label>
+        <select id="ai-website-select" value={websiteId} onChange={(event) => { setWebsiteId(event.target.value); startNewChat(); }} disabled={!websites.length}>
+          {websites.map((site) => <option key={site.id} value={site.id}>{websiteDisplayName(site)} — {hostOf(site.url)}</option>)}
+        </select>
+        {selectedWebsite ? <div className="ai-source-summary"><strong>{websiteDisplayName(selectedWebsite)}</strong><a href={selectedWebsite.url} target="_blank" rel="noreferrer">{hostOf(selectedWebsite.url)} <ExternalLink size={12}/></a><div><span>{selectedWebsite.pages.length} pages</span><span>{selectedWebsite.products.length} products / venues</span><span>{selectedWebsite.reviewCount} reviews</span></div></div> : <div className="ai-no-source">Add and ingest a website to start asking questions.</div>}
+        <div className="ai-prompt-examples"><strong>Try asking</strong><button onClick={() => setMessage("Summarize the most important information on this website.")}>Summarize this website</button><button onClick={() => setMessage("What products, services or venues are available?")}>What does it offer?</button><button onClick={() => setMessage("What do customer reviews say?")}>What do reviews say?</button></div>
+      </aside>
+      <div className="ai-chat-panel">
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsite ? `Using ${websiteDisplayName(selectedWebsite)} as context` : "Select a website to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
+        <div className="ai-conversation">
+          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question about the selected website. The assistant will look for relevant information and show supporting sources.</p></div>}
+          {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}><span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span><div className="ai-message-content"><strong>{item.role === "user" ? "You" : "AI Assistant"}</strong><p>{item.content}</p></div></div>)}
+          {loading && <div className="ai-thinking"><span/><span/><span/> Searching the selected website…</div>}
+          {error && <div className="ai-error">{error}</div>}
+          {!!sources.length && <div className="ai-sources"><strong>Sources used</strong>{sources.map((source, index) => <a key={source.url || index} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${index + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+        </div>
+        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsite ? "Ask anything about this website…" : "Select a website first…"} rows={2} disabled={!selectedWebsite || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsite || loading}><Send size={16}/> Send</button><small>AI answers can be incomplete. Check the linked sources for details.</small></form>
+      </div>
+    </div>
+  </section>;
+}
+
 export default function App() {
   const [active, setActive] = useState("websites");
   const [websites, setWebsites] = useState([]);
@@ -420,12 +491,13 @@ export default function App() {
         <div className="page-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Categories</h1><p>Browse your saved websites grouped by their category.</p></div><button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={15}/> Refresh</button></div>
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={14}/> Retry</button></div>}
         {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : groupedCategories.length ? <div className="category-directory">
-          {groupedCategories.map((group) => <section className="category-group" key={group.key}>
+          {groupedCategories.map((group, index) => <section className="category-group" key={group.key}>
+            {index > 0 && <div className="category-divider" aria-hidden="true" />}
             <div className="category-group-heading"><div><h2>{group.label}</h2><span>{group.websites.length} {group.websites.length === 1 ? "website" : "websites"}</span></div><button className="text-button" onClick={() => { setCategory(group.key); setActive("websites"); }}>View category <ChevronRight size={15}/></button></div>
             <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
           </section>)}
         </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>No categories yet</h2><p>Add and classify websites to see them organized here.</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
-      </section> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} dismissedJobIds={dismissedJobIds} onDismiss={(id) => setDismissedJobIds((current) => [...new Set([...current, id])])} onClearCompleted={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(job.status || "").toLowerCase())).map((job) => job.id)])])}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
+      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} dismissedJobIds={dismissedJobIds} onDismiss={(id) => setDismissedJobIds((current) => [...new Set([...current, id])])} onClearCompleted={() => setDismissedJobIds((current) => [...new Set([...current, ...jobs.filter((job) => ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(job.status || "").toLowerCase())).map((job) => job.id)])])}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace is planned for the next frontend milestone. Your existing backend functionality remains unchanged.</p><button className="button button-secondary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></section>}
       <footer className="app-footer"><span>VenueInsight AI</span><span>Web Knowledge Assistant</span><span>Connected to local API</span></footer>
     </main>
   </div>;
