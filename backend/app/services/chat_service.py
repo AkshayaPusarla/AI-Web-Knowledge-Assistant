@@ -446,6 +446,32 @@ def retrieve_website_knowledge(
     if website is None:
         raise ValueError("Website not found.")
 
+    # Greetings and lightweight social messages are conversation, not website
+    # knowledge queries. Handle them before ingestion checks and retrieval.
+    conversational = (question or "").strip().lower()
+    conversational = re.sub(r"[!?.\\s]+$", "", conversational)
+    if re.fullmatch(
+        r"(?:hi+|hey+|hello+|heya+|hii+|good morning|good afternoon|good evening|"
+        r"how are you|how are you doing|thanks|thank you|thx|bye+|goodbye)",
+        conversational,
+    ):
+        if conversational.startswith(("hi", "hey", "hello", "heya")):
+            reply = "Hey! 😊 What would you like to know about this website?"
+        elif conversational.startswith(("good morning", "good afternoon", "good evening")):
+            reply = "Hello! 😊 What would you like to explore on this website?"
+        elif conversational.startswith(("how are you",)):
+            reply = "I'm doing well, thanks for asking! 😊 What can I help you find on this website?"
+        elif conversational.startswith(("thank", "thx")):
+            reply = "You're welcome! Let me know if you'd like to explore anything else on this website."
+        else:
+            reply = "Goodbye! Feel free to come back whenever you have another question."
+        return {
+            "website_id": website_id,
+            "answer": reply,
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
     plan = query_plan or _fallback_query_plan(question)
     is_broad_site_question = bool(re.search(
         r"\b(tell me about|about this website|describe this website|what does this website|"
@@ -834,6 +860,14 @@ def generate_grounded_answer(
         "instead of guessing. If sources disagree, explain the conflict and cite both. "
         "Write complete sentences and complete every word; never stop mid-sentence or "
         "mid-word. Keep the answer focused on the current question. "
+        "Never output placeholder, broken, unloaded, or zero-filled statistics as facts. "
+        "In particular, values such as '0+ venues', '0+ cities', '0K+ players', or "
+        "similar zero-prefixed counters are invalid/incomplete website content, not real "
+        "statistics. Omit them or explicitly say the displayed statistic was not loaded. "
+        "Do not infer a venue count, city count, opening time, price, rating, or other "
+        "number from nearby text. Distinguish facts stated on the website from details "
+        "that are absent in the collected evidence. If the user asks a greeting or casual "
+        "social message, respond naturally and briefly instead of saying evidence is missing. "
         "Conversation history helps resolve references but is not evidence about the website."
     )
 
@@ -850,7 +884,12 @@ def generate_grounded_answer(
             f"Website evidence:\n{context}\n\n"
             f"Current user question: {question}\n\n"
             "Answer only the current question. Use facts only when the evidence supports "
-            "the same entity and requested field. Mention when a requested field is absent."
+            "the same entity and requested field. Mention when a requested field is absent. "
+            "Treat zero-prefixed counters such as '0+ venues' or '0K+ users' as broken "
+            "dynamic placeholders and never repeat them as real figures. Do not fabricate "
+            "opening hours or court schedules; if none are in the evidence, say they were "
+            "not found and direct the user to the relevant booking page only if that URL "
+            "is actually present in the supplied evidence."
         )
     else:
         user_content = (
