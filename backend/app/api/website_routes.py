@@ -18,12 +18,109 @@ from app.models.scraped_page import ScrapedPage
 from app.services.category_classifier import classify_website_category
 import json
 from app.models.website_image import WebsiteImage
+from app.models.product import Product
 
 
 router = APIRouter(
     prefix="/websites",
     tags=["Website Management"]
 )
+
+
+
+def _normalised_website_host(value: str | None) -> str:
+    host = (urlparse(value or "").hostname or "").lower().removeprefix("www.")
+    return host
+
+
+@router.post("/deduplicate")
+def deduplicate_websites(db: Session = Depends(get_db)):
+    """
+    Merge website records that belong to the same hostname.
+    The oldest website row is retained and all dependent data is preserved.
+    """
+    websites = db.query(Website).order_by(Website.id.asc()).all()
+    groups = {}
+    for website in websites:
+        host = _normalised_website_host(website.url) or _normalised_website_host(website.domain)
+        if host:
+            groups.setdefault(host, []).append(website)
+
+    merged = []
+    try:
+        for host, records in groups.items():
+            if len(records) < 2:
+                continue
+
+            keeper = records[0]
+            duplicate_ids = [item.id for item in records[1:]]
+            for duplicate in records[1:]:
+                # Merge pages first so image/review page references can be retained.
+                duplicate_pages = db.query(ScrapedPage).filter(
+                    ScrapedPage.website_id == duplicate.id
+                ).all()
+                for old_page in duplicate_pages:
+                    kept_page = db.query(ScrapedPage).filter(
+                        ScrapedPage.website_id == keeper.id,
+                        ScrapedPage.page_url == old_page.page_url,
+                    ).first()
+                    if kept_page:
+                        db.query(WebsiteImage).filter(
+                            WebsiteImage.page_id == old_page.id
+                        ).update({"page_id": kept_page.id, "website_id": keeper.id}, synchronize_session=False)
+                        db.query(Review).filter(
+                            Review.page_id == old_page.id
+                        ).update({"page_id": kept_page.id, "website_id": keeper.id}, synchronize_session=False)
+                        db.delete(old_page)
+                    else:
+                        old_page.website_id = keeper.id
+
+                # Preserve product records while respecting the website/product URL unique key.
+                for product in db.query(Product).filter(Product.website_id == duplicate.id).all():
+                    existing_product = db.query(Product).filter(
+                        Product.website_id == keeper.id,
+                        Product.product_url == product.product_url,
+                    ).first()
+                    if existing_product:
+                        for field in ("title", "price", "availability", "rating", "description", "upc", "image_url"):
+                            if not getattr(existing_product, field) and getattr(product, field):
+                                setattr(existing_product, field, getattr(product, field))
+                        db.delete(product)
+                    else:
+                        product.website_id = keeper.id
+
+                db.query(Review).filter(Review.website_id == duplicate.id).update(
+                    {"website_id": keeper.id}, synchronize_session=False
+                )
+                db.query(WebsiteImage).filter(WebsiteImage.website_id == duplicate.id).update(
+                    {"website_id": keeper.id}, synchronize_session=False
+                )
+                db.query(IngestionJob).filter(IngestionJob.website_id == duplicate.id).update(
+                    {"website_id": keeper.id}, synchronize_session=False
+                )
+                db.query(WebsiteAccessLog).filter(WebsiteAccessLog.website_id == duplicate.id).update(
+                    {"website_id": keeper.id}, synchronize_session=False
+                )
+                db.delete(duplicate)
+
+            merged.append({
+                "domain": host,
+                "kept_website_id": keeper.id,
+                "removed_website_ids": duplicate_ids,
+            })
+
+        db.commit()
+        return {
+            "message": "Duplicate website records merged. Associated pages, products, reviews, images and history were preserved.",
+            "merged_groups": merged,
+            "groups_merged": len(merged),
+        }
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Website deduplication failed. No changes were committed.",
+        )
 
 
 @router.post(
