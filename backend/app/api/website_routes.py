@@ -134,19 +134,27 @@ def add_website(
 ):
     url = str(website_data.url).rstrip("/")
 
-    # Check whether the URL already exists
-    existing_website = db.query(Website).filter(
-        Website.url == url
-    ).first()
+    # A knowledge source represents one website hostname, not each subpage.
+    # Normalize www and trailing slashes so Flipkart.com and its subpages
+    # cannot be registered as separate website records.
+    domain = urlparse(url).netloc.lower()
+    normalised_host = _normalised_website_host(url)
+    existing_website = next(
+        (
+            item for item in db.query(Website).all()
+            if _normalised_website_host(item.url) == normalised_host
+        ),
+        None,
+    )
 
     if existing_website:
         raise HTTPException(
             status_code=409,
-            detail="This website has already been registered."
+            detail=(
+                f"This website is already registered as {existing_website.url}. "
+                "Add the website homepage once; its accessible subpages are collected during ingestion."
+            )
         )
-
-    # Extract domain from URL
-    domain = urlparse(url).netloc
 
     # Create a new website record
     new_website = Website(
