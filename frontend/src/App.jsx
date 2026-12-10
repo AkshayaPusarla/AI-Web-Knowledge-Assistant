@@ -310,7 +310,7 @@ export default function App() {
           return <div className="job-tray-item" key={job.id}>
             <span className={"job-dot " + job.status}/><span className="job-tray-name">{label}</span>
             <span className={"job-tray-status " + job.status}>{job.status === "running" ? "Scraping in progress" : job.status === "pending" ? "Queued" : job.status === "completed" ? "Completed" : "Failed"}</span>
-            {activeJob && <JobElapsed job={job}/>}
+            {activeJob && <><JobElapsed job={job}/><span className="job-progress-track" aria-label="Ingestion running"><span/></span></>}
             {job.error_message && <span className="job-error" title={job.error_message}>Details</span>}
             {!activeJob && <button className="job-dismiss-button" aria-label="Remove completed job" title="Remove from activity" onClick={() => setDismissedJobIds((current) => [...current, job.id])}><X size={13}/></button>}
           </div>;
