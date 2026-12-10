@@ -11,6 +11,7 @@ from app.models.website_image import WebsiteImage
 from app.models.product import Product
 from app.models.review import Review
 from app.services.access_manager import access_website, WebsiteAccessError
+from app.services.category_classifier import classify_website_category
 
 
 def _parse_review_date(value):
@@ -583,8 +584,21 @@ def ingest_website(website_id: int, db: Session):
 
         root_content = root_result.get("content") or ""
         website.title = root_result.get("title")
-        website.content_hash = hashlib.sha256(
-            root_content.encode("utf-8")
+
+        # Classification is optional: if Groq is unavailable, keep the last
+        # known category and never fail an otherwise successful ingestion.
+        classification = classify_website_category(
+            url=website.url,
+            title=root_result.get("title"),
+            description=root_result.get("description"),
+            headings=root_result.get("headings") or [],
+            content=root_content,
+        )
+        if classification:
+            website.category = classification["category"]
+            website.category_confidence = classification["confidence"]
+
+        website.content_hash = hashlib.sha256(            root_content.encode("utf-8")
         ).hexdigest()
         website.status = "completed"
         website.last_scraped_at = datetime.now(timezone.utc)
