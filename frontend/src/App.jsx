@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight,
   CircleHelp, ExternalLink, FileText, Filter, Globe2, Image as ImageIcon,
@@ -268,9 +268,10 @@ function AIAssistant({ websites }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [history, setHistory] = useState([]);
-  const [sources, setSources] = useState([]);
+  const [siteHistories, setSiteHistories] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const conversationEndRef = useRef(null);
   const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
 
   useEffect(() => {
@@ -281,12 +282,14 @@ function AIAssistant({ websites }) {
     });
   }, [websites]);
 
+  useEffect(() => {
+    conversationEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [history, loading, error]);
+
   function toggleWebsite(id) {
     setSelectedIds((current) => current.includes(String(id))
       ? current.filter((item) => item !== String(id))
       : [...current, String(id)]);
-    setHistory([]);
-    setSources([]);
     setError("");
   }
 
@@ -294,34 +297,65 @@ function AIAssistant({ websites }) {
     event.preventDefault();
     const question = message.trim();
     if (!question || !selectedWebsites.length || loading) return;
-    const nextHistory = [...history, { role: "user", content: question }];
-    setHistory(nextHistory);
+
+    setHistory((current) => [...current, { role: "user", content: question }]);
     setMessage("");
     setLoading(true);
     setError("");
-    try {
-      const responses = await Promise.all(selectedWebsites.map(async (site) => {
-        const response = await api.chatWebsite(site.id, question, []);
-        return { site, response };
-      }));
-      const answer = responses.map(({ site, response }) =>
-        `**${websiteDisplayName(site)}** ( ${hostOf(site.url)} )\n${response.answer || "No answer was returned for this website."}`
-      ).join("\n\n---\n\n");
-      const combinedSources = responses.flatMap(({ site, response }) =>
-        (response.sources || []).map((source) => ({ ...source, websiteName: websiteDisplayName(site), websiteHost: hostOf(site.url) }))
-      );
-      setHistory([...nextHistory, { role: "assistant", content: answer }]);
-      setSources(combinedSources);
-    } catch (err) {
-      setHistory(history);
-      setMessage(question);
-      setError(err.message || "The assistant couldn't answer right now. Please try again.");
-    } finally {
-      setLoading(false);
+
+    const results = await Promise.allSettled(selectedWebsites.map(async (site) => {
+      const previous = siteHistories[String(site.id)] || [];
+      const response = await api.chatWebsite(site.id, question, previous);
+      return { site, response, previous };
+    }));
+
+    const successful = results.filter((item) => item.status === "fulfilled").map((item) => item.value);
+    const failed = results.filter((item) => item.status === "rejected");
+    const assistantTurn = {
+      role: "assistant",
+      responses: successful.map(({ site, response }) => ({
+        websiteId: site.id,
+        websiteName: websiteDisplayName(site),
+        websiteHost: hostOf(site.url),
+        answer: response.answer || "No answer was returned for this website.",
+        sources: response.sources || [],
+      })),
+    };
+
+    if (successful.length) {
+      setHistory((current) => [...current, assistantTurn]);
+      setSiteHistories((current) => {
+        const next = { ...current };
+        successful.forEach(({ site, response, previous }) => {
+          next[String(site.id)] = [
+            ...previous,
+            { role: "user", content: question },
+            { role: "assistant", content: response.answer || "No answer was returned." },
+          ].slice(-12);
+        });
+        return next;
+      });
     }
+
+    if (failed.length) {
+      const firstError = failed[0].reason;
+      setError(successful.length
+        ? `Some websites could not respond. ${failed.length} of ${selectedWebsites.length} request(s) failed. The available answers are shown below.`
+        : (firstError?.message || "The assistant couldn't answer right now. Please try again."));
+      if (!successful.length) {
+        setHistory((current) => current.slice(0, -1));
+        setMessage(question);
+      }
+    }
+    setLoading(false);
   }
 
-  function startNewChat() { setHistory([]); setSources([]); setError(""); setMessage(""); }
+  function startNewChat() {
+    setHistory([]);
+    setSiteHistories({});
+    setError("");
+    setMessage("");
+  }
 
   return <section className="dashboard ai-page">
     <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><button className="button button-secondary" onClick={startNewChat} disabled={!history.length}>New conversation</button></div>
@@ -345,7 +379,6 @@ function AIAssistant({ websites }) {
                 <span className="ai-option-copy"><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small></span>
               </button>;
             })}
-            {!websites.length && <p className="ai-picker-empty">No websites available yet.</p>}
             <div className="ai-multiselect-footer"><span>{selectedWebsites.length} selected</span><button type="button" onClick={() => setPickerOpen(false)}>Done</button></div>
           </div>}
         </div>
@@ -361,13 +394,23 @@ function AIAssistant({ websites }) {
       <div className="ai-chat-panel">
         <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Website assistant</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "Select websites to begin"}</small></div><span className="ai-grounded-label"><Check size={13}/> Source-grounded</span></div>
         <div className="ai-conversation">
-          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question across your selected websites. Answers are organized by website, with supporting sources.</p></div>}
-          {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}><span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span><div className="ai-message-content"><strong>{item.role === "user" ? "You" : "AI Assistant"}</strong><p>{item.content}</p></div></div>)}
+          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>Ask a question across your selected websites. Each answer includes its own supporting sources.</p></div>}
+          {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
+            <span className="ai-message-avatar">{item.role === "user" ? "You" : <Sparkles size={15}/>}</span>
+            <div className="ai-message-content">
+              <strong>{item.role === "user" ? "You" : "AI Assistant"}</strong>
+              {item.role === "user" ? <p>{item.content}</p> : (item.responses || []).map((response) => <section className="ai-answer-block" key={response.websiteId}>
+                <div className="ai-answer-heading"><strong>{response.websiteName}</strong><span>{response.websiteHost}</span></div>
+                <p>{response.answer}</p>
+                {!!response.sources.length && <div className="ai-sources"><strong>Sources for this answer</strong>{response.sources.map((source, sourceIndex) => <a key={source.url || sourceIndex} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${sourceIndex + 1}`}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+              </section>)}
+            </div>
+          </div>)}
           {loading && <div className="ai-thinking"><span/><span/><span/> Searching {selectedWebsites.length} website{selectedWebsites.length === 1 ? "" : "s"}…</div>}
           {error && <div className="ai-error">{error}</div>}
-          {!!sources.length && <div className="ai-sources"><strong>Sources used</strong>{sources.map((source, index) => <a key={source.url || index} href={source.url || "#"} target={source.url ? "_blank" : undefined} rel="noreferrer"><span>{source.title || source.type || `Source ${index + 1}`} · {source.websiteName}</span>{source.excerpt && <small>{source.excerpt}</small>}{source.url && <ExternalLink size={13}/>}</a>)}</div>}
+          <div ref={conversationEndRef}/>
         </div>
-        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Select at least one website first…"} rows={2} disabled={!selectedWebsites.length || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsites.length || loading}><Send size={16}/> Send</button><small>AI answers are generated separately for each selected website. Review the linked sources for details.</small></form>
+        <form className="ai-composer" onSubmit={sendMessage}><textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Select at least one website first…"} rows={2} disabled={!selectedWebsites.length || loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || !selectedWebsites.length || loading}><Send size={16}/> Send</button><small>Follow-up questions retain separate context for each selected website. Sources stay with their answers.</small></form>
       </div>
     </div>
   </section>;
