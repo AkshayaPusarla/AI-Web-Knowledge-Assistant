@@ -15,6 +15,7 @@ async function request(path, options = {}) {
 
 export const api = {
   getWebsites: () => request("/websites/"),
+  seedDemoGolfVenues: () => request("/websites/demo-golf/seed-venues", { method: "POST" }),
   classifyExistingWebsites: () => request("/websites/classify-existing", { method: "POST" }),
   getPages: (id) => request(`/websites/${id}/pages`),
   getImages: (id) => request(`/websites/${id}/images`),
