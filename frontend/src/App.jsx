@@ -144,6 +144,10 @@ const DEMO_GOLF_PHOTOS = {
   "copper-canyon": "https://images.unsplash.com/photo-1742498626081-a64f9677f468?auto=format&fit=crop&w=1600&q=85"
 };
 
+function isDemoGolfSite(site) {
+  try { return new URL(site.url).pathname.startsWith("/demo-golf/"); } catch { return false; }
+}
+
 function demoGalleryImages(site) {
   try {
     const parsed = new URL(site.url);
@@ -180,7 +184,7 @@ function nearbyPlacesSnippet(site) {
 function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
   const [imageIndex, setImageIndex] = useState(0);
   const storedImages = imageCandidates(site);
-  const candidates = storedImages.length ? storedImages : demoGalleryImages(site);
+  const candidates = isDemoGolfSite(site) ? demoGalleryImages(site) : (storedImages.length ? storedImages : demoGalleryImages(site));
   const image = candidates[imageIndex]?.image_url;
   const rating = averageRating(site.reviews);
   const rawCategory = String(site.category || "").toLowerCase();
@@ -234,7 +238,7 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
   const tabs = ["Overview", "Scraped Content", "Products / Venues", "Reviews", "Pages", "Images"];
   const rating = averageRating(site.reviews);
   const storedImages = cleanImages(site.images);
-  const images = storedImages.length ? storedImages : demoGalleryImages(site);
+  const images = isDemoGolfSite(site) ? demoGalleryImages(site) : (storedImages.length ? storedImages : demoGalleryImages(site));
   const pageContent = (site.pages || []).filter((page) => page.content && page.content.trim());
   return (
     <section className="detail-page">
