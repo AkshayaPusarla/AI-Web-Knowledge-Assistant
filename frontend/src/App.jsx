@@ -129,18 +129,41 @@ function safeDate(value) {
   return Number.isNaN(date.getTime()) ? "Not available" : date.toLocaleString();
 }
 
+const DEMO_GOLF_PHOTOS = {
+  "fairway-escape": "https://images.unsplash.com/photo-1671904942522-8e2a0dbb709f?auto=format&fit=crop&w=1600&q=85",
+  "green-valley": "https://images.unsplash.com/photo-1724280984306-e94ad29d092a?auto=format&fit=crop&w=1600&q=85",
+  "eagle-ridge": "https://images.unsplash.com/photo-1699394426296-9c549c27fcaf?auto=format&fit=crop&w=1600&q=85",
+  "sunrise-links": "https://images.unsplash.com/photo-1742498626135-67a7d3501eff?auto=format&fit=crop&w=1600&q=85",
+  "royal-oaks": "https://images.unsplash.com/photo-1722452848316-c6c26ebeeb09?auto=format&fit=crop&w=1600&q=85",
+  "birdie-bay": "https://images.unsplash.com/photo-1677138055562-483b824b6348?auto=format&fit=crop&w=1600&q=85",
+  "pinecrest": "https://images.unsplash.com/photo-1768659117444-31950a4b7894?auto=format&fit=crop&w=1600&q=85",
+  "desert-flag": "https://images.unsplash.com/photo-1716464968470-c2162dd998e4?auto=format&fit=crop&w=1600&q=85",
+  "riverbend": "https://images.unsplash.com/photo-1687730824562-bcee4645bd15?auto=format&fit=crop&w=1600&q=85",
+  "blue-heron": "https://images.unsplash.com/photo-1739558454008-ee884bde6bc9?auto=format&fit=crop&w=1600&q=85",
+  "meadowbrook": "https://images.unsplash.com/photo-1783095260961-b85d8cee49ef?auto=format&fit=crop&w=1600&q=85",
+  "copper-canyon": "https://images.unsplash.com/photo-1742498626081-a64f9677f468?auto=format&fit=crop&w=1600&q=85"
+};
+
 function demoGalleryImages(site) {
   try {
     const parsed = new URL(site.url);
     const match = parsed.pathname.match(/^\/demo-golf\/([^/]+)/i);
     if (!match) return [];
-    const base = parsed.origin;
-    const slug = match[1];
-    return [0, 1, 2, 3].map((variant) => ({
-      image_url: `${base}/demo-golf/assets/${slug}-${variant === 0 ? "hero" : variant}.svg`,
-      alt_text: `Golf course view ${variant || "hero"}`,
-      caption: "Demo course gallery",
-    }));
+    const slug = match[1].toLowerCase();
+    const hero = DEMO_GOLF_PHOTOS[slug];
+    if (!hero) return [];
+    const additional = Object.entries(DEMO_GOLF_PHOTOS)
+      .filter(([key]) => key !== slug)
+      .slice(0, 3)
+      .map(([, image_url], index) => ({
+        image_url,
+        alt_text: `Representative golf course photograph ${index + 2}`,
+        caption: "Representative golf photography · Unsplash",
+      }));
+    return [
+      { image_url: hero, alt_text: `Representative golf course photography for ${websiteDisplayName(site)}`, caption: "Representative golf photography · Unsplash" },
+      ...additional,
+    ];
   } catch { return []; }
 }
 
@@ -217,7 +240,10 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
     <section className="detail-page">
       <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back to Websites</button>
       <div className="detail-hero">
-        <div className="detail-hero-placeholder detail-brand-banner"><Globe2 size={42}/><span>{websiteDisplayName(site)}</span></div>
+        <div className="detail-hero-placeholder detail-brand-banner">
+          {images[0]?.image_url ? <img src={images[0].image_url} alt={`Representative golf course for ${websiteDisplayName(site)}`} onError={(event) => { event.currentTarget.style.display = "none"; }}/> : <Globe2 size={42}/>}
+          <span>{websiteDisplayName(site)}</span>
+        </div>
         <div className="detail-heading">
           <div>
             <span className="eyebrow">WEBSITE PROFILE</span>
