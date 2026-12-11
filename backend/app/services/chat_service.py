@@ -476,8 +476,8 @@ def retrieve_website_knowledge(
     # Catalogue/comparison questions require a complete inventory from each
     # selected website, rather than a narrow lexical match against generic words.
     is_catalogue_question = bool(re.search(
-        r"\\b(?:compare|list|show|summari[sz]e|describe|what)\\b.{0,100}\\b(?:products?|services?|venues?|facilities|offerings|courses?)\\b"
-        r"|\\b(?:products?|services?|venues?|offerings)\\b.{0,100}\\b(?:compare|offer|provide|available|each|these websites|selected websites)\\b",
+        r"\b(?:compare|list|show|summari[sz]e|describe|what)\b.{0,100}\b(?:products?|services?|venues?|facilities|offerings|courses?)\b"
+        r"|\b(?:products?|services?|venues?|offerings)\b.{0,100}\b(?:compare|offer|provide|available|each|these websites|selected websites)\b",
         question or "",
         re.IGNORECASE,
     ))
