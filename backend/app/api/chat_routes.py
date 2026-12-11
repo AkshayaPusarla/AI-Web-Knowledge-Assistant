@@ -168,7 +168,7 @@ def compare_selected_websites_endpoint(
                 query_plan=_fallback_query_plan(request.message),
             )
             website_name = website.title or website.domain or website.url
-            evidence_text = "\\n".join(
+            evidence_text = "\n".join(
                 f"- [{item.get('type', 'page')}] {item.get('title') or 'Untitled'}: "
                 f"{item.get('text') or item.get('excerpt') or ''}"
                 for item in knowledge
