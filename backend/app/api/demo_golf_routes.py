@@ -26,6 +26,57 @@ SITES = [
     {"slug":"copper-canyon","name":"Copper Canyon Golf Resort","city":"Nashik","state":"Maharashtra","course":"Copper Canyon Valley Course","holes":9,"par":36,"price":1700,"rating":4.1,"reviews":16,"feature":"A scenic nine-hole option with beginner packages and equipment rental.","cleanliness":7.8,"cleanliness_note":"Course is playable and scenic; washrooms and rental storage need more frequent cleaning.","facilities":["Nine-hole valley course","Beginner packages","Club rental","Putting green","Small cafe","Changing rooms"],"nearest":[("Nashik Road Railway Station","13 km"),("Nashik Airport","24 km"),("Valley View Inn","2 km")],"availability":"Usually easy to book, with the most choice on weekday afternoons.","slots":[("06:40 AM",1700,"Available"),("08:30 AM",1800,"Available"),("12:40 PM",1500,"Available"),("03:20 PM",1600,"Available")],"cancellation":"Full refund up to 12 hours before play; 50% refund within 12 hours; no refund for no-shows.","reviews_data":[("Omkar Patil",4,"Affordable beginner course with nice valley scenery."),("Priti Deshmukh",4,"Easy booking and helpful rental staff."),("Sameer Kulkarni",3,"Good value, but washrooms need better cleaning."),("Asha Rao",2,"Basic facilities and limited food options.")]},
 ]
 
+PHOTO_URLS = {
+    "fairway-escape": [
+        "https://images.unsplash.com/photo-1671904942522-8e2a0dbb709f?auto=format&fit=crop&w=1600&q=85",
+        "Robert Ruggiero · Unsplash"
+    ],
+    "green-valley": [
+        "https://images.unsplash.com/photo-1724280984306-e94ad29d092a?auto=format&fit=crop&w=1600&q=85",
+        "Logan Voss · Unsplash"
+    ],
+    "eagle-ridge": [
+        "https://images.unsplash.com/photo-1699394426296-9c549c27fcaf?auto=format&fit=crop&w=1600&q=85",
+        "Cristina Anne Costello · Unsplash"
+    ],
+    "sunrise-links": [
+        "https://images.unsplash.com/photo-1742498626135-67a7d3501eff?auto=format&fit=crop&w=1600&q=85",
+        "Keith Tanner · Unsplash"
+    ],
+    "royal-oaks": [
+        "https://images.unsplash.com/photo-1722452848316-c6c26ebeeb09?auto=format&fit=crop&w=1600&q=85",
+        "Maksim Shutov · Unsplash"
+    ],
+    "birdie-bay": [
+        "https://images.unsplash.com/photo-1677138055562-483b824b6348?auto=format&fit=crop&w=1600&q=85",
+        "Frugal Flyer · Unsplash"
+    ],
+    "pinecrest": [
+        "https://images.unsplash.com/photo-1768659117444-31950a4b7894?auto=format&fit=crop&w=1600&q=85",
+        "You Le · Unsplash"
+    ],
+    "desert-flag": [
+        "https://images.unsplash.com/photo-1716464968470-c2162dd998e4?auto=format&fit=crop&w=1600&q=85",
+        "Tom Schaeffer · Unsplash"
+    ],
+    "riverbend": [
+        "https://images.unsplash.com/photo-1687730824562-bcee4645bd15?auto=format&fit=crop&w=1600&q=85",
+        "Steven Van Elk · Unsplash"
+    ],
+    "blue-heron": [
+        "https://images.unsplash.com/photo-1739558454008-ee884bde6bc9?auto=format&fit=crop&w=1600&q=85",
+        "Caleb Bennetts · Unsplash"
+    ],
+    "meadowbrook": [
+        "https://images.unsplash.com/photo-1783095260961-b85d8cee49ef?auto=format&fit=crop&w=1600&q=85",
+        "Joseph Malone · Unsplash"
+    ],
+    "copper-canyon": [
+        "https://images.unsplash.com/photo-1742498626081-a64f9677f468?auto=format&fit=crop&w=1600&q=85",
+        "Keith Tanner · Unsplash"
+    ]
+}
+
 REVIEW_TEXTS = [
     ("Ananya Rao", 5, "The fairways were in lovely condition and the staff made check-in easy."),
     ("Rohan Mehta", 4, "Good pace of play and helpful caddies. The practice area was a bonus."),
@@ -91,7 +142,8 @@ def _page(site: dict, page: str) -> str:
     </style></head><body><header><h1>{name}</h1><p>{title} · {city}, India</p><span class="pill">Fictional demo website — test data only</span></header>
     <nav>{nav}</nav><main>"""
     footer = f"""</main><footer>© 2026 {name} · Fictional demo data for VenueInsight AI testing.</footer></body></html>"""
-    hero = f'<section class="hero"><img src="/demo-golf/assets/{slug}-hero.svg" alt="Illustrated golf course at {name}"><div class="pad"><h2>{title}</h2><p>{feature}</p></div></section>'
+    hero_image = PHOTO_URLS[slug][0]
+    hero = f'<section class="hero"><img src="{hero_image}" alt="Representative photographic golf-course landscape for {name}"><div class="pad"><h2>{title}</h2><p>{feature}</p><small>Representative course photography · Unsplash</small></div></section>'
     if page in ("", "index.html"):
         body = hero + f"""<section class="grid">
         <article><h2>Course at a glance</h2><p>{site['holes']} holes · Par {site['par']} · {city}</p></article>
@@ -109,7 +161,7 @@ def _page(site: dict, page: str) -> str:
     elif page == "reviews.html":
         body = hero + f'<section class="panel"><h2>Player reviews</h2><p>Sample feedback from fictional golfers. Aggregate score: {site["rating"]}/5 based on {site["reviews"]} demo reviews. Review themes are intentionally different across demo clubs.</p>{reviews}</section>'
     elif page == "gallery.html":
-        body = hero + '<section class="panel"><h2>Course gallery</h2><div class="grid">' + "".join(f'<article><img style="width:100%;border-radius:8px" src="/demo-golf/assets/{slug}-{i}.svg" alt="Golf course view {i} at {name}"><p>Course view {i}</p></article>' for i in range(1,4)) + '</div></section>'
+        body = hero + '<section class="panel"><h2>Course gallery</h2><div class="grid">' + "".join(f'<article><img style="width:100%;height:190px;object-fit:cover;border-radius:8px" src="{image_url}" alt="Golf course photograph {i} for {name}"><p>Course photograph {i}</p></article>' for i, image_url in enumerate([PHOTO_URLS[slug][0], PHOTO_URLS["eagle-ridge"][0], PHOTO_URLS["royal-oaks"][0]], start=1)) + '</div><p><small>Representative photography. Images do not depict the fictional demo club itself.</small></p></section>'
     elif page == "about.html":
         body = hero + f'<section class="panel"><h2>About the club</h2><p>{name} is a fictional golf destination created for website-ingestion and AI-chat testing. Our sample team supports golfers of different experience levels.</p><h3>Contact</h3><p>Email: hello@{slug}.demo.test</p><p>Phone: +91 90000 12345 (fictional)</p><p>Location: {city}, {escape(site["state"])}, India (fictional listing)</p></section>'
     elif page == "faq.html":
