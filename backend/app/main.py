@@ -6,6 +6,7 @@ from app.api.website_routes import router as website_router
 from app.api.access_log_routes import router as access_log_router
 from app.api.chat_routes import router as chat_router
 from app.api.product_routes import router as product_router
+from app.api.demo_golf_routes import router as demo_golf_router
 
 import app.models
 from app.models.website_access_log import WebsiteAccessLog
@@ -56,6 +57,7 @@ app.include_router(website_router)
 app.include_router(access_log_router)
 app.include_router(chat_router)
 app.include_router(product_router)
+app.include_router(demo_golf_router)
 
 
 @app.get("/")
