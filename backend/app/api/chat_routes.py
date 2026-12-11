@@ -10,7 +10,11 @@ from app.schemas.chat_schema import (
     WebsiteChatRequest, WebsiteChatResponse,
     WebsiteComparisonRequest, WebsiteComparisonResponse,
 )
-from app.services.chat_service import chat_with_website
+from app.services.chat_service import (
+    _fallback_query_plan,
+    retrieve_website_knowledge,
+    chat_with_website,
+)
 from app.models.website import Website
 
 
@@ -153,31 +157,55 @@ def compare_selected_websites_endpoint(
     combined_sources = []
     for website_id in website_ids:
         website = websites[website_id]
-        history = [
-            item.model_dump()
-            for item in request.histories.get(str(website_id), [])
-        ]
         try:
-            result = chat_with_website(
+            # Comparisons use one deterministic query plan shared by every
+            # selected site. Retrieve saved SQLite evidence directly; do not
+            # call the per-website AI planner or generate an AI answer per site.
+            knowledge = retrieve_website_knowledge(
                 db=db,
                 website_id=website_id,
                 question=request.message,
-                history=history,
+                query_plan=_fallback_query_plan(request.message),
+            )
+            website_name = website.title or website.domain or website.url
+            evidence_text = "\\n".join(
+                f"- [{item.get('type', 'page')}] {item.get('title') or 'Untitled'}: "
+                f"{item.get('text') or item.get('excerpt') or ''}"
+                for item in knowledge
             )
             website_results.append({
                 "website_id": website_id,
-                "website_name": website.title or website.domain or website.url,
+                "website_name": website_name,
                 "website_url": website.url,
-                "answer": result["answer"],
-                "retrieved_items": result["retrieved_items"],
+                "answer": evidence_text or "No matching saved evidence was found for this question.",
+                "retrieved_items": len(knowledge),
                 "error": None,
             })
-            for source in result.get("sources", []):
+            seen_site_sources = set()
+            for item in knowledge:
+                url = item.get("url")
+                source_key = (
+                    (item.get("type"), item.get("source_id"))
+                    if item.get("type") == "review"
+                    else (item.get("type"), url)
+                )
+                if not url or source_key in seen_site_sources:
+                    continue
+                seen_site_sources.add(source_key)
                 combined_sources.append({
                     "website_id": website_id,
-                    "website_name": website.title or website.domain or website.url,
+                    "website_name": website_name,
                     "website_url": website.url,
-                    **source,
+                    "type": item.get("type"),
+                    "title": item.get("title"),
+                    "url": url,
+                    "excerpt": item.get("excerpt"),
+                    "matched_fields": item.get("matched_fields", []),
+                    **(
+                        {"review_id": item["source_id"]}
+                        if item.get("type") == "review" and item.get("source_id") is not None
+                        else {}
+                    ),
                 })
         except (ValueError, RuntimeError, APITimeoutError, APIConnectionError, APIStatusError) as error:
             # One unavailable website must not crash the entire comparison.
