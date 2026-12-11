@@ -3,6 +3,8 @@ from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
+import httpx
+
 from app.database.database import get_db, SessionLocal
 from app.models.website import Website
 from app.models.ingestion_job import IngestionJob
@@ -150,6 +152,71 @@ def deduplicate_websites(db: Session = Depends(get_db)):
             status_code=500,
             detail="Website deduplication failed. No changes were committed.",
         )
+
+
+@router.post("/validate-url")
+def validate_website_url(url: str = Query(..., min_length=8, max_length=2048)):
+    """
+    Check that a submitted homepage responds with an HTML page before it is
+    registered. This is a lightweight availability check, not a scrape.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="Enter a complete website URL beginning with https:// or http://.")
+
+    try:
+        with httpx.Client(
+            timeout=httpx.Timeout(12.0),
+            follow_redirects=True,
+            max_redirects=5,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; VenueInsightAI/1.0)",
+                "Accept": "text/html,application/xhtml+xml",
+            },
+        ) as client:
+            response = client.get(url)
+
+        if response.status_code in (401, 403, 429):
+            raise HTTPException(
+                status_code=422,
+                detail=f"The website responded with HTTP {response.status_code} and restricts automated access. It was not added.",
+            )
+        if response.status_code == 404:
+            raise HTTPException(status_code=422, detail="This webpage was not found (HTTP 404). Check the URL.")
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The website could not be validated (HTTP {response.status_code}).",
+            )
+
+        content_type = response.headers.get("content-type", "").lower()
+        if "text/html" not in content_type and "application/xhtml+xml" not in content_type:
+            raise HTTPException(
+                status_code=422,
+                detail="The URL responded, but it did not return an HTML webpage.",
+            )
+
+        title = None
+        try:
+            from bs4 import BeautifulSoup
+            title = BeautifulSoup(response.text[:200000], "html.parser").title
+            title = title.get_text(" ", strip=True) if title else None
+        except Exception:
+            title = None
+
+        return {
+            "valid": True,
+            "url": str(response.url),
+            "status_code": response.status_code,
+            "title": title,
+            "message": "Website is reachable and returned an HTML page.",
+        }
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=422, detail="The website took too long to respond. Check the URL and try again.")
+    except httpx.RequestError:
+        raise HTTPException(status_code=422, detail="The website could not be reached. Check the domain or your internet connection.")
 
 
 @router.post(
