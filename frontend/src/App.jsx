@@ -334,7 +334,7 @@ function AddWebsite({ onCreated, onCancel }) {
     event.preventDefault();
     setError("");
     setResults([]);
-    const entries = urlsText.split(/[\\n,;]+/).map((item) => item.trim()).filter(Boolean);
+    const entries = urlsText.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
     if (!entries.length) {
       setError("Enter at least one website URL.");
       return;
@@ -396,13 +396,13 @@ function AddWebsite({ onCreated, onCancel }) {
     }
   }
 
-  const validCount = urlsText.split(/[\\n,;]+/).map((item) => item.trim()).filter(Boolean).length;
+  const validCount = urlsText.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean).length;
   return <section className="add-page">
     <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add Websites</h1><p>Add several website URLs at once. Each website will be registered and scraped in the background.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
     <div className="add-layout">
       <form className="add-form" onSubmit={submit}>
         <label htmlFor="website-urls">Website URLs <span>*</span></label>
-        <textarea id="website-urls" className="website-bulk-input" rows={7} required placeholder={"https://www.example.com\\nhttps://www.another-site.com\\nhttps://www.third-site.com"} value={urlsText} onChange={(event) => setUrlsText(event.target.value)} disabled={busy}/>
+        <textarea id="website-urls" className="website-bulk-input" rows={7} required placeholder={"https://www.example.com\nhttps://www.another-site.com\nhttps://www.third-site.com"} value={urlsText} onChange={(event) => setUrlsText(event.target.value)} disabled={busy}/>
         <div className="form-note">Enter one URL per line (commas and semicolons are also supported). Duplicate URLs are ignored. Each valid website is added separately, and its ingestion runs in the background.</div>
         <div className="bulk-count">{validCount} URL{validCount === 1 ? "" : "s"} entered</div>
         {error && <div className="error-message">{error}</div>}
