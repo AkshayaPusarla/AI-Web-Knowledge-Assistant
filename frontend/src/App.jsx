@@ -800,7 +800,7 @@ function AIAssistant({ websites }) {
       <div className="ai-chat-panel">
         <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
         <div className="ai-conversation">
-          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>What would you like to know?</h2><p>{selectedWebsites.length ? "Ask a question across your selected websites. Each answer includes its own supporting sources." : "Ask me anything. You can chat without selecting a website, or select websites for source-based answers."}</p></div>}
+          {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>Hi! I'm Cookie 👋</h2><p>How can I help you today?</p><small>{selectedWebsites.length ? `I'm ready to help using your ${selectedWebsites.length} selected knowledge sources.` : "Ask me anything, or select websites when you want answers grounded in their scraped content."}</small></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
             <span className="ai-message-avatar">{item.role === "user" ? "U" : <Sparkles size={15}/>}</span>
             <div className="ai-message-content">
