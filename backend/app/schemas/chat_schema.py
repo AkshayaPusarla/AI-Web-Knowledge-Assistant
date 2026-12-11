@@ -46,6 +46,7 @@ class WebsiteComparisonRequest(BaseModel):
     website_ids: list[int] = Field(min_length=2, max_length=10)
     message: str = Field(min_length=1, max_length=4000)
     histories: dict[str, list[ChatMessage]] = Field(default_factory=dict)
+    conversation_history: list[ChatMessage] = Field(default_factory=list, max_length=12)
 
     @field_validator("message")
     @classmethod
