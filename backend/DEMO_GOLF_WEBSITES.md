@@ -52,3 +52,32 @@ The backend's `/robots.txt` explicitly allows the `/demo-golf/` paths for this l
 - Compare the course details and green fees across two selected demo websites.
 
 If a page, image, product/venue record or review is not extracted, inspect the corresponding ingestion job and saved page data. Do not assume the UI's page count alone proves every content type was extracted.
+
+## Comparison data now included on every demo site
+
+The 12 clubs deliberately have different profiles and trade-offs. Each has its own:
+- Green fee and four tee-time slots with differing prices and availability statuses.
+- City/state and nearby landmarks or transport hubs with approximate distances.
+- Hole count and par (18-hole and 9-hole courses are represented).
+- Aggregate rating, review count and four distinct written sample reviews.
+- Cleanliness score out of 10 plus a site-specific cleanliness note.
+- Facility list (for example, driving range, clubhouse, academy, rental clubs, resort stay).
+- Overall availability guidance and a distinct cancellation policy.
+- One hero image and three gallery images, all served locally as SVG illustrations with descriptive alt text.
+
+The data is intentionally varied so that comparisons have meaningful winners and trade-offs. For example, the cheapest club is not also the highest-rated or cleanest club. Nearest-place distances are illustrative demo distances, not live routing estimates.
+
+## Comparison prompts for Cookie
+
+- Compare all clubs by green fee, rating and cleanliness.
+- Which club has the lowest price for an 18-hole round?
+- Which club has the highest cleanliness score? What does its review feedback say?
+- Find 9-hole courses with available afternoon tee times.
+- Which club is nearest to its listed airport or railway station?
+- Compare cancellation policies for Fairway Escape and Royal Oaks.
+- Which course has the most facilities?
+- Which courses have limited morning availability?
+- Compare the review strengths and complaints for Birdie Bay and Copper Canyon.
+- Recommend a course balancing price, cleanliness, rating and availability. Explain the trade-offs.
+
+All values remain fictional. Do not present these demo distances, slots, prices, ratings or reviews as live commercial information.
