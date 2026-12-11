@@ -1326,3 +1326,58 @@ class ChatServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_catalogue_comparison_retrieves_all_saved_venues_despite_generic_query_plan(self):
+        for name, price in [
+            ("Championship Course", "₹4,500"),
+            ("Executive 9-Hole Course", "₹2,000"),
+            ("Golf Academy & Practice Centre", "₹1,500"),
+        ]:
+            self.db.add(Product(
+                website_id=self.website.id,
+                title=name,
+                product_url=f"https://example.test/{name.lower().replace(' ', '-')}",
+                price=price,
+                description=f"{name} with golf facilities and booking information.",
+                availability="Afternoon slots available",
+            ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/",
+            title="Golf club home",
+            content="Welcome to our golf club. Explore our courses, facilities, tee times and services.",
+        ))
+        self.db.add(ScrapedPage(
+            website_id=self.website.id,
+            page_url="https://example.test/courses",
+            title="Golf courses and venues",
+            content="Championship Course, Executive 9-Hole Course, Golf Academy & Practice Centre.",
+        ))
+        self.db.commit()
+
+        # Simulate the LLM planner returning generic entities/fields that
+        # previously caused all venue records to be filtered out.
+        plan = {
+            "intent": "general",
+            "entities": ["products", "services", "venues", "websites"],
+            "keywords": ["compare", "products", "services", "venues"],
+            "semantic_terms": ["offerings", "courses", "facilities"],
+            "requested_fields": ["description", "category"],
+        }
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "Compare the products, services or venues offered by these websites.",
+            query_plan=plan,
+        )
+
+        product_results = [item for item in results if item["type"] == "product"]
+        self.assertEqual(
+            {item["title"] for item in product_results},
+            {
+                "Championship Course",
+                "Executive 9-Hole Course",
+                "Golf Academy & Practice Centre",
+            },
+        )
