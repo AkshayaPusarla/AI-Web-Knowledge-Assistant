@@ -473,7 +473,15 @@ def retrieve_website_knowledge(
         }
 
     plan = query_plan or _fallback_query_plan(question)
-    is_broad_site_question = bool(re.search(
+    # Catalogue/comparison questions require a complete inventory from each
+    # selected website, rather than a narrow lexical match against generic words.
+    is_catalogue_question = bool(re.search(
+        r"\\b(?:compare|list|show|summari[sz]e|describe|what)\\b.{0,100}\\b(?:products?|services?|venues?|facilities|offerings|courses?)\\b"
+        r"|\\b(?:products?|services?|venues?|offerings)\\b.{0,100}\\b(?:compare|offer|provide|available|each|these websites|selected websites)\\b",
+        question or "",
+        re.IGNORECASE,
+    ))
+    is_broad_site_question = is_catalogue_question or bool(re.search(
         r"\b(?:"
         r"tell me about|"
         r"about this website|"
@@ -508,7 +516,11 @@ def retrieve_website_knowledge(
         Review.website_id == website_id
     ).all()
 
-    matched_products = _detect_product_entities(question, products, plan)
+    matched_products = (
+        []
+        if is_catalogue_question
+        else _detect_product_entities(question, products, plan)
+    )
 
     # If the user explicitly names an entity and asks for product information,
     # do not fall back to unrelated products or category pages when that entity
