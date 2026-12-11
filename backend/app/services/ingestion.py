@@ -509,6 +509,12 @@ def ingest_website(website_id: int, db: Session):
                 db=db,
             )
 
+            # Persist product cards discovered on category/listing pages even
+            # when opening every product detail page is not possible. Detail
+            # page metadata later enriches the same product URL during upsert.
+            listing_products = page_result.get("products") or []
+            all_product_details.extend(listing_products)
+
             product_details = page_result.get("product_details") or []
             all_product_details.extend(product_details)
 
