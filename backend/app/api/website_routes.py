@@ -31,7 +31,15 @@ router = APIRouter(
 
 
 def _normalised_website_host(value: str | None) -> str:
-    host = (urlparse(value or "").hostname or "").lower().removeprefix("www.")
+    parsed = urlparse(value or "")
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+
+    # Each locally hosted golf demo is an independent knowledge source even
+    # though the demo sites share the same FastAPI host and port.
+    path_parts = [part for part in parsed.path.split("/") if part]
+    if len(path_parts) >= 2 and path_parts[0] == "demo-golf":
+        return f"{host}/demo-golf/{path_parts[1]}"
+
     return host
 
 
