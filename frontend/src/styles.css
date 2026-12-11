@@ -1476,3 +1476,87 @@ button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
   .add-page-redesigned .form-actions { flex-wrap: wrap; }
   .add-page-redesigned .form-actions button { flex: 1; }
 }
+
+
+/* Venue discovery, visible scraped content and fixed-size website pagination */
+.venue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 12px 0 2px;
+  color: #607681;
+  font-size: 11px;
+}
+.venue-facts span { display: inline-flex; gap: 4px; align-items: center; }
+.venue-facts strong { color: #286873; font-weight: 700; }
+.website-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 24px 0 8px;
+  padding: 14px 16px;
+  border: 1px solid #d9e5e8;
+  border-radius: 12px;
+  background: #fff;
+  color: #607681;
+  font-size: 12px;
+}
+.website-pagination > div { display: flex; align-items: center; gap: 12px; }
+.website-pagination strong { color: #263b48; font-size: 12px; }
+.website-pagination button {
+  border: 1px solid #d5e2e5;
+  border-radius: 8px;
+  background: #f5f9f9;
+  color: #286873;
+  padding: 8px 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.website-pagination button:disabled { opacity: .4; cursor: not-allowed; }
+.scraped-content-list { display: grid; gap: 16px; }
+.scraped-content-card {
+  padding: 20px;
+  border: 1px solid #d9e5e8;
+  border-radius: 12px;
+  background: #fff;
+}
+.scraped-content-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.scraped-content-heading h3 { margin: 5px 0 0; color: #263b48; font-size: 16px; }
+.scraped-content-heading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #397f89;
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.scraped-content-card > p {
+  margin: 0;
+  color: #526975;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.scraped-headings { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.scraped-headings span {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #edf5f5;
+  color: #315f68;
+  font-size: 11px;
+}
+.gallery-grid img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; }
+@media (max-width: 620px) {
+  .website-pagination { align-items: flex-start; flex-direction: column; }
+  .website-pagination > div { width: 100%; justify-content: space-between; }
+  .scraped-content-heading { flex-direction: column; }
+}
