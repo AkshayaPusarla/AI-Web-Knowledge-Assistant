@@ -20,6 +20,7 @@ export const api = {
   getImages: (id) => request(`/websites/${id}/images`),
   getProducts: (id) => request(`/websites/${id}/products?limit=100&offset=0`),
   getReviews: (id) => request(`/websites/${id}/reviews?limit=100&offset=0`),
+  validateWebsite: (url) => request(`/websites/validate-url?url=${encodeURIComponent(url)}`, { method: "POST" }),
   addWebsite: (url) => request("/websites/", {
     method: "POST",
     body: JSON.stringify({ url }),
