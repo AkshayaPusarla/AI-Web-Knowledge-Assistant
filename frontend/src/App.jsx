@@ -188,7 +188,7 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
   const status = statusLabel(site.status);
   const contentPreview = scrapedText(site);
   const nearbyPlaces = nearbyPlacesSnippet(site);
-  const venueCount = site.products.length || (site.pages.length ? 1 : 0);
+  const venueCount = site.products.length;
   return (
     <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
       <div className="card-cover">
@@ -260,7 +260,7 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
       </div>
       <div className="metric-grid">
         <Metric icon={FileText} label="Pages" value={site.pages.length}/>
-        <Metric icon={Package} label="Venues" value={site.products.length || (site.pages.length ? 1 : 0)}/>
+        <Metric icon={Package} label="Venues" value={site.products.length}/>
         <Metric icon={MessageSquare} label="Reviews" value={site.reviewCount}/>
         <Metric icon={Star} label="Average rating" value={rating ? rating.toFixed(1) : "—"}/>
       </div>
@@ -278,7 +278,23 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
           </article>)}
           {!pageContent.length && <EmptyState icon={FileText} title="No extracted text available" text="Run ingestion again to collect page content. The content will appear here after it is saved."/>}
         </div>}
-        {tab === "Products / Venues" && <div className="table-wrap"><table><thead><tr><th>Name</th><th>Price</th><th>Rating</th><th>Availability</th><th>Source</th></tr></thead><tbody>{site.products.map((item) => <tr key={item.id}><td><strong>{item.title}</strong></td><td>{item.price || "—"}</td><td>{item.rating || "—"}</td><td>{item.availability || "—"}</td><td><a href={item.product_url} target="_blank" rel="noreferrer">Open <ExternalLink size={12}/></a></td></tr>)}</tbody></table>{!site.products.length && <EmptyState icon={Package} title="No products or venues found" text="The scraper has not stored product records for this website yet."/>}</div>}
+        {tab === "Products / Venues" && <div className="venue-list-grid">
+          {site.products.map((item) => <article className="venue-list-card" key={item.id}>
+            {item.image_url && <img src={item.image_url} alt={item.title} loading="lazy"/>}
+            <div className="venue-list-body">
+              <span className="eyebrow">VENUE LISTING</span>
+              <h3>{item.title}</h3>
+              <p>{item.description || "Venue details collected from the website."}</p>
+              <div className="venue-list-facts">
+                <span><strong>Price</strong>{item.price || "—"}</span>
+                <span><strong>Rating</strong>{item.rating || "—"}</span>
+                <span><strong>Availability</strong>{item.availability || "—"}</span>
+              </div>
+              <a href={item.product_url} target="_blank" rel="noreferrer">View venue source <ExternalLink size={13}/></a>
+            </div>
+          </article>)}
+          {!site.products.length && <EmptyState icon={Package} title="No venue listings found" text="Re-ingest this demo golf website to populate the sample venue listings."/>}
+        </div>}
         {tab === "Reviews" && <div className="review-list">{site.reviews.map((item) => <div className="review-row" key={item.id}><div className="review-avatar">{(item.reviewer_name || "A").slice(0,1).toUpperCase()}</div><div className="review-main"><strong>{item.reviewer_name || "Reviewer"}</strong><span className="review-stars">{item.rating ? `★ ${item.rating}` : "Rating not provided"}</span><p>{item.review_text}</p><small>{item.source_url || site.url}</small></div></div>)}{!site.reviews.length && <EmptyState icon={MessageSquare} title="No reviews collected" text="Individual reviews will appear here when the website provides them."/>}</div>}
         {tab === "Pages" && <div className="table-wrap"><table><thead><tr><th>Page title</th><th>URL</th><th>Scraped</th></tr></thead><tbody>{site.pages.map((item) => <tr key={item.id}><td><strong>{item.title || "Untitled page"}</strong></td><td><a href={item.page_url} target="_blank" rel="noreferrer">Open page <ExternalLink size={12}/></a></td><td>{safeDate(item.scraped_at)}</td></tr>)}</tbody></table>{!site.pages.length && <EmptyState icon={FileText} title="No pages collected" text="Scraped pages will appear here."/>}</div>}
         {tab === "Images" && <div className="gallery-grid">{images.map((item) => <a href={item.image_url} target="_blank" rel="noreferrer" key={item.id || item.image_url}><img src={item.image_url} alt={item.alt_text || "Scraped website image"}/><span>{item.alt_text || item.caption || "Website image"}</span></a>)}{!images.length && <EmptyState icon={ImageIcon} title="No images collected" text="Images will appear here after ingestion."/>}</div>}
