@@ -36,7 +36,12 @@ def seed_demo_golf_venues(db: Session = Depends(get_db)):
             ).all()
         }
 
-        photo = PHOTO_URLS[site["slug"]][0]
+        photo_keys = list(PHOTO_URLS.keys())
+        site_photo_index = photo_keys.index(site["slug"])
+        venue_photos = [
+            PHOTO_URLS[photo_keys[(site_photo_index + offset) % len(photo_keys)]][0]
+            for offset in range(3)
+        ]
         venues = [
             {
                 "suffix": "championship-course",
@@ -77,7 +82,7 @@ def seed_demo_golf_venues(db: Session = Depends(get_db)):
             },
         ]
 
-        for venue in venues:
+        for venue_index, venue in enumerate(venues):
             product_url = f"{website.url.rstrip('/')}#{venue['suffix']}"
             if product_url in existing_urls:
                 continue
@@ -89,7 +94,7 @@ def seed_demo_golf_venues(db: Session = Depends(get_db)):
                 rating=venue["rating"],
                 availability=venue["availability"],
                 description=venue["description"],
-                image_url=photo,
+                image_url=venue_photos[venue_index],
                 upc=None,
             ))
             created += 1
