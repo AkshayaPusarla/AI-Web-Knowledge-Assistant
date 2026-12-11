@@ -681,10 +681,19 @@ function AIAssistant({ websites }) {
             siteHistories[String(site.id)] || [],
           ])
         );
+        const conversationHistory = history.slice(-8).flatMap((item) => {
+          if (item.role === "user") return [{ role: "user", content: item.content }];
+          const answer = (item.responses || [])
+            .map((response) => response.answer)
+            .filter(Boolean)
+            .join("\\n");
+          return answer ? [{ role: "assistant", content: answer.slice(0, 3000) }] : [];
+        });
         const result = await api.compareWebsites(
           selectedWebsites.map((site) => site.id),
           question,
-          histories
+          histories,
+          conversationHistory
         );
 
         setHistory((current) => [...current, {
@@ -692,7 +701,7 @@ function AIAssistant({ websites }) {
           responses: [{
             websiteId: "comparison",
             websiteName: `Comparison across ${selectedWebsites.length} websites`,
-            websiteHost: selectedWebsites.map((site) => hostOf(site.url)).join(" · "),
+            websiteHost: selectedWebsites.map((site) => websiteDisplayName(site)).join(" · "),
             answer: result.answer || "No comparison answer was returned.",
             sources: result.sources || [],
           }],
