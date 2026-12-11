@@ -1560,3 +1560,12 @@ button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
   .website-pagination > div { width: 100%; justify-content: space-between; }
   .scraped-content-heading { flex-direction: column; }
 }
+
+
+.venue-location-preview {
+  margin: 8px 0 0;
+  color: #607681;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.venue-location-preview strong { color: #315f68; }
