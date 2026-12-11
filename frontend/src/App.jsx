@@ -148,6 +148,12 @@ function scrapedText(site) {
   return (site.pages || []).map((page) => page.content || "").filter(Boolean).join("\n").replace(/\s+/g, " ").trim();
 }
 
+function nearbyPlacesSnippet(site) {
+  const text = scrapedText(site);
+  const match = text.match(/nearby places(?: and distances)?[:\\s]+(.{0,190})/i);
+  return match?.[1]?.trim() || "";
+}
+
 function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
   const [imageIndex, setImageIndex] = useState(0);
   const storedImages = imageCandidates(site);
@@ -159,6 +165,7 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
   const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Other";
   const status = statusLabel(site.status);
   const contentPreview = scrapedText(site);
+  const nearbyPlaces = nearbyPlacesSnippet(site);
   const venueCount = site.products.length || (site.pages.length ? 1 : 0);
   return (
     <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
@@ -179,6 +186,7 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
           <span><strong>{site.pages.length}</strong> scraped pages</span>
           <span><strong>{candidates.length}</strong> images</span>
         </div>
+        {nearbyPlaces && <p className="venue-location-preview"><strong>Nearby:</strong> {nearbyPlaces}</p>}
         <div className="rating-line">
           {rating ? <><Star size={17} fill="currentColor"/><strong>{rating.toFixed(1)}</strong><span>({site.reviews.length} reviews)</span></> : <><Star size={17}/><span>No review rating available</span></>}
         </div>
