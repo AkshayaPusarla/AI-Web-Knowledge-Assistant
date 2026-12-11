@@ -38,19 +38,24 @@ function websiteDisplayName(site) {
   const firstLabel = host.split(".")[0] || host;
   return firstLabel.charAt(0).toUpperCase() + firstLabel.slice(1);
 }
-function cleanImages(images = []) {
+function imageCandidates(site) {
+  const bad = /(logo|favicon|sprite|avatar|payment|social[-_ ]?icon|footer[-_ ]?icon|badge|icon|placeholder|banner|flag)/i;
   const seen = new Set();
-  return images.filter((item) => {
+  return (site.images || []).filter((item) => {
     const url = item?.image_url;
     if (!url || seen.has(url)) return false;
     seen.add(url);
-    const descriptiveText = `${item.alt_text || ""} ${item.caption || ""} ${url}`.toLowerCase();
-    return !/(logo|favicon|sprite|avatar|payment|social[-_ ]?icon|footer[-_ ]?icon)/i.test(descriptiveText);
-  });
-}
-function representativeImage(site) {
-  const images = cleanImages(site.images);
-  return images.find((item) => item.alt_text || item.caption) || images[0] || null;
+    return !bad.test(`${item.alt_text || ""} ${item.caption || ""} ${item.image_title || ""} ${url}`);
+  }).map((item) => {
+    const text = `${item.alt_text || ""} ${item.caption || ""} ${item.image_title || ""} ${item.image_url}`.toLowerCase();
+    let score = 0;
+    if (item.alt_text && item.alt_text.trim().length > 8) score += 3;
+    if (item.caption && item.caption.trim().length > 8) score += 2;
+    if (/(product|venue|restaurant|food|hotel|course|facility|service|team|campus|building|interior|exterior)/i.test(text)) score += 2;
+    if (/(thumb|thumbnail|small|150x|200x|icon)/i.test(text)) score -= 4;
+    if (/(logo|banner|header|hero|sprite|placeholder)/i.test(text)) score -= 6;
+    return { ...item, _imageScore: score };
+  }).sort((a, b) => b._imageScore - a._imageScore);
 }
 function averageRating(reviews = []) {
   const values = reviews.map((item) => Number(item.rating)).filter((n) => Number.isFinite(n) && n > 0);
@@ -72,9 +77,10 @@ function safeDate(value) {
   return Number.isNaN(date.getTime()) ? "Not available" : date.toLocaleString();
 }
 
-function WebsiteCard({ site, onOpen, onRefresh }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const image = representativeImage(site)?.image_url;
+function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
+  const [imageIndex, setImageIndex] = useState(0);
+  const candidates = imageCandidates(site);
+  const image = candidates[imageIndex]?.image_url;
   const rating = averageRating(site.reviews);
   const rawCategory = String(site.category || "").toLowerCase();
   const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Other";
@@ -82,14 +88,14 @@ function WebsiteCard({ site, onOpen, onRefresh }) {
   return (
     <article className="website-card" onClick={() => onOpen(site)} tabIndex="0" onKeyDown={(event) => event.key === "Enter" && onOpen(site)}>
       <div className="card-cover">
-        {image && !imageFailed ? <img src={image} alt={site.title || hostOf(site.url)} loading="lazy" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
+        {image ? <img src={image} alt={candidates[imageIndex]?.alt_text || site.title || hostOf(site.url)} loading="lazy" onError={() => setImageIndex((index) => index + 1)} onLoad={(event) => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalWidth < 320 || naturalHeight < 120 || naturalWidth / naturalHeight > 3.2 || naturalHeight / naturalWidth > 2.2) setImageIndex((index) => index + 1); }} /> : <div className="image-placeholder"><Globe2 size={34}/><span>Website preview</span></div>}
         <span className="category-pill" title={site.category_confidence != null ? `AI confidence: ${(site.category_confidence * 100).toFixed(0)}%` : "Category not classified"}><Globe2 size={13}/>{categoryLabel}{site.category_confidence != null ? ` · ${(site.category_confidence * 100).toFixed(0)}%` : ""}</span>
         <span className={`status-pill ${status.toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{status}</span>
       </div>
       <div className="card-content">
         <div className="card-title-row">
           <h3>{websiteDisplayName(site)}</h3>
-          <div className="card-actions"><button className="icon-button tiny" aria-label="Refresh website" title="Re-scrape this website" onClick={(event) => { event.stopPropagation(); onRefresh(site.id); }}><RefreshCw size={14}/></button><button className="icon-button tiny" aria-label="Open website in a new tab" title="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button></div>
+          <div className="card-actions"><button className="icon-button tiny" aria-label="Re-scrape this website" data-tooltip={refreshing ? "Scraping is running" : "Re-scrape this website"} disabled={refreshing} onClick={(event) => { event.stopPropagation(); onRefresh(site.id); }}><RefreshCw size={14} className={refreshing ? "spin" : ""}/></button><button className="icon-button tiny" aria-label="Open website in a new tab" data-tooltip="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button></div>
         </div>
         <a className="website-url" href={site.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{site.url}</a>
         <p className="card-description">{site.description || `Website content collected from ${hostOf(site.url)}.`}</p>
@@ -125,7 +131,7 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
           </div>
           <div className="detail-actions">
             <span className={`status-pill ${statusLabel(site.status).toLowerCase().replaceAll(" ", "-")}`}><Check size={13}/>{statusLabel(site.status)}</span>
-            <button className="button button-primary" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? "spin" : ""}/>{refreshing ? "Queuing…" : "Re-ingest Website"}</button>
+            <button className="button button-primary" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? "spin" : ""}/>{refreshing ? "Scraping…" : "Re-ingest Website"}</button>
             <a className="button button-secondary" href={site.url} target="_blank" rel="noreferrer">Visit Website <ArrowUpRight size={16}/></a>
           </div>
         </div>
@@ -614,6 +620,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [noticeJobId, setNoticeJobId] = useState(null);
+  const noticeJobIdRef = useRef(null);
   const [jobs, setJobs] = useState([]);
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
   const [classifyingExisting, setClassifyingExisting] = useState(false);
@@ -652,6 +660,12 @@ export default function App() {
   useEffect(() => { loadWebsites(); }, []);
 
   useEffect(() => {
+    if (!notice || noticeJobId != null) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice, noticeJobId]);
+
+  useEffect(() => {
     let mounted = true;
     const completedSeen = new Set();
     async function pollJobs() {
@@ -659,6 +673,17 @@ export default function App() {
         const latestJobs = await api.getIngestionJobs();
         if (!mounted || !Array.isArray(latestJobs)) return;
         setJobs(latestJobs);
+        const trackedJobId = noticeJobIdRef.current;
+        if (trackedJobId != null) {
+          const trackedJob = latestJobs.find((job) => String(job.id) === String(trackedJobId));
+          if (trackedJob && ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(trackedJob.status || "").toLowerCase())) {
+            noticeJobIdRef.current = null;
+            setNoticeJobId(null);
+            const succeeded = ["completed", "success", "succeeded", "done"].includes(String(trackedJob.status || "").toLowerCase());
+            setNotice(succeeded ? "Website scraping completed successfully. The latest website data is ready." : `Website scraping failed: ${trackedJob.error_message || "Please check the ingestion job details."}`);
+            loadWebsites(false);
+          }
+        }
         const newlyCompleted = latestJobs.some((job) => {
           if (["completed", "failed"].includes(job.status) && !completedSeen.has(job.id)) {
             completedSeen.add(job.id);
@@ -710,17 +735,24 @@ export default function App() {
     await loadWebsites(false);
     setActive("websites");
     setSelected(null);
-    setNotice(`Website #${id} was added. Ingestion job #${job?.job_id ?? "—"} is running in the background.`);
+    const jobId = job?.job_id ?? null;
+    noticeJobIdRef.current = jobId;
+    setNoticeJobId(jobId);
+    setNotice(`Website #${id} was added. Scraping is running in the background.`);
   }
 
   async function refreshWebsite(id) {
     setRefreshingWebsiteId(id);
     try {
       const job = await api.refreshWebsite(id);
-      setNotice(`Refresh job #${job.job_id} was queued. You can continue using the workspace.`);
+      noticeJobIdRef.current = job.job_id;
+      setNoticeJobId(job.job_id);
+      setNotice(`Scraping ${websiteDisplayName(websites.find((site) => String(site.id) === String(id)) || { url: "" })}… You can continue using the workspace.`);
       const latestJobs = await api.getIngestionJobs();
       setJobs(latestJobs);
     } catch (err) {
+      noticeJobIdRef.current = null;
+      setNoticeJobId(null);
       setNotice(err.message || "Could not queue website refresh.");
     } finally {
       setRefreshingWebsiteId(null);
@@ -745,7 +777,7 @@ export default function App() {
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" title="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
-      {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
+      {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
             <button type="button" className={`other-category-trigger ${otherCategoriesOpen ? "open" : ""}`} aria-haspopup="menu" aria-expanded={otherCategoriesOpen} onClick={() => setOtherCategoriesOpen((open) => !open)}>
@@ -755,10 +787,10 @@ export default function App() {
               {categoryOptions.filter((item) => !["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button type="button" role="menuitem" key={item.value} className={category === item.value ? "selected" : ""} onClick={() => { setCategory(item.value); setOtherCategoriesOpen(false); }}>{item.label}{category === item.value && <Check size={14}/>}</button>)}
             </div>}
           </div></div><div className="search-box"><Search size={17}/><input placeholder="Search websites, domains..." value={search} onChange={(event) => setSearch(event.target.value)}/>{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14}/></button>}</div></div>
-        {notice && <div className="success-message"><Check size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
+        {notice && <div className={notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("could not") ? "activity-toast error" : "activity-toast"}>{noticeJobId != null ? <RefreshCw size={17} className="spin"/> : notice.toLowerCase().includes("failed") ? <X size={17}/> : <Check size={17}/>}<span>{notice}</span><button aria-label="Dismiss notification" onClick={() => { noticeJobIdRef.current = null; setNoticeJobId(null); setNotice(""); }}><X size={15}/></button></div>}
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={loadWebsites}><RefreshCw size={14}/> Retry</button></div>}
         <div className="section-meta"><div><strong>{filtered.length} websites</strong><span> · Live data from your backend</span></div><button className="refresh-button" onClick={loadWebsites}><RefreshCw size={15}/> Refresh</button></div>
-        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <div className="website-grid">{filtered.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <div className="website-grid">{filtered.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite} refreshing={refreshingWebsiteId === site.id || jobs.some((job) => String(job.website_id) === String(site.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/>)}</div> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
       </section> : active === "categories" ? <section className="dashboard categories-page">
         <div className="page-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Categories</h1><p>Browse your saved websites grouped by their category.</p></div><button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={15}/> Refresh</button></div>
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={14}/> Retry</button></div>}
