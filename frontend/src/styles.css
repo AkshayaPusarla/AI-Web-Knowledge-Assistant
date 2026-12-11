@@ -1720,3 +1720,13 @@ button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
   .venue-list-grid { grid-template-columns: 1fr; }
   .detail-brand-banner { min-height: 190px; }
 }
+
+
+.ai-welcome small {
+  display: block;
+  max-width: 440px;
+  margin-top: 9px;
+  color: #657985;
+  font-size: 11px;
+  line-height: 1.65;
+}
