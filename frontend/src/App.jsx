@@ -348,7 +348,7 @@ function AddWebsite({ onCreated, onCancel }) {
         const parsed = new URL(entry);
         if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
         const normalized = parsed.toString();
-        const key = parsed.origin + parsed.pathname.replace(/\\/$/, "");
+        const key = parsed.origin + parsed.pathname.replace(/\/$/, "");
         if (!seen.has(key)) {
           seen.add(key);
           parsedUrls.push({ url: normalized, name: parsed.hostname });
