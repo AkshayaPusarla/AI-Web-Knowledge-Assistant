@@ -226,7 +226,7 @@ def _canonicalize_page_url(url: str) -> str:
     )
 
 
-MAX_CRAWL_PAGES = 10  # Includes the submitted/root page.
+MAX_CRAWL_PAGES = 25  # Includes the submitted/root page; bounded to avoid unbounded crawls.
 MAX_CRAWL_DEPTH = 2  # Root links are depth 1; their links are depth 2.
 
 
