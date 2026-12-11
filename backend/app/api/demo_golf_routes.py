@@ -165,7 +165,18 @@ def _page(site: dict, page: str) -> str:
     elif page == "about.html":
         body = hero + f'<section class="panel"><h2>About the club</h2><p>{name} is a fictional golf destination created for website-ingestion and AI-chat testing. Our sample team supports golfers of different experience levels.</p><h3>Contact</h3><p>Email: hello@{slug}.demo.test</p><p>Phone: +91 90000 12345 (fictional)</p><p>Location: {city}, {escape(site["state"])}, India (fictional listing)</p></section>'
     elif page == "faq.html":
-        body = hero + '<section class="panel"><h2>Frequently asked questions</h2><h3>Can beginners play?</h3><p>Yes. Beginner coaching and introductory sessions are available in this demo.</p><h3>Can I rent clubs?</h3><p>Rental clubs are available subject to sample availability.</p><h3>How early should I arrive?</h3><p>Please arrive 20 minutes before your tee time.</p><h3>What is the cleanliness score?</h3><p>{site["cleanliness"]}/10. {escape(site["cleanliness_note"])}</p><h3>What is the cancellation policy?</h3><p>{escape(site["cancellation"])}</p><h3>Where is the nearest transport?</h3><p>{escape(site["nearest"][0][0])} is {escape(site["nearest"][0][1])} away.</p><h3>Are prices and tee times real?</h3><p>No. All rates, slots, ratings and reviews are fictional test data.</p></section>'
+        # Keep the FAQ focused on questions and answers: don't repeat the
+        # venue hero/title between the site header and the FAQ content.
+        body = f"""<section class="panel">
+        <h2>Frequently asked questions</h2>
+        <h3>Can beginners play?</h3><p>Yes. Beginner coaching and introductory sessions are available in this demo.</p>
+        <h3>Can I rent clubs?</h3><p>Rental clubs are available subject to sample availability.</p>
+        <h3>How early should I arrive?</h3><p>Please arrive 20 minutes before your tee time.</p>
+        <h3>What is the cleanliness score?</h3><p>{site["cleanliness"]}/10. {escape(site["cleanliness_note"])}</p>
+        <h3>What is the cancellation policy?</h3><p>{escape(site["cancellation"])}</p>
+        <h3>Where is the nearest transport?</h3><p>{escape(site["nearest"][0][0])} is {escape(site["nearest"][0][1])} away.</p>
+        <h3>Are prices and tee times real?</h3><p>No. All rates, slots, ratings and reviews are fictional test data.</p>
+        </section>"""
     else:
         raise HTTPException(status_code=404, detail="Demo page not found.")
     return common_head + body + footer
