@@ -1242,3 +1242,31 @@ button[data-tooltip] { position:relative; }
 button[data-tooltip]::after { content:attr(data-tooltip); position:absolute; z-index:1500; left:50%; bottom:calc(100% + 9px); transform:translate(-50%,4px); padding:7px 10px; border:1px solid #314d59; border-radius:7px; background:#203b46; color:#fff; box-shadow:0 5px 16px #102c3630; font-size:11px; font-weight:600; line-height:1.25; white-space:nowrap; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .14s ease,transform .14s ease,visibility .14s ease; }
 button[data-tooltip]:hover::after,button[data-tooltip]:focus-visible::after { opacity:1; visibility:visible; transform:translate(-50%,0); }
 button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
+
+
+/* Card action tooltips: readable, unclipped and positioned below the controls. */
+.website-card { overflow: visible; }
+.website-card .card-cover { border-radius: 12px 12px 0 0; }
+.website-card .card-actions { position: relative; z-index: 30; }
+.website-card .card-actions button[data-tooltip]::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: auto;
+  right: 0;
+  transform: translateY(-4px);
+  width: max-content;
+  max-width: 220px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.4;
+  padding: 9px 12px;
+  font-size: 12px;
+  border-radius: 9px;
+  box-shadow: 0 8px 24px #102c3640;
+}
+.website-card .card-actions button[data-tooltip]:hover::after,
+.website-card .card-actions button[data-tooltip]:focus-visible::after {
+  transform: translateY(0);
+}
+.website-card .card-content { border-radius: 0 0 13px 13px; }
