@@ -154,20 +154,17 @@ function demoGalleryImages(site) {
     const match = parsed.pathname.match(/^\/demo-golf\/([^/]+)/i);
     if (!match) return [];
     const slug = match[1].toLowerCase();
-    const hero = DEMO_GOLF_PHOTOS[slug];
-    if (!hero) return [];
-    const additional = Object.entries(DEMO_GOLF_PHOTOS)
-      .filter(([key]) => key !== slug)
-      .slice(0, 3)
-      .map(([, image_url], index) => ({
-        image_url,
-        alt_text: `Representative golf course photograph ${index + 2}`,
+    const keys = Object.keys(DEMO_GOLF_PHOTOS);
+    const startIndex = keys.indexOf(slug);
+    if (startIndex < 0) return [];
+    return [0, 1, 2].map((offset) => {
+      const photoKey = keys[(startIndex + offset) % keys.length];
+      return {
+        image_url: DEMO_GOLF_PHOTOS[photoKey],
+        alt_text: `Representative golf course photograph for ${photoKey.replaceAll("-", " ")}`,
         caption: "Representative golf photography · Unsplash",
-      }));
-    return [
-      { image_url: hero, alt_text: `Representative golf course photography for ${websiteDisplayName(site)}`, caption: "Representative golf photography · Unsplash" },
-      ...additional,
-    ];
+      };
+    });
   } catch { return []; }
 }
 
