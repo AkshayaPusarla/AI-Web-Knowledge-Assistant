@@ -58,13 +58,39 @@ function imageCandidates(site) {
   }).sort((a, b) => b._imageScore - a._imageScore);
 }
 function averageRating(reviews = []) {
-  const values = reviews.map((item) => Number(item.rating)).filter((n) => Number.isFinite(n) && n > 0);
+  const values = (Array.isArray(reviews) ? reviews : []).map((item) => Number(item.rating)).filter((n) => Number.isFinite(n) && n > 0);
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
 function getCategory(site) {
   return String(site.category || "other").toLowerCase();
 }
+function cleanImages(images = []) {
+  if (!Array.isArray(images)) return [];
+  const seen = new Set();
+  return images
+    .filter((item) => {
+      const url = typeof item?.image_url === "string" ? item.image_url.trim() : "";
+      if (!/^https?:\/\//i.test(url) || seen.has(url)) return false;
+      seen.add(url);
+      const description = `${item.alt_text || ""} ${item.caption || ""} ${item.image_title || ""} ${url}`;
+      return !/(favicon|sprite|avatar|payment|social[-_ ]?icon|footer[-_ ]?icon|placeholder|tracking[-_ ]?pixel)/i.test(description);
+    })
+    .sort((a, b) => {
+      const score = (item) => {
+        const description = `${item.alt_text || ""} ${item.caption || ""} ${item.image_title || ""} ${item.image_url}`;
+        let value = 0;
+        if ((item.alt_text || "").trim().length > 8) value += 3;
+        if ((item.caption || "").trim().length > 8) value += 2;
+        if (/(product|venue|restaurant|food|hotel|course|facility|service|team|campus|building|interior|exterior)/i.test(description)) value += 2;
+        if (/(logo|banner|header|icon|thumb|thumbnail|150x|200x)/i.test(description)) value -= 5;
+        return value;
+      };
+      return score(b) - score(a);
+    });
+}
+
 function statusLabel(status = "") {
+  const value = String(status || "").toLowerCase();
   const value = status.toLowerCase();
   if (["completed", "success", "ingested", "done"].includes(value)) return "Ingested";
   if (["pending", "processing", "running"].includes(value)) return value === "pending" ? "Pending" : "In progress";
