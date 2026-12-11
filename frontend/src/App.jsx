@@ -199,6 +199,13 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
   );
 }
 
+function formatScrapedParagraphs(content = "") {
+  return String(content)
+    .split(/\n{2,}|(?<=[.!?])\s+(?=[A-Z₹])/)
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter((part) => part.length > 35);
+}
+
 function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
   const [tab, setTab] = useState("Overview");
   const tabs = ["Overview", "Scraped Content", "Products / Venues", "Reviews", "Pages", "Images"];
@@ -240,7 +247,7 @@ function WebsiteDetails({ site, onBack, onRefresh, refreshing }) {
         {tab === "Scraped Content" && <div className="scraped-content-list">
           {pageContent.map((page) => <article className="scraped-content-card" key={page.id}>
             <div className="scraped-content-heading"><div><span className="eyebrow">EXTRACTED PAGE</span><h3>{page.title || "Untitled page"}</h3></div><a href={page.page_url} target="_blank" rel="noreferrer">Source page <ExternalLink size={13}/></a></div>
-            <p>{page.content}</p>
+            <div className="scraped-paragraphs">{formatScrapedParagraphs(page.content).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
             {Array.isArray(page.headings) && page.headings.length > 0 && <div className="scraped-headings">{page.headings.map((heading, index) => <span key={index}>{typeof heading === "string" ? heading : heading.text || heading}</span>)}</div>}
           </article>)}
           {!pageContent.length && <EmptyState icon={FileText} title="No extracted text available" text="Run ingestion again to collect page content. The content will appear here after it is saved."/>}
