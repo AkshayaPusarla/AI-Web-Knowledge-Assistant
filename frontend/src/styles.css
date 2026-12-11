@@ -1348,3 +1348,131 @@ button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
   .add-form { padding: 18px; }
   .website-bulk-input { min-height: 180px; }
 }
+
+
+/* Add Website page refinement: spacious, legible and consistent with the teal workspace. */
+.add-page-redesigned {
+  width: min(100%, 1320px);
+  max-width: 1320px;
+  padding: 38px clamp(22px, 4vw, 56px) 56px;
+}
+.add-page-redesigned .page-heading {
+  align-items: center;
+  margin-bottom: 28px;
+}
+.add-page-redesigned .page-heading h1 {
+  color: #203744;
+  font-size: clamp(28px, 3vw, 34px);
+  letter-spacing: -1px;
+}
+.add-page-redesigned .page-heading p {
+  max-width: 700px;
+  color: #526975;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.add-page-redesigned .eyebrow { color: #397f89; }
+.add-layout-redesigned {
+  grid-template-columns: minmax(0, 1.7fr) minmax(290px, .85fr);
+  gap: 24px;
+}
+.add-form-redesigned,
+.add-page-redesigned .process-card {
+  padding: clamp(22px, 2.5vw, 34px);
+  border: 1px solid #d5e2e5;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(28, 63, 74, .07);
+}
+.add-form-redesigned label {
+  margin-bottom: 12px;
+  color: #263f4b;
+  font-size: 13px;
+}
+.add-form-redesigned .website-bulk-input {
+  min-height: 250px !important;
+  height: 250px;
+  padding: 18px 20px;
+  border: 1px solid #c7d8dc;
+  border-radius: 12px;
+  background: #fbfdfd;
+  color: #263b48;
+  font: 14px/1.8 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.add-form-redesigned .website-bulk-input:focus {
+  border-color: #397f89;
+  box-shadow: 0 0 0 4px rgba(57, 127, 137, .13);
+}
+.add-form-redesigned .website-bulk-input::placeholder { color: #83959c; }
+.add-page-redesigned .form-note {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border: 1px solid #e0ebed;
+  border-radius: 10px;
+  background: #f3f8f8;
+  color: #4e6670;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.add-page-redesigned .bulk-count {
+  display: inline-flex;
+  margin-top: 14px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: #edf5f5;
+  color: #315f68;
+  font-size: 12px;
+}
+.add-page-redesigned .form-actions {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-color: #e5edef;
+}
+.add-page-redesigned .button-primary {
+  background: #397f89;
+  box-shadow: 0 5px 14px rgba(57, 127, 137, .2);
+}
+.add-page-redesigned .button-primary:hover { background: #286873; }
+.add-page-redesigned .process-card {
+  background: linear-gradient(160deg, #fff 0%, #f6fafb 100%);
+}
+.add-page-redesigned .process-icon {
+  color: #286873;
+  background: #e6f0f1;
+}
+.add-page-redesigned .process-card h3 {
+  color: #263f4b;
+  font-size: 16px;
+}
+.add-page-redesigned .process-step { gap: 13px; margin: 20px 0; }
+.add-page-redesigned .process-step > span { background: #397f89; }
+.add-page-redesigned .process-step strong { color: #314b57; font-size: 12px; }
+.add-page-redesigned .process-step p,
+.add-page-redesigned .compliance-note {
+  color: #607681;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.add-page-redesigned .compliance-note {
+  border-color: #e0e9eb;
+  font-size: 10px;
+}
+.add-page-redesigned .bulk-result-row {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f5f9f9;
+}
+.add-page-redesigned .bulk-result-row small {
+  color: #536b75;
+  line-height: 1.5;
+}
+@media (max-width: 850px) {
+  .add-layout-redesigned { grid-template-columns: 1fr; }
+  .add-page-redesigned { padding-top: 24px; }
+}
+@media (max-width: 560px) {
+  .add-page-redesigned .page-heading { align-items: flex-start; }
+  .add-form-redesigned .website-bulk-input { min-height: 210px !important; height: 210px; }
+  .add-page-redesigned .form-actions { flex-wrap: wrap; }
+  .add-page-redesigned .form-actions button { flex: 1; }
+}
