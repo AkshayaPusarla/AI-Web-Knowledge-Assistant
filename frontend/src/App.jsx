@@ -34,7 +34,34 @@ function hostOf(url = "") {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
 function websiteDisplayName(site) {
-  const host = hostOf(site?.url || site?.domain || "");
+  const url = site?.url || site?.domain || "";
+  try {
+    const parsed = new URL(url);
+    const demoMatch = parsed.pathname.match(/^\/demo-golf\/([^/]+)/i);
+    if (demoMatch) {
+      const demoNames = {
+        "fairway-escape": "Fairway Escape Golf Club",
+        "green-valley": "Green Valley Golf Resort",
+        "eagle-ridge": "Eagle Ridge Golf",
+        "sunrise-links": "Sunrise Links Club",
+        "royal-oaks": "Royal Oaks Golf Estate",
+        "birdie-bay": "Birdie Bay Golf & Leisure",
+        "pinecrest": "Pinecrest Golf Park",
+        "desert-flag": "Desert Flag Golf Club",
+        "riverbend": "Riverbend Golf Society",
+        "blue-heron": "Blue Heron Golf Club",
+        "meadowbrook": "Meadowbrook Golf & Country Club",
+        "copper-canyon": "Copper Canyon Golf Resort",
+      };
+      const slug = demoMatch[1].toLowerCase();
+      if (demoNames[slug]) return demoNames[slug];
+      return slug.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+    }
+  } catch {
+    // Fall back to the hostname for URLs the browser cannot parse.
+  }
+
+  const host = hostOf(url);
   const firstLabel = host.split(".")[0] || host;
   return firstLabel.charAt(0).toUpperCase() + firstLabel.slice(1);
 }
@@ -123,7 +150,7 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
           <div className="card-actions"><button className="icon-button tiny" aria-label="Re-scrape this website" data-tooltip={refreshing ? "Scraping is running" : "Re-scrape this website"} disabled={refreshing} onClick={(event) => { event.stopPropagation(); onRefresh(site.id); }}><RefreshCw size={14} className={refreshing ? "spin" : ""}/></button><button className="icon-button tiny" aria-label="Open website in a new tab" data-tooltip="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button></div>
         </div>
         <a className="website-url" href={site.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{site.url}</a>
-        <p className="card-description">{site.description || `Website content collected from ${hostOf(site.url)}.`}</p>
+        <p className="card-description">{site.description || site.pages?.find((page) => page.meta_description)?.meta_description || `Website content collected from ${websiteDisplayName(site)}.`}</p>
         <div className="rating-line">
           {rating ? <><Star size={17} fill="currentColor"/><strong>{rating.toFixed(1)}</strong><span>({site.reviews.length} reviews)</span></> : <><Star size={17}/><span>No review rating available</span></>}
         </div>
