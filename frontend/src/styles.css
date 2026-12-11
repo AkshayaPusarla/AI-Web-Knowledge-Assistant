@@ -1225,3 +1225,20 @@ td a { color: #236b75; }
 .tour-controls > span { color:#617680; font-size:11px; }
 @media (max-width:900px) { .analytics-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }.analytics-charts,.analytics-bottom-grid { grid-template-columns:1fr; } }
 @media (max-width:560px) { .analytics-metrics { grid-template-columns:1fr; }.status-chart-layout { flex-direction:column; }.knowledge-counts { grid-template-columns:repeat(2,1fr); }.start-tour-button { font-size:0; padding:0 10px; }.start-tour-button svg { margin:0; } }
+
+
+/* Website scraping feedback and polished tooltips */
+.card-actions .icon-button:disabled { opacity:.85; cursor:wait; color:#397f89; }
+.card-cover > img { object-fit:cover; object-position:center; background:#edf3f4; }
+.activity-toast { position:relative; display:flex; align-items:center; gap:11px; margin:12px 0 16px; padding:13px 16px; border:1px solid #cfe5d8; border-radius:12px; background:#edf8f1; color:#205d43; box-shadow:0 8px 22px #1c45300d; font-size:12px; font-weight:650; animation:toast-enter .2s ease-out; }
+.activity-toast > svg { flex:0 0 auto; color:#32805e; }
+.activity-toast > span { flex:1; line-height:1.5; }
+.activity-toast > button { display:grid; place-items:center; width:28px; height:28px; flex:0 0 auto; border:0; border-radius:7px; background:transparent; color:#527665; }
+.activity-toast > button:hover { background:#dcefe3; color:#174a34; }
+.activity-toast.error { border-color:#f0d2d2; background:#fff2f1; color:#923f3f; }
+.activity-toast.error > svg { color:#b65353; }
+@keyframes toast-enter { from { opacity:0; transform:translateY(-5px); } to { opacity:1; transform:translateY(0); } }
+button[data-tooltip] { position:relative; }
+button[data-tooltip]::after { content:attr(data-tooltip); position:absolute; z-index:1500; left:50%; bottom:calc(100% + 9px); transform:translate(-50%,4px); padding:7px 10px; border:1px solid #314d59; border-radius:7px; background:#203b46; color:#fff; box-shadow:0 5px 16px #102c3630; font-size:11px; font-weight:600; line-height:1.25; white-space:nowrap; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .14s ease,transform .14s ease,visibility .14s ease; }
+button[data-tooltip]:hover::after,button[data-tooltip]:focus-visible::after { opacity:1; visibility:visible; transform:translate(-50%,0); }
+button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
