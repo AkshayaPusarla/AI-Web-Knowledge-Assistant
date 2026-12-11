@@ -324,43 +324,96 @@ function InfoRow({ label, value }) { return <div className="info-row"><span>{lab
 function EmptyState({ icon: Icon, title, text }) { return <div className="empty-state"><Icon size={26}/><strong>{title}</strong><span>{text}</span></div>; }
 
 function AddWebsite({ onCreated, onCancel }) {
-  const [url, setUrl] = useState("");
+  const [urlsText, setUrlsText] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
+  const [results, setResults] = useState([]);
+
   async function submit(event) {
     event.preventDefault();
     setError("");
-    let parsed;
-    try { parsed = new URL(url); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error(); }
-    catch { setError("Enter a valid website URL beginning with https:// or http://."); return; }
+    setResults([]);
+    const entries = urlsText.split(/[\\n,;]+/).map((item) => item.trim()).filter(Boolean);
+    if (!entries.length) {
+      setError("Enter at least one website URL.");
+      return;
+    }
+
+    const parsedUrls = [];
+    const invalidUrls = [];
+    const seen = new Set();
+    entries.forEach((entry) => {
+      try {
+        const parsed = new URL(entry);
+        if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
+        const normalized = parsed.toString();
+        const key = parsed.origin + parsed.pathname.replace(/\\/$/, "");
+        if (!seen.has(key)) {
+          seen.add(key);
+          parsedUrls.push({ url: normalized, name: parsed.hostname });
+        }
+      } catch {
+        invalidUrls.push(entry);
+      }
+    });
+
+    const initialResults = [
+      ...invalidUrls.map((url) => ({ url, status: "failed", message: "Invalid URL. Include https:// or http://." })),
+      ...parsedUrls.map((item) => ({ ...item, status: "waiting", message: "Waiting to be added…" })),
+    ];
+    setResults(initialResults);
+    if (!parsedUrls.length) {
+      setError("No valid website URLs were found. Check the URLs and try again.");
+      return;
+    }
+
     setBusy(true);
-    try {
-      setStage("Registering website…");
-      const created = await api.addWebsite(parsed.toString());
-      setStage("Scraping and ingesting website content…");
-      const job = await api.ingestWebsite(created.id);
-      onCreated(created.id, job);
-    } catch (err) {
-      setError(err.message || "Could not add this website.");
-    } finally { setBusy(false); setStage(""); }
+    let lastCreated = null;
+    let succeeded = 0;
+    for (const item of parsedUrls) {
+      setStage(`Adding ${succeeded + 1} of ${parsedUrls.length}: ${item.name}`);
+      setResults((current) => current.map((result) => result.url === item.url ? { ...result, status: "running", message: "Registering website and starting ingestion…" } : result));
+      try {
+        const created = await api.addWebsite(item.url);
+        const job = await api.ingestWebsite(created.id);
+        lastCreated = { id: created.id, job };
+        succeeded += 1;
+        setResults((current) => current.map((result) => result.url === item.url ? { ...result, status: "success", message: "Added successfully. Scraping is running in the background." } : result));
+      } catch (err) {
+        setResults((current) => current.map((result) => result.url === item.url ? { ...result, status: "failed", message: err.message || "Could not add this website." } : result));
+      }
+    }
+
+    setBusy(false);
+    setStage("");
+    const failedCount = initialResults.filter((item) => item.status === "failed").length + (parsedUrls.length - succeeded);
+    if (lastCreated) {
+      await onCreated(lastCreated.id, lastCreated.job);
+      if (failedCount) setError(`${succeeded} website(s) added; ${failedCount} could not be added. Check each result before retrying.`);
+    } else {
+      setError("None of the websites could be added. Check the messages below and try again.");
+    }
   }
+
+  const validCount = urlsText.split(/[\\n,;]+/).map((item) => item.trim()).filter(Boolean).length;
   return <section className="add-page">
-    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add New Website</h1><p>Enter a website URL to collect its accessible pages, images, products and reviews.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
+    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add Websites</h1><p>Add several website URLs at once. Each website will be registered and scraped in the background.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
     <div className="add-layout">
       <form className="add-form" onSubmit={submit}>
-        <label htmlFor="website-url">Website URL <span>*</span></label>
-        <div className="input-with-icon"><Globe2 size={17}/><input id="website-url" type="url" required placeholder="https://www.example.com" value={url} onChange={(event) => setUrl(event.target.value)}/></div>
-        <div className="form-note">Your website is registered immediately. Ingestion runs in the background, so you can navigate to other sections while progress is tracked.</div>
+        <label htmlFor="website-urls">Website URLs <span>*</span></label>
+        <textarea id="website-urls" className="website-bulk-input" rows={7} required placeholder={"https://www.example.com\\nhttps://www.another-site.com\\nhttps://www.third-site.com"} value={urlsText} onChange={(event) => setUrlsText(event.target.value)} disabled={busy}/>
+        <div className="form-note">Enter one URL per line (commas and semicolons are also supported). Duplicate URLs are ignored. Each valid website is added separately, and its ingestion runs in the background.</div>
+        <div className="bulk-count">{validCount} URL{validCount === 1 ? "" : "s"} entered</div>
         {error && <div className="error-message">{error}</div>}
         {busy && <div className="progress-message"><RefreshCw size={16} className="spin"/><span>{stage}</span></div>}
-        <div className="form-actions"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !url.trim()}><Sparkles size={16}/>{busy ? "Working…" : "Add & Ingest Website"}</button></div>
+        {results.length > 0 && <div className="bulk-results" aria-live="polite"><strong>Adding websites</strong>{results.map((item, index) => <div className={`bulk-result-row ${item.status}`} key={item.url + index}><span className="bulk-result-indicator">{item.status === "success" ? "✓" : item.status === "failed" ? "!" : item.status === "running" ? "…" : "○"}</span><div><b>{item.name || item.url}</b><small>{item.message}</small></div></div>)}</div>}
+        <div className="form-actions"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !urlsText.trim()}><Sparkles size={16}/>{busy ? "Adding websites…" : `Add & Ingest ${validCount || ""} Website${validCount === 1 ? "" : "s"}`}</button></div>
       </form>
-      <aside className="process-card"><div className="process-icon"><Layers size={20}/></div><h3>What happens next?</h3><div className="process-step"><span>1</span><div><strong>Register website</strong><p>Save the website URL in your knowledge base.</p></div></div><div className="process-step"><span>2</span><div><strong>Scrape accessible content</strong><p>Collect permitted pages and their available content.</p></div></div><div className="process-step"><span>3</span><div><strong>Build your knowledge base</strong><p>Store pages, images, products and individual reviews for AI search.</p></div></div><p className="compliance-note">Websites are processed subject to their access rules and robots.txt permissions. Restricted pages are not bypassed.</p></aside>
+      <aside className="process-card"><div className="process-icon"><Layers size={20}/></div><h3>What happens next?</h3><div className="process-step"><span>1</span><div><strong>Register websites</strong><p>Each URL is saved separately in your knowledge base.</p></div></div><div className="process-step"><span>2</span><div><strong>Scrape accessible content</strong><p>Each website gets its own background ingestion job.</p></div></div><div className="process-step"><span>3</span><div><strong>Build your knowledge base</strong><p>Store accessible pages, images, products and reviews for AI search.</p></div></div><p className="compliance-note">Websites are processed subject to their access rules and robots.txt permissions. Restricted pages are not bypassed.</p></aside>
     </div>
   </section>;
 }
-
 
 function renderInlineMarkdown(text) {
   const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|\`[^\`]+\`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
