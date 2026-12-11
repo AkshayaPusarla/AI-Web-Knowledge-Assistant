@@ -373,9 +373,11 @@ function AddWebsite({ onCreated, onCancel }) {
     let succeeded = 0;
     for (const item of parsedUrls) {
       setStage(`Adding ${succeeded + 1} of ${parsedUrls.length}: ${item.name}`);
-      setResults((current) => current.map((result) => result.url === item.url ? { ...result, status: "running", message: "Registering website and starting ingestion…" } : result));
+      setResults((current) => current.map((result) => result.url === item.url ? { ...result, status: "running", message: "Checking whether the website is reachable…" } : result));
       try {
-        const created = await api.addWebsite(item.url);
+        const validation = await api.validateWebsite(item.url);
+        setResults((current) => current.map((result) => result.url === item.url ? { ...result, message: validation.title ? `Verified: ${validation.title}. Registering website…` : "Website verified. Registering website…" } : result));
+        const created = await api.addWebsite(validation.url || item.url);
         const job = await api.ingestWebsite(created.id);
         lastCreated = { id: created.id, job };
         succeeded += 1;
@@ -397,20 +399,20 @@ function AddWebsite({ onCreated, onCancel }) {
   }
 
   const validCount = urlsText.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean).length;
-  return <section className="add-page">
-    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add Websites</h1><p>Add several website URLs at once. Each website will be registered and scraped in the background.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
-    <div className="add-layout">
-      <form className="add-form" onSubmit={submit}>
+  return <section className="add-page add-page-redesigned">
+    <div className="page-heading"><div><span className="eyebrow">KNOWLEDGE BASE</span><h1>Add Websites</h1><p>Add one or more website URLs. We’ll check that each address is a reachable webpage before adding it to your knowledge base.</p></div><button className="button button-secondary" onClick={onCancel}><X size={16}/> Close</button></div>
+    <div className="add-layout add-layout-redesigned">
+      <form className="add-form add-form-redesigned" onSubmit={submit}>
         <label htmlFor="website-urls">Website URLs <span>*</span></label>
-        <textarea id="website-urls" className="website-bulk-input" rows={7} required placeholder={"https://www.example.com\nhttps://www.another-site.com\nhttps://www.third-site.com"} value={urlsText} onChange={(event) => setUrlsText(event.target.value)} disabled={busy}/>
-        <div className="form-note">Enter one URL per line (commas and semicolons are also supported). Duplicate URLs are ignored. Each valid website is added separately, and its ingestion runs in the background.</div>
+        <textarea id="website-urls" className="website-bulk-input" rows={9} required placeholder={"https://www.example.com\nhttps://www.another-site.com\nhttps://www.third-site.com"} value={urlsText} onChange={(event) => setUrlsText(event.target.value)} disabled={busy}/>
+        <div className="form-note">Paste website homepages below, one per line. We verify each URL first, skip duplicates, and start a separate background ingestion job for every reachable website.</div>
         <div className="bulk-count">{validCount} URL{validCount === 1 ? "" : "s"} entered</div>
         {error && <div className="error-message">{error}</div>}
         {busy && <div className="progress-message"><RefreshCw size={16} className="spin"/><span>{stage}</span></div>}
         {results.length > 0 && <div className="bulk-results" aria-live="polite"><strong>Adding websites</strong>{results.map((item, index) => <div className={`bulk-result-row ${item.status}`} key={item.url + index}><span className="bulk-result-indicator">{item.status === "success" ? "✓" : item.status === "failed" ? "!" : item.status === "running" ? "…" : "○"}</span><div><b>{item.name || item.url}</b><small>{item.message}</small></div></div>)}</div>}
         <div className="form-actions"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !urlsText.trim()}><Sparkles size={16}/>{busy ? "Adding websites…" : `Add & Ingest ${validCount || ""} Website${validCount === 1 ? "" : "s"}`}</button></div>
       </form>
-      <aside className="process-card"><div className="process-icon"><Layers size={20}/></div><h3>What happens next?</h3><div className="process-step"><span>1</span><div><strong>Register websites</strong><p>Each URL is saved separately in your knowledge base.</p></div></div><div className="process-step"><span>2</span><div><strong>Scrape accessible content</strong><p>Each website gets its own background ingestion job.</p></div></div><div className="process-step"><span>3</span><div><strong>Build your knowledge base</strong><p>Store accessible pages, images, products and reviews for AI search.</p></div></div><p className="compliance-note">Websites are processed subject to their access rules and robots.txt permissions. Restricted pages are not bypassed.</p></aside>
+      <aside className="process-card"><div className="process-icon"><Layers size={20}/></div><h3>What happens next?</h3><div className="process-step"><span>1</span><div><strong>Validate and register</strong><p>We check that each address opens a real HTML webpage before saving it.</p></div></div><div className="process-step"><span>2</span><div><strong>Scrape accessible content</strong><p>Each website gets its own background ingestion job.</p></div></div><div className="process-step"><span>3</span><div><strong>Build your knowledge base</strong><p>Store accessible pages, images, products and reviews for AI search.</p></div></div><p className="compliance-note">Websites are processed subject to their access rules and robots.txt permissions. Restricted pages are not bypassed.</p></aside>
     </div>
   </section>;
 }
