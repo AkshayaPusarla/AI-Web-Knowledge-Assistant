@@ -29,11 +29,12 @@ def seed_demo_golf_venues(db: Session = Depends(get_db)):
         if not website:
             continue
 
-        existing = db.query(Product).filter(
-            Product.website_id == website.id
-        ).count()
-        if existing:
-            continue
+        existing_urls = {
+            product.product_url
+            for product in db.query(Product).filter(
+                Product.website_id == website.id
+            ).all()
+        }
 
         photo = PHOTO_URLS[site["slug"]][0]
         venues = [
@@ -77,10 +78,13 @@ def seed_demo_golf_venues(db: Session = Depends(get_db)):
         ]
 
         for venue in venues:
+            product_url = f"{website.url.rstrip('/')}#{venue['suffix']}"
+            if product_url in existing_urls:
+                continue
             db.add(Product(
                 website_id=website.id,
                 title=venue["title"],
-                product_url=f"{website.url.rstrip('/')}/#{venue['suffix']}",
+                product_url=product_url,
                 price=venue["price"],
                 rating=venue["rating"],
                 availability=venue["availability"],
