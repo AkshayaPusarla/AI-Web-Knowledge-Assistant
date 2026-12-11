@@ -11,7 +11,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from app.services.review_extractor import extract_reviews, has_review_widget
 
 
-MAX_PRODUCTS_TO_CRAWL = 2
+MAX_PRODUCTS_TO_CRAWL = 5
 PAGE_LOAD_TIMEOUT = 45
 
 
