@@ -1,3 +1,4 @@
+import logging
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,6 +15,7 @@ from app.models.website import Website
 
 
 router = APIRouter(tags=["AI Assistant"])
+logger = logging.getLogger(__name__)
 
 
 
@@ -177,7 +179,13 @@ def compare_selected_websites_endpoint(
                     "website_url": website.url,
                     **source,
                 })
-        except (ValueError, RuntimeError) as error:
+        except (ValueError, RuntimeError, APITimeoutError, APIConnectionError, APIStatusError) as error:
+            # One unavailable website must not crash the entire comparison.
+            logger.warning(
+                "Website comparison failed for website_id=%s: %s",
+                website_id,
+                str(error),
+            )
             website_results.append({
                 "website_id": website_id,
                 "website_name": website.title or website.domain or website.url,
@@ -186,13 +194,34 @@ def compare_selected_websites_endpoint(
                 "retrieved_items": 0,
                 "error": str(error),
             })
+        except Exception:
+            # Preserve a partial comparison and log the traceback for diagnosis.
+            logger.exception(
+                "Unexpected error while comparing website_id=%s",
+                website_id,
+            )
+            website_results.append({
+                "website_id": website_id,
+                "website_name": website.title or website.domain or website.url,
+                "website_url": website.url,
+                "answer": "",
+                "retrieved_items": 0,
+                "error": "An unexpected error occurred while reading this website.",
+            })
 
     usable = [item for item in website_results if item["answer"]]
     if not usable:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="None of the selected websites returned usable ingested information.",
-        )
+        return {
+            "answer": (
+                "I couldn't retrieve enough saved information from the selected websites "
+                "to compare them yet. This may be because the relevant pages have not been "
+                "ingested, or because one or more sources returned an error. Try asking "
+                "about one website first, or re-ingest the relevant pages. I have kept "
+                "the selected website names and individual retrieval errors below."
+            ),
+            "sources": [],
+            "website_results": website_results,
+        }
 
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
@@ -228,7 +257,13 @@ def compare_selected_websites_endpoint(
         "If the question is a follow-up such as 'which is better in what', use the previous "
         "conversation context only to understand what is being compared; the supplied "
         "website evidence remains the only source of factual claims.\n\n"
-        f"User question: {request.message}\n\n"
+        "Use the conversation history to resolve follow-up references such as "
+        "'which is cheaper?', 'what about reviews?', or 'show me the second one'. "
+        "Do not treat an earlier assistant answer as verified evidence; use it only "
+        "to understand the user's intent.\n\n"
+        f"Recent conversation:\n"
+        f"{chr(10).join(f'{item.role}: {item.content}' for item in request.conversation_history[-8:]) or '(none)'}\n\n"
+        f"Current user question: {request.message}\n\n"
         f"Website evidence groups:\n{chr(10).join(evidence)}\n\n"
         f"Source excerpts:\n{source_evidence or 'No source excerpts were returned.'}"
     )
