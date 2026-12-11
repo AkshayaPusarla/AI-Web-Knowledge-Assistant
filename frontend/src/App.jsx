@@ -91,7 +91,6 @@ function cleanImages(images = []) {
 
 function statusLabel(status = "") {
   const value = String(status || "").toLowerCase();
-  const value = status.toLowerCase();
   if (["completed", "success", "ingested", "done"].includes(value)) return "Ingested";
   if (["pending", "processing", "running"].includes(value)) return value === "pending" ? "Pending" : "In progress";
   if (["failed", "error"].includes(value)) return "Failed";
