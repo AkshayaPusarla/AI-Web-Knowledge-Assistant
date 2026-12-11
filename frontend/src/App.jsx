@@ -820,6 +820,7 @@ export default function App() {
     if (showLoading) setLoading(true);
     setError("");
     try {
+      await api.seedDemoGolfVenues().catch(() => null);
       const rows = await api.getWebsites();
       const enriched = await Promise.all(rows.map(async (site) => {
         const [pages, products, reviews, images] = await Promise.allSettled([
