@@ -159,7 +159,6 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
   const storedImages = imageCandidates(site);
   const candidates = storedImages.length ? storedImages : demoGalleryImages(site);
   const image = candidates[imageIndex]?.image_url;
-  const image = candidates[imageIndex]?.image_url;
   const rating = averageRating(site.reviews);
   const rawCategory = String(site.category || "").toLowerCase();
   const categoryLabel = rawCategory ? (categoryOptions.find((item) => item.value === rawCategory)?.label || rawCategory) : "Other";
