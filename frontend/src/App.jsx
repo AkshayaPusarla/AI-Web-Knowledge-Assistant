@@ -621,7 +621,7 @@ function AIAssistant({ websites }) {
   const workspaceRef = useRef(null);
   const pickerRef = useRef(null);
   const composerRef = useRef(null);
-  const scrapedWebsites = websites.filter((site) => String(site.status || "").toLowerCase() === "completed" && Array.isArray(site.pages) && site.pages.some((page) => typeof [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())));
+  const scrapedWebsites = websites.filter((site) => String(site.status || "").toLowerCase() === "completed" && Array.isArray(site.pages) && site.pages.some((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())));
   const selectedWebsites = scrapedWebsites.filter((site) => selectedIds.includes(String(site.id)));
 
   async function refreshConversations() {
@@ -905,7 +905,7 @@ function AIAssistant({ websites }) {
         {!!selectedWebsites.length ? <div className="ai-selected-sources">
           <div className="ai-selected-heading">SELECTED WEBSITES <span>{selectedWebsites.length}/{MAX_COMPARISON_WEBSITES}</span></div>
           {selectedWebsites.map((site) => <div className="ai-selected-site" key={site.id}>
-            <div><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => page.content?.trim()).length} scraped pages</small><ul className="ai-scraped-page-list">{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).map((page) => <li key={page.id || page.page_url} title={page.page_url}>{page.title || hostOf(page.page_url)}</li>)}</ul></div>
+            <div><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).length} scraped pages</small><ul className="ai-scraped-page-list">{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).map((page) => <li key={page.id || page.page_url} title={page.page_url}>{page.title || hostOf(page.page_url)}</li>)}</ul></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
         </div> : <div className="ai-no-source">No scraped website selected. You can still chat with the general AI assistant. Websites without saved page text are hidden.</div>}
