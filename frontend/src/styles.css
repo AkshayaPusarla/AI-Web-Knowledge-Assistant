@@ -2091,3 +2091,43 @@ html, body, #root { min-height: 100%; width: 100%; }
 @media (min-width: 1500px) { .ai-workspace { height: calc(100dvh - 175px); grid-template-columns: minmax(260px, 320px) 10px minmax(0, 1fr); } .ai-conversation { padding: 28px clamp(24px, 3vw, 52px); } .ai-message-content p { font-size: 14px; } }
 @media (max-width: 900px) { .app-shell { height: auto; min-height: 100dvh; overflow: visible; } .sidebar { position: sticky; top: 0; height: 100dvh; } .main-area { height: auto; min-height: 100dvh; overflow: visible; } .ai-workspace { height: auto; min-height: 72dvh; grid-template-columns: minmax(0, 1fr) !important; } .ai-context-panel { max-height: 42dvh; } .ai-resize-handle { display: none; } .ai-chat-panel { min-height: 68dvh; } .ai-conversation { min-height: 42dvh; } }
 @media (max-width: 600px) { .sidebar { width: 58px; flex-basis: 58px; padding: 14px 6px; } .topbar { min-height: 58px; height: auto; padding: 10px 12px; } .breadcrumbs { min-width: 0; } .dashboard, .detail-page, .add-page { padding: 20px 12px 28px; } .settings-card { padding: 16px; } .settings-website-row { align-items: flex-start; } .settings-website-row .button { align-self: center; } .settings-help-card { align-items: flex-start; flex-direction: column; } .ai-page { padding: 18px 10px 22px; } .ai-workspace { gap: 10px; } .ai-chat-header { align-items: flex-start; } .ai-chat-header-actions { flex-wrap: wrap; justify-content: flex-start; } .ai-conversation { padding: 15px 12px; } .ai-composer { grid-template-columns: minmax(0, 1fr) auto; padding: 10px; } .ai-composer textarea { font-size: 13px; } }
+
+
+/* Compact arrow controls for the collapsible Settings website list and chat sources. */
+.settings-card-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.settings-expand-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #dce5e8;
+  border-radius: 9px;
+  background: #fff;
+  color: #397f89;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.settings-expand-button:hover {
+  border-color: #9bbfc4;
+  background: #f0f7f7;
+}
+.ai-context-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  cursor: pointer;
+}
+.ai-chat-header-actions { flex: 0 0 auto; }
+@media (max-width: 600px) {
+  .settings-card-controls { gap: 7px; }
+  .settings-expand-button { width: 32px; height: 32px; }
+}
