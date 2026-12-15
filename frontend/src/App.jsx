@@ -606,12 +606,78 @@ function AIAssistant({ websites }) {
   const [history, setHistory] = useState([]);
   const [generalHistory, setGeneralHistory] = useState([]);
   const [siteHistories, setSiteHistories] = useState({});
+  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [savedConversations, setSavedConversations] = useState([]);
+  const [loadingConversations, setLoadingConversations] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const conversationEndRef = useRef(null);
   const pickerRef = useRef(null);
   const composerRef = useRef(null);
   const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
+
+  async function refreshConversations() {
+    setLoadingConversations(true);
+    try {
+      const rows = await api.getConversations(50);
+      setSavedConversations(Array.isArray(rows) ? rows : []);
+    } catch (loadError) {
+      console.error("Could not load saved conversations:", loadError);
+    } finally {
+      setLoadingConversations(false);
+    }
+  }
+
+  useEffect(() => {
+    refreshConversations();
+  }, []);
+
+  async function openConversation(conversationId) {
+    if (!conversationId) {
+      startNewChat();
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const conversation = await api.getConversation(conversationId);
+      const ids = (conversation.website_ids || []).map(String);
+      setSelectedIds(ids);
+      setActiveConversationId(conversation.id);
+      const chatType = conversation.chat_type;
+      const site = websites.find((item) => String(item.id) === ids[0]);
+      const restored = (conversation.messages || []).map((item) => {
+        if (item.role === "user") return { role: "user", content: item.content };
+        const websiteId = chatType === "general" ? "general" : chatType === "comparison" ? "comparison" : Number(ids[0]);
+        return {
+          role: "assistant",
+          responses: [{
+            websiteId,
+            websiteName: chatType === "general" ? "Cookie" : chatType === "comparison" ? `Comparison across ${ids.length} websites` : (site ? websiteDisplayName(site) : "Website answer"),
+            websiteHost: chatType === "general" ? "General chat" : chatType === "comparison" ? ids.map((id) => websiteDisplayName(websites.find((item) => String(item.id) === id) || {})).join(" · ") : (site ? hostOf(site.url) : "Saved website conversation"),
+            answer: item.content,
+            sources: item.sources || [],
+          }],
+        };
+      });
+      setHistory(restored);
+      const turns = restored.flatMap((item) => item.role === "user"
+        ? [{ role: "user", content: item.content }]
+        : [{ role: "assistant", content: (item.responses || []).map((response) => response.answer).join("\n") }]);
+      setGeneralHistory(chatType === "general" ? turns.slice(-12) : []);
+      if (chatType === "website" && ids[0]) {
+        setSiteHistories({ [ids[0]]: turns.slice(-12) });
+      } else {
+        setSiteHistories({});
+      }
+      setMessage("");
+      setPickerOpen(false);
+    } catch (loadError) {
+      setError(loadError?.message || "Could not open this saved conversation.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     // Keep only explicit user selections. Never auto-select the first website.
@@ -638,6 +704,10 @@ function AIAssistant({ websites }) {
     setSelectedIds((current) => current.includes(String(id))
       ? current.filter((item) => item !== String(id))
       : [...current, String(id)]);
+    setActiveConversationId(null);
+    setHistory([]);
+    setGeneralHistory([]);
+    setSiteHistories({});
     setError("");
   }
 
@@ -657,8 +727,9 @@ function AIAssistant({ websites }) {
         // General chat has its own history. Never send website-specific
         // conversation turns to the general assistant as background context.
         const previous = generalHistory.slice(-10);
-        const response = await api.generalChat(question, previous);
+        const response = await api.generalChat(question, previous, activeConversationId);
         const answer = response.answer || "I couldn't generate a response. Please try again.";
+        setActiveConversationId(response.conversation_id || activeConversationId);
         setGeneralHistory((current) => [
           ...current,
           { role: "user", content: question },
@@ -693,8 +764,10 @@ function AIAssistant({ websites }) {
           selectedWebsites.map((site) => site.id),
           question,
           histories,
-          conversationHistory
+          conversationHistory,
+          activeConversationId
         );
+        setActiveConversationId(result.conversation_id || activeConversationId);
 
         setHistory((current) => [...current, {
           role: "assistant",
@@ -728,7 +801,8 @@ function AIAssistant({ websites }) {
       } else {
         const site = selectedWebsites[0];
         const previous = siteHistories[String(site.id)] || [];
-        const response = await api.chatWebsite(site.id, question, previous);
+        const response = await api.chatWebsite(site.id, question, previous, activeConversationId);
+        setActiveConversationId(response.conversation_id || activeConversationId);
         setHistory((current) => [...current, {
           role: "assistant",
           responses: [{
@@ -754,17 +828,20 @@ function AIAssistant({ websites }) {
       setMessage(question);
     }
     setLoading(false);
+    refreshConversations();
   }
 
   function startNewChat() {
+    setActiveConversationId(null);
     setHistory([]);
+    setGeneralHistory([]);
     setSiteHistories({});
     setError("");
     setMessage("");
   }
 
   return <section className="dashboard ai-page">
-    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><button className="button button-secondary" onClick={startNewChat} disabled={!history.length}>New conversation</button></div>
+    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><select aria-label="Open saved conversation" value={activeConversationId || ""} onChange={(event) => openConversation(event.target.value)} disabled={loading || loadingConversations}><option value="">{loadingConversations ? "Loading conversations…" : "Saved conversations"}</option>{savedConversations.map((item) => <option key={item.id} value={item.id}>{item.title || "New conversation"} · {item.chat_type}</option>)}</select><button className="button button-secondary" onClick={startNewChat}>New conversation</button></div></div>
     <div className="ai-workspace">
       <aside className="ai-context-panel">
         <div className="ai-panel-icon"><Sparkles size={21}/></div>
@@ -776,7 +853,7 @@ function AIAssistant({ websites }) {
             <span>{selectedWebsites.length ? `${selectedWebsites.length} website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
           </button>
           {pickerOpen && <div className="ai-multiselect-menu" role="listbox" aria-multiselectable="true">
-            <div className="ai-multiselect-actions"><span>Select knowledge sources</span><button type="button" onClick={() => setSelectedIds(websites.map((site) => String(site.id)))}>Select all</button></div>
+            <div className="ai-multiselect-actions"><span>Select knowledge sources</span><button type="button" onClick={() => { setSelectedIds(websites.map((site) => String(site.id))); setActiveConversationId(null); setHistory([]); setGeneralHistory([]); setSiteHistories({}); }}>Select all</button></div>
             {websites.map((site) => {
               const id = String(site.id);
               const checked = selectedIds.includes(id);
