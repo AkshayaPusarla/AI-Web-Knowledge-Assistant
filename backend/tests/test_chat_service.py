@@ -1134,6 +1134,34 @@ class ChatServiceTests(unittest.TestCase):
         self.assertTrue(any(item["type"] == "page" for item in results))
         self.assertEqual(results[0]["url"], "https://example.test/")
 
+    def test_summary_question_across_website_retrieves_overview_pages(self):
+        self.db.add_all([
+            ScrapedPage(
+                website_id=self.website.id,
+                page_url="https://example.test/",
+                title="Example Store",
+                meta_description="An online store for home and lifestyle products.",
+                content="Browse home decor, kitchen tools and everyday essentials.",
+            ),
+            ScrapedPage(
+                website_id=self.website.id,
+                page_url="https://example.test/about",
+                title="About our store",
+                content="We help customers find useful household goods and accessories.",
+            ),
+        ])
+        self.db.commit()
+
+        results = retrieve_website_knowledge(
+            self.db,
+            self.website.id,
+            "Summarize the most important information across this website",
+        )
+
+        self.assertTrue(results)
+        self.assertTrue(all(item["type"] == "page" for item in results))
+        self.assertGreaterEqual(len(results), 2)
+
     def test_budget_product_question_returns_only_real_matching_products_and_links(self):
         self.db.add_all([
             Product(
