@@ -620,7 +620,8 @@ function AIAssistant({ websites }) {
   const workspaceRef = useRef(null);
   const pickerRef = useRef(null);
   const composerRef = useRef(null);
-  const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
+  const scrapedWebsites = websites.filter((site) => String(site.status || "").toLowerCase() === "completed" && Array.isArray(site.pages) && site.pages.some((page) => typeof page.content === "string" && page.content.trim()));
+  const selectedWebsites = scrapedWebsites.filter((site) => selectedIds.includes(String(site.id)));
 
   async function refreshConversations() {
     setLoadingConversations(true);
