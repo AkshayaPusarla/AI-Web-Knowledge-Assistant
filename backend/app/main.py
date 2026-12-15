@@ -5,6 +5,7 @@ from app.database.database import create_tables
 from app.api.website_routes import router as website_router
 from app.api.access_log_routes import router as access_log_router
 from app.api.chat_routes import router as chat_router
+from app.api.conversation_routes import router as conversation_router
 from app.api.product_routes import router as product_router
 from app.api.demo_golf_routes import router as demo_golf_router
 
@@ -56,6 +57,7 @@ def startup_event():
 app.include_router(website_router)
 app.include_router(access_log_router)
 app.include_router(chat_router)
+app.include_router(conversation_router)
 app.include_router(product_router)
 app.include_router(demo_golf_router)
 
