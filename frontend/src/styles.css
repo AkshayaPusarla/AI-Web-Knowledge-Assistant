@@ -2010,3 +2010,37 @@ button[data-tooltip]:disabled::after { content:attr(data-tooltip); }
   .ai-workspace { grid-template-columns: minmax(0, 1fr) !important; }
   .ai-resize-handle { display: none; }
 }
+
+
+/* Search and helper text for the knowledge-base pages. */
+.category-search-box {
+  width: min(520px, 100%);
+  margin: 0 0 24px;
+}
+.jobs-active-help {
+  margin: -8px 0 22px;
+  color: #637783;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.jobs-active-help strong { color: #29434d; }
+
+/* The AI context panel lists the actual saved pages used as knowledge sources. */
+.ai-scraped-page-list {
+  margin: 8px 0 0;
+  padding: 0 0 0 17px;
+  color: #617783;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.ai-scraped-page-list li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+.ai-selected-site { align-items: flex-start; }
+.ai-selected-site > div { min-width: 0; flex: 1; }
+.ai-selected-site > button { flex: 0 0 auto; }
+.ai-multiselect-trigger:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
