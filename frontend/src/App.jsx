@@ -3,7 +3,7 @@ import {
   Activity, AlertTriangle, ArrowLeft, ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight,
   CircleHelp, ExternalLink, FileText, Filter, Globe2, Image as ImageIcon,
   Layers, MessageSquare, Package, Plus, RefreshCw, Search, Send, Sparkles,
-  Star, X, Clock
+  Star, X, Clock, Maximize2, Minimize2
 } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import { api } from "./services/api";
@@ -617,6 +617,7 @@ function AIAssistant({ websites }) {
   const [deletingConversationId, setDeletingConversationId] = useState(null);
   const [sidebarWidth, setSidebarWidth] = useState(290);
   const [contextCollapsed, setContextCollapsed] = useState(false);
+  const [chatFullScreen, setChatFullScreen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const conversationEndRef = useRef(null);
@@ -881,9 +882,9 @@ function AIAssistant({ websites }) {
     setMessage("");
   }
 
-  return <section className="dashboard ai-page">
+  return <section className={`dashboard ai-page ${chatFullScreen ? "ai-page-fullscreen" : ""}`}>
     <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><button className="button button-secondary" onClick={startNewChat} disabled={loading}><Plus size={15}/> New chat</button></div></div>
-    <div className={`ai-workspace ${contextCollapsed ? "context-collapsed" : ""}`} ref={workspaceRef} style={{ gridTemplateColumns: contextCollapsed ? "0 minmax(0, 1fr)" : `${sidebarWidth}px 10px minmax(0, 1fr)` }}>
+    <div className={`ai-workspace ${contextCollapsed ? "context-collapsed" : ""} ${chatFullScreen ? "chat-fullscreen" : ""}`} ref={workspaceRef} style={{ gridTemplateColumns: contextCollapsed ? "0 minmax(0, 1fr)" : `${sidebarWidth}px 10px minmax(0, 1fr)` }}>
       <aside className="ai-context-panel" aria-hidden={contextCollapsed}>
         <div className="ai-panel-switch" role="tablist" aria-label="Assistant sidebar">
           <button type="button" role="tab" aria-selected={leftPanelTab === "context"} className={leftPanelTab === "context" ? "selected" : ""} onClick={() => setLeftPanelTab("context")}><Globe2 size={15}/> Website context</button>
@@ -891,8 +892,8 @@ function AIAssistant({ websites }) {
         </div>
         {leftPanelTab === "context" ? <>
         <div className="ai-panel-icon"><Sparkles size={21}/></div>
-        <h2>Website context</h2>
-        <p>Choose from successfully scraped websites. Only sources with saved page content appear here.</p>
+        <h2>Knowledge sources</h2>
+        <p className="ai-context-explainer">This panel connects Cookie to your scraped website data. Select one or more websites to ask questions using their saved pages, products and reviews. Leave them unselected to have a normal General AI conversation.</p>
         <label>KNOWLEDGE SOURCES</label>
         <div className="ai-multiselect" ref={pickerRef}>
           <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!scrapedWebsites.length}>
@@ -917,7 +918,7 @@ function AIAssistant({ websites }) {
             <div><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).length} scraped pages</small><ul className="ai-scraped-page-list">{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).map((page) => <li key={page.id || page.page_url} title={page.page_url}>{page.title || hostOf(page.page_url)}</li>)}</ul></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
-        </div> : <div className="ai-no-source">No scraped website selected. You can still chat with the general AI assistant. Websites without saved page text are hidden.</div>}
+        </div> : <div className="ai-no-source"><strong>Currently chatting with General AI</strong><span>No website data is being used. Select scraped websites above whenever you want Cookie to answer from your collected website content.</span></div>}
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
         </> : <div className="ai-history-panel">
           <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><div className="ai-history-heading-actions"><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div></div>
@@ -952,7 +953,7 @@ function AIAssistant({ websites }) {
       </aside>
       <div className="ai-resize-handle" role="separator" aria-label="Resize website context and chat panels" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.dataset.resizing = "true"; }} onPointerMove={(event) => { if (event.currentTarget.dataset.resizing === "true") resizeSidebar(event); }} onPointerUp={(event) => { event.currentTarget.dataset.resizing = "false"; }} onPointerCancel={(event) => { event.currentTarget.dataset.resizing = "false"; }} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setSidebarWidth((width) => Math.min(520, Math.max(280, width + (event.key === "ArrowRight" ? 16 : -16)))); } }}/>
       <div className="ai-chat-panel">
-        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><div className="ai-chat-header-actions"><button type="button" className="ai-context-toggle" onClick={() => setContextCollapsed((value) => !value)} aria-label={contextCollapsed ? "Show website sources" : "Hide website sources"} title={contextCollapsed ? "Show website sources" : "Hide website sources"}>{contextCollapsed ? <ChevronRight size={16}/> : <ChevronDown size={16}/>}</button><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div></div>
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>Cookie</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} selected website${selectedWebsites.length === 1 ? "" : "s"} · answers grounded in scraped content` : "General AI · not using scraped website data"}</small></div><div className="ai-chat-header-actions"><button type="button" className="ai-context-toggle" onClick={() => setContextCollapsed((value) => !value)} aria-label={contextCollapsed ? "Show website sources" : "Hide website sources"} title={contextCollapsed ? "Show website sources" : "Hide website sources"}>{contextCollapsed ? <ChevronRight size={16}/> : <ChevronDown size={16}/>}</button><button type="button" className="ai-fullscreen-toggle" onClick={() => setChatFullScreen((value) => !value)} aria-label={chatFullScreen ? "Exit full screen chat" : "Open Cookie in full screen"} title={chatFullScreen ? "Exit full screen" : "Chat with Cookie in full screen"}>{chatFullScreen ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}<span>{chatFullScreen ? "Exit full screen" : "Full screen"}</span></button><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Website-grounded" : "General AI"}</span></div></div>
         <div className="ai-conversation">
           {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>Hi! I'm Cookie 👋</h2><p>How can I help you today?</p><small>{selectedWebsites.length ? `I'm ready to help using your ${selectedWebsites.length} selected knowledge sources.` : "Ask me anything, or select websites when you want answers grounded in their scraped content."}</small></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
