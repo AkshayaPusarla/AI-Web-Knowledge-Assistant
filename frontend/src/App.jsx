@@ -689,7 +689,7 @@ function AIAssistant({ websites }) {
   useEffect(() => {
     // Keep only explicit user selections. Never auto-select the first website.
     setSelectedIds((current) =>
-      current.filter((id) => websites.some((site) => String(site.id) === id))
+      current.filter((id) => scrapedWebsites.some((site) => String(site.id) === id))
     );
   }, [websites]);
 
@@ -731,13 +731,13 @@ function AIAssistant({ websites }) {
   }
 
   function selectAllWebsites() {
-    const limited = websites.slice(0, MAX_COMPARISON_WEBSITES).map((site) => String(site.id));
+    const limited = scrapedWebsites.slice(0, MAX_COMPARISON_WEBSITES).map((site) => String(site.id));
     setSelectedIds(limited);
     setActiveConversationId(null);
     setHistory([]);
     setGeneralHistory([]);
     setSiteHistories({});
-    setError(websites.length > MAX_COMPARISON_WEBSITES
+    setError(scrapedWebsites.length > MAX_COMPARISON_WEBSITES
       ? "Selected the first 10 websites. Cookie can compare up to 10 websites at a time."
       : "");
   }
@@ -882,20 +882,20 @@ function AIAssistant({ websites }) {
         {leftPanelTab === "context" ? <>
         <div className="ai-panel-icon"><Sparkles size={21}/></div>
         <h2>Website context</h2>
-        <p>Select websites to ask questions about their content, or leave them unselected to chat with the general AI assistant.</p>
+        <p>Choose from successfully scraped websites. Only sources with saved page content appear here.</p>
         <label>KNOWLEDGE SOURCES</label>
         <div className="ai-multiselect" ref={pickerRef}>
           <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!websites.length}>
             <span>{selectedWebsites.length ? `${selectedWebsites.length} website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
           </button>
           {pickerOpen && <div className="ai-multiselect-menu" role="listbox" aria-multiselectable="true">
-            <div className="ai-multiselect-actions"><span>Select knowledge sources</span><button type="button" onClick={selectAllWebsites}>Select up to 10</button></div>
-            {websites.map((site) => {
+            <div className="ai-multiselect-actions"><span>Scraped websites only</span><button type="button" onClick={selectAllWebsites}>Select up to 10</button></div>
+            {scrapedWebsites.map((site) => {
               const id = String(site.id);
               const checked = selectedIds.includes(id);
               return <button type="button" role="option" aria-selected={checked} className={`ai-multiselect-option ${checked ? "selected" : ""}`} key={id} onClick={() => toggleWebsite(id)}>
                 <span className={`ai-option-check ${checked ? "checked" : ""}`}>{checked && <Check size={12}/>}</span>
-                <span className="ai-option-copy"><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small></span>
+                <span className="ai-option-copy"><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => page.content?.trim()).length} scraped pages · {hostOf(site.url)}</small></span>
               </button>;
             })}
             <div className="ai-multiselect-footer"><span>{selectedWebsites.length} selected</span><button type="button" onClick={() => setPickerOpen(false)}>Done</button></div>
@@ -907,7 +907,7 @@ function AIAssistant({ websites }) {
             <div><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small><small>{site.pages.length} pages · {site.products.length} products · {site.reviewCount} reviews</small></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
-        </div> : <div className="ai-no-source">No website selected. You can still chat with the general AI assistant.</div>}
+        </div> : <div className="ai-no-source">No scraped website selected. You can still chat with the general AI assistant. Websites without saved page text are hidden.</div>}
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
         </> : <div className="ai-history-panel">
           <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div>
@@ -998,6 +998,7 @@ export default function App() {
     setError("");
     try {
       await api.seedDemoGolfVenues().catch(() => null);
+      await api.deduplicateWebsites().catch((dedupeError) => { console.warn("Website duplicate cleanup was skipped:", dedupeError); return null; });
       const rows = await api.getWebsites();
       const enriched = await Promise.all(rows.map(async (site) => {
         const [pages, products, reviews, images] = await Promise.allSettled([
