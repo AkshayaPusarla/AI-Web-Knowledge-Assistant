@@ -11,7 +11,7 @@ from app.schemas.chat_schema import (
     WebsiteComparisonRequest, WebsiteComparisonResponse,
 )
 from app.services.chat_service import (
-    _fallback_query_plan,
+    understand_question,
     retrieve_website_knowledge,
     chat_with_website,
 )
@@ -180,24 +180,35 @@ def compare_selected_websites_endpoint(
             detail=f"Website record(s) not found: {missing}",
         )
 
+    # Use the same semantic query plan for every selected website. Conversation
+    # history may resolve follow-up references, but it is never treated as evidence.
+    conversation_history = [
+        item.model_dump()
+        for item in request.conversation_history[-8:]
+    ]
+    query_plan = understand_question(
+        request.message,
+        history=conversation_history,
+    )
+
     website_results = []
     combined_sources = []
     for website_id in website_ids:
         website = websites[website_id]
         try:
-            # Comparisons use one deterministic query plan shared by every
-            # selected site. Retrieve saved SQLite evidence directly; do not
-            # call the per-website AI planner or generate an AI answer per site.
+            # Retrieve evidence independently for each website, using the shared
+            # semantic plan so synonyms and follow-up references are handled
+            # consistently without mixing evidence between websites.
             knowledge = retrieve_website_knowledge(
                 db=db,
                 website_id=website_id,
                 question=request.message,
-                query_plan=_fallback_query_plan(request.message),
+                query_plan=query_plan,
             )
             website_name = website.title or website.domain or website.url
             evidence_text = "\n".join(
                 f"- [{item.get('type', 'page')}] {item.get('title') or 'Untitled'}: "
-                f"{item.get('text') or item.get('excerpt') or ''}"
+                f"{item.get('excerpt') or item.get('text') or ''}"
                 for item in knowledge
             )
             website_results.append({
@@ -302,12 +313,13 @@ def compare_selected_websites_endpoint(
     for item in usable:
         evidence.append(
             f"WEBSITE: {item['website_name']} ({item['website_url']})\n"
-            f"RETRIEVED ITEMS: {item['retrieved_items']}\n"
-            f"WEBSITE-SPECIFIC ANSWER: {item['answer']}"
+            f"RETRIEVED EVIDENCE RECORDS: {item['retrieved_items']}"
         )
     source_evidence = "\n\n".join(
-        f"[{item['website_name']}] {item.get('title') or 'Source'} | "
+        f"[{item['website_name']}] [{item.get('type') or 'source'}] "
+        f"{item.get('title') or 'Source'} | "
         f"URL: {item.get('url') or 'Not available'} | "
+        f"Matched fields: {', '.join(item.get('matched_fields', [])) or 'general'} | "
         f"Evidence: {item.get('excerpt') or ''}"
         for item in combined_sources
     )
