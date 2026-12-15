@@ -15,6 +15,7 @@ class ChatMessage(BaseModel):
 
 class WebsiteChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    conversation_id: str | None = Field(default=None, max_length=36)
     history: list[ChatMessage] = Field(default_factory=list, max_length=12)
 
     @field_validator("message")
@@ -37,6 +38,7 @@ class ChatSource(BaseModel):
 
 class WebsiteChatResponse(BaseModel):
     website_id: int
+    conversation_id: str | None = None
     answer: str
     sources: list[ChatSource]
     retrieved_items: int
@@ -44,6 +46,7 @@ class WebsiteChatResponse(BaseModel):
 
 class WebsiteComparisonRequest(BaseModel):
     website_ids: list[int] = Field(min_length=2, max_length=10)
+    conversation_id: str | None = Field(default=None, max_length=36)
     message: str = Field(min_length=1, max_length=4000)
     histories: dict[str, list[ChatMessage]] = Field(default_factory=dict)
     conversation_history: list[ChatMessage] = Field(default_factory=list, max_length=12)
@@ -68,6 +71,7 @@ class WebsiteComparisonSource(BaseModel):
 
 
 class WebsiteComparisonResponse(BaseModel):
+    conversation_id: str | None = None
     answer: str
     sources: list[WebsiteComparisonSource]
     website_results: list[dict]
