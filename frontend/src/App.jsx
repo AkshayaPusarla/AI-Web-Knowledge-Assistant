@@ -788,20 +788,20 @@ function AIAssistant({ websites }) {
           }],
         }]);
       } else if (selectedWebsites.length > 1) {
-        const histories = Object.fromEntries(
-          selectedWebsites.map((site) => [
-            String(site.id),
-            siteHistories[String(site.id)] || [],
-          ])
-        );
-        const conversationHistory = history.slice(-8).flatMap((item) => {
-          if (item.role === "user") return [{ role: "user", content: item.content }];
+        // The comparison endpoint uses conversation_history, not per-site histories.
+        // Sending siteHistories duplicated long retrieved evidence and could exceed
+        // the API's 4,000-character ChatMessage limit.
+        const histories = {};
+        const conversationHistory = history.slice(-12).flatMap((item) => {
+          if (item.role === "user") {
+            return [{ role: "user", content: item.content.slice(0, 4000) }];
+          }
           const answer = (item.responses || [])
             .map((response) => response.answer)
             .filter(Boolean)
             .join("\\n");
           return answer ? [{ role: "assistant", content: answer.slice(0, 3000) }] : [];
-        });
+        }).slice(-12);
         const result = await api.compareWebsites(
           selectedWebsites.map((site) => site.id),
           question,
@@ -915,7 +915,7 @@ function AIAssistant({ websites }) {
         {!!selectedWebsites.length ? <div className="ai-selected-sources">
           <div className="ai-selected-heading">SELECTED WEBSITES <span>{selectedWebsites.length}/{MAX_COMPARISON_WEBSITES}</span></div>
           {selectedWebsites.map((site) => <div className="ai-selected-site" key={site.id}>
-            <div><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).length} scraped pages</small><ul className="ai-scraped-page-list">{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).map((page) => <li key={page.id || page.page_url} title={page.page_url}>{page.title || hostOf(page.page_url)}</li>)}</ul></div>
+            <div><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => [page.content, page.meta_description, page.headings].some((value) => typeof value === "string" && value.trim())).length} scraped pages · {hostOf(site.url)}</small></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
         </div> : <div className="ai-no-source"><strong>Currently chatting with General AI</strong><span>No website data is being used. Select scraped websites above whenever you want Cookie to answer from your collected website content.</span></div>}
