@@ -613,9 +613,11 @@ function AIAssistant({ websites }) {
   const [loadingConversations, setLoadingConversations] = useState(false);
   const [leftPanelTab, setLeftPanelTab] = useState("context");
   const [conversationSearch, setConversationSearch] = useState("");
+  const [sidebarWidth, setSidebarWidth] = useState(330);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const conversationEndRef = useRef(null);
+  const workspaceRef = useRef(null);
   const pickerRef = useRef(null);
   const composerRef = useRef(null);
   const selectedWebsites = websites.filter((site) => selectedIds.includes(String(site.id)));
@@ -703,6 +705,13 @@ function AIAssistant({ websites }) {
     document.addEventListener("pointerdown", closePicker);
     return () => document.removeEventListener("pointerdown", closePicker);
   }, []);
+
+  function resizeSidebar(event) {
+    if (!workspaceRef.current) return;
+    const bounds = workspaceRef.current.getBoundingClientRect();
+    const nextWidth = Math.min(520, Math.max(280, event.clientX - bounds.left));
+    setSidebarWidth(nextWidth);
+  }
 
   function toggleWebsite(id) {
     const key = String(id);
@@ -863,7 +872,7 @@ function AIAssistant({ websites }) {
 
   return <section className="dashboard ai-page">
     <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><button className="button button-secondary" onClick={startNewChat} disabled={loading}><Plus size={15}/> New chat</button></div></div>
-    <div className="ai-workspace">
+    <div className="ai-workspace" ref={workspaceRef} style={{ gridTemplateColumns: `${sidebarWidth}px 10px minmax(0, 1fr)` }}>
       <aside className="ai-context-panel">
         <div className="ai-panel-switch" role="tablist" aria-label="Assistant sidebar">
           <button type="button" role="tab" aria-selected={leftPanelTab === "context"} className={leftPanelTab === "context" ? "selected" : ""} onClick={() => setLeftPanelTab("context")}><Globe2 size={15}/> Website context</button>
@@ -929,6 +938,7 @@ function AIAssistant({ websites }) {
           </div>}
         </div>}
       </aside>
+      <div className="ai-resize-handle" role="separator" aria-label="Resize website context and chat panels" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.dataset.resizing = "true"; }} onPointerMove={(event) => { if (event.currentTarget.dataset.resizing === "true") resizeSidebar(event); }} onPointerUp={(event) => { event.currentTarget.dataset.resizing = "false"; }} onPointerCancel={(event) => { event.currentTarget.dataset.resizing = "false"; }} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setSidebarWidth((width) => Math.min(520, Math.max(280, width + (event.key === "ArrowRight" ? 16 : -16)))); } }}/>
       <div className="ai-chat-panel">
         <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
         <div className="ai-conversation">
@@ -951,6 +961,14 @@ function AIAssistant({ websites }) {
         <form className="ai-composer" onSubmit={sendMessage}><textarea ref={composerRef} value={message} onFocus={() => setPickerOpen(false)} onChange={(event) => setMessage(event.target.value)} placeholder={selectedWebsites.length ? "Ask a question across your selected websites…" : "Message the general AI assistant…"} rows={2} disabled={loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(event); } }}/><button className="button button-primary" type="submit" disabled={!message.trim() || loading}><Send size={16}/> Send</button><small>{selectedWebsites.length ? "Follow-up questions retain separate context for each selected website. Sources stay with their answers." : "General chat is not grounded in ingested websites. Select a website whenever you want source-based answers."}</small></form>
       </div>
     </div>
+    {error && <div className="ai-alert-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setError(""); }}>
+      <section className="ai-alert-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ai-alert-title" aria-describedby="ai-alert-description">
+        <div className="ai-alert-icon"><AlertTriangle size={27}/></div>
+        <h2 id="ai-alert-title">A quick note</h2>
+        <p id="ai-alert-description">{error}</p>
+        <button type="button" className="button button-primary" onClick={() => setError("")}>OK</button>
+      </section>
+    </div>}
   </section>;
 }
 
