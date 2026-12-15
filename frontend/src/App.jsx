@@ -614,7 +614,9 @@ function AIAssistant({ websites }) {
   const [loadingConversations, setLoadingConversations] = useState(false);
   const [leftPanelTab, setLeftPanelTab] = useState("context");
   const [conversationSearch, setConversationSearch] = useState("");
-  const [sidebarWidth, setSidebarWidth] = useState(330);
+  const [deletingConversationId, setDeletingConversationId] = useState(null);
+  const [sidebarWidth, setSidebarWidth] = useState(290);
+  const [contextCollapsed, setContextCollapsed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const conversationEndRef = useRef(null);
@@ -640,6 +642,13 @@ function AIAssistant({ websites }) {
     refreshConversations();
   }, []);
 
+  async function deleteConversation(conversationId) {
+    const target = savedConversations.find((item) => item.id === conversationId);
+    if (!window.confirm("Delete “" + (target?.title || "this conversation") + "”? This cannot be undone.")) return;
+    setDeletingConversationId(conversationId);
+    try { await api.deleteConversation(conversationId); setSavedConversations((items) => items.filter((item) => item.id !== conversationId)); if (activeConversationId === conversationId) startNewChat(); }
+    catch (deleteError) { setError(deleteError?.message || "Could not delete this conversation."); } finally { setDeletingConversationId(null); }
+  }
   async function openConversation(conversationId) {
     if (!conversationId) {
       startNewChat();
@@ -874,8 +883,8 @@ function AIAssistant({ websites }) {
 
   return <section className="dashboard ai-page">
     <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><button className="button button-secondary" onClick={startNewChat} disabled={loading}><Plus size={15}/> New chat</button></div></div>
-    <div className="ai-workspace" ref={workspaceRef} style={{ gridTemplateColumns: `${sidebarWidth}px 10px minmax(0, 1fr)` }}>
-      <aside className="ai-context-panel">
+    <div className={`ai-workspace ${contextCollapsed ? "context-collapsed" : ""}`} ref={workspaceRef} style={{ gridTemplateColumns: contextCollapsed ? "0 minmax(0, 1fr)" : `${sidebarWidth}px 10px minmax(0, 1fr)` }}>
+      <aside className="ai-context-panel" aria-hidden={contextCollapsed}>
         <div className="ai-panel-switch" role="tablist" aria-label="Assistant sidebar">
           <button type="button" role="tab" aria-selected={leftPanelTab === "context"} className={leftPanelTab === "context" ? "selected" : ""} onClick={() => setLeftPanelTab("context")}><Globe2 size={15}/> Website context</button>
           <button type="button" role="tab" aria-selected={leftPanelTab === "history"} className={leftPanelTab === "history" ? "selected" : ""} onClick={() => setLeftPanelTab("history")}><MessageSquare size={15}/> Chat history <span>{savedConversations.length}</span></button>
@@ -911,7 +920,7 @@ function AIAssistant({ websites }) {
         </div> : <div className="ai-no-source">No scraped website selected. You can still chat with the general AI assistant. Websites without saved page text are hidden.</div>}
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
         </> : <div className="ai-history-panel">
-          <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div>
+          <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><div className="ai-history-heading-actions"><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div></div>
           <label className="ai-history-search"><Search size={15}/><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Search conversations…" aria-label="Search conversations"/></label>
           {loadingConversations ? <div className="ai-history-empty"><Clock size={20}/><span>Loading conversations…</span></div> : <div className="ai-history-groups">
             {(() => {
@@ -931,9 +940,10 @@ function AIAssistant({ websites }) {
                 {group.items.map((item) => {
                   const names = (item.website_ids || []).map((id) => websites.find((site) => String(site.id) === String(id))).filter(Boolean).map(websiteDisplayName);
                   const type = item.chat_type === "comparison" ? "Comparison" : item.chat_type === "website" ? "Website chat" : "General chat";
-                  return <button type="button" key={item.id} className={`ai-history-item ${activeConversationId === item.id ? "active" : ""}`} onClick={() => openConversation(item.id)} disabled={loading}>
-                    <span className="ai-history-item-icon"><MessageSquare size={15}/></span><span className="ai-history-item-copy"><strong>{item.title || "New conversation"}</strong><small>{type}{names.length ? " · " + names.join(" · ") : ""}</small><small className="ai-history-date">{safeDate(item.updated_at || item.created_at)}</small></span>{activeConversationId === item.id && <span className="ai-history-current" aria-label="Currently open"/>}
-                  </button>;
+                  return <div className={`ai-history-entry ${activeConversationId === item.id ? "active" : ""}`} key={item.id}>
+                    <button type="button" className={`ai-history-item ${activeConversationId === item.id ? "active" : ""}`} onClick={() => openConversation(item.id)} disabled={loading || deletingConversationId === item.id}><span className="ai-history-item-icon"><MessageSquare size={15}/></span><span className="ai-history-item-copy"><strong>{item.title || "New conversation"}</strong><small>{type}{names.length ? " · " + names.join(" · ") : ""}</small><small className="ai-history-date">{safeDate(item.updated_at || item.created_at)}</small></span>{activeConversationId === item.id && <span className="ai-history-current" aria-label="Currently open"/>}</button>
+                    <button type="button" className="ai-history-delete" onClick={() => deleteConversation(item.id)} disabled={deletingConversationId === item.id} aria-label="Delete conversation" title="Delete conversation"><X size={14}/></button>
+                  </div>;
                 })}
               </section>) : <div className="ai-history-empty"><MessageSquare size={22}/><strong>{term ? "No matching conversations" : "No saved conversations yet"}</strong><span>{term ? "Try another search term." : "Your chats will appear here after your first message."}</span></div>;
             })()}
@@ -942,7 +952,7 @@ function AIAssistant({ websites }) {
       </aside>
       <div className="ai-resize-handle" role="separator" aria-label="Resize website context and chat panels" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.dataset.resizing = "true"; }} onPointerMove={(event) => { if (event.currentTarget.dataset.resizing === "true") resizeSidebar(event); }} onPointerUp={(event) => { event.currentTarget.dataset.resizing = "false"; }} onPointerCancel={(event) => { event.currentTarget.dataset.resizing = "false"; }} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setSidebarWidth((width) => Math.min(520, Math.max(280, width + (event.key === "ArrowRight" ? 16 : -16)))); } }}/>
       <div className="ai-chat-panel">
-        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
+        <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><div className="ai-chat-header-actions"><button type="button" className="ai-context-toggle" onClick={() => setContextCollapsed((value) => !value)} aria-label={contextCollapsed ? "Show website sources" : "Hide website sources"} title={contextCollapsed ? "Show website sources" : "Hide website sources"}>{contextCollapsed ? <ChevronRight size={16}/> : <ChevronDown size={16}/>}</button><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div></div>
         <div className="ai-conversation">
           {!history.length && <div className="ai-welcome"><div className="ai-welcome-icon"><Sparkles size={27}/></div><h2>Hi! I'm Cookie 👋</h2><p>How can I help you today?</p><small>{selectedWebsites.length ? `I'm ready to help using your ${selectedWebsites.length} selected knowledge sources.` : "Ask me anything, or select websites when you want answers grounded in their scraped content."}</small></div>}
           {history.map((item, index) => <div className={`ai-message ${item.role}`} key={index}>
@@ -974,8 +984,38 @@ function AIAssistant({ websites }) {
   </section>;
 }
 
+function SettingsPage({ websites, onDeleted, onNavigate }) {
+  const [query, setQuery] = useState(""); const [deletingId, setDeletingId] = useState(null); const [message, setMessage] = useState(""); const [websitesExpanded, setWebsitesExpanded] = useState(false);
+  const filtered = websites.filter((site) => (websiteDisplayName(site) + " " + (site.url || "")).toLowerCase().includes(query.toLowerCase()));
+  async function removeWebsite(site) {
+    if (!window.confirm("Remove " + websiteDisplayName(site) + " and its stored scraped data? This cannot be undone.")) return;
+    setDeletingId(site.id); setMessage("");
+    try { await api.deleteWebsite(site.id); await onDeleted(site.id); setMessage(websiteDisplayName(site) + " was removed."); }
+    catch (error) { setMessage(error?.message || "Could not remove this website."); } finally { setDeletingId(null); }
+  }
+  return <section className="dashboard settings-page"><div className="page-heading"><div><span className="eyebrow">WORKSPACE PREFERENCES</span><h1>Settings</h1><p>Manage websites and saved knowledge in this workspace.</p></div></div>
+    <section className="settings-card"><div className="settings-card-heading"><div><h2>Website management</h2><p>Remove websites you no longer need. Stored pages, images, reviews and ingestion records are also deleted.</p></div><div className="settings-card-controls"><span className="settings-count">{websites.length} saved</span><button type="button" className="settings-expand-button" onClick={() => setWebsitesExpanded((value) => !value)} aria-expanded={websitesExpanded} aria-label={websitesExpanded ? "Hide saved websites" : "Show saved websites"}>{websitesExpanded ? <ChevronDown size={19}/> : <ChevronRight size={19}/>}</button></div></div>
+      {websitesExpanded && <><label className="search-box settings-search"><Search size={16}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search websites by name or URL"/></label>
+      {message && <div className="settings-message" role="status">{message}</div>}
+      <div className="settings-website-list">{filtered.map((site) => <div className="settings-website-row" key={site.id}><div className="settings-website-icon"><Globe2 size={18}/></div><div className="settings-website-info"><strong>{websiteDisplayName(site)}</strong><a href={site.url} target="_blank" rel="noreferrer">{site.url}</a><small>{statusLabel(site.status)} · {(site.pages || []).length} scraped pages</small></div><button type="button" className="button button-danger" onClick={() => removeWebsite(site)} disabled={deletingId === site.id}>{deletingId === site.id ? "Removing…" : "Remove"}</button></div>)}
+      {!filtered.length && <div className="settings-empty">{websites.length ? "No websites match your search." : "No websites have been added yet."}</div>}</div></>}</section>
+    <section className="settings-card settings-help-card"><div><h2>Chat history</h2><p>Delete individual conversations or clear all saved conversations from the AI Chatbot history tab.</p></div><button className="button button-secondary" onClick={() => onNavigate("assistant")}>Open AI Chatbot <ArrowUpRight size={15}/></button></section>
+  </section>;
+}
+function routeFromPath(pathname) {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] === "websites" && parts[1] === "add") return { active: "add" };
+  if (parts[0] === "websites" && parts[1]) return { active: "websites", websiteId: parts[1] };
+  const map = { "": "websites", websites: "websites", dashboard: "websites", categories: "categories", chat: "assistant", assistant: "assistant", jobs: "jobs", analytics: "analytics", settings: "settings", help: "help" };
+  return { active: map[parts[0] || ""] || "websites" };
+}
+function pathForRoute(active, site) {
+  if (site && site.id != null) return "/websites/" + site.id;
+  return ({ websites: "/websites", add: "/websites/add", categories: "/categories", assistant: "/chat", jobs: "/jobs", analytics: "/analytics", settings: "/settings", help: "/help" })[active] || "/websites";
+}
 export default function App() {
-  const [active, setActive] = useState("websites");
+  const [initialRoute] = useState(() => routeFromPath(window.location.pathname));
+  const [active, setActive] = useState(initialRoute.active);
   const [websites, setWebsites] = useState([]);
   const [selected, setSelected] = useState(null);
   const [category, setCategory] = useState("all");
@@ -994,6 +1034,21 @@ export default function App() {
   const [categorySearch, setCategorySearch] = useState("");
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
+
+  useEffect(() => {
+    function onPopState() {
+      const route = routeFromPath(window.location.pathname);
+      setActive(route.active);
+      setSelected(route.websiteId ? websites.find((site) => String(site.id) === route.websiteId) || null : null);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [websites]);
+
+  useEffect(() => {
+    const route = routeFromPath(window.location.pathname);
+    if (route.websiteId && websites.length) setSelected(websites.find((site) => String(site.id) === route.websiteId) || null);
+  }, [websites]);
 
   async function loadWebsites(showLoading = true) {
     if (showLoading) setLoading(true);
@@ -1108,17 +1163,24 @@ export default function App() {
   useEffect(() => { setWebsitePage(1); }, [category, search]);
 
   function navigate(next) {
-    setActive(next);
-    // Sidebar navigation always returns to the selected section's landing page.
-    // In particular, clicking Websites while viewing a profile clears that profile.
-    setSelected(null);
+    setActive(next); setSelected(null);
+    window.history.pushState({}, "", pathForRoute(next, null));
     if (next === "add") setNotice("");
   }
-  function openSite(site) { setSelected(site); setActive("websites"); }
+  function openSite(site) {
+    setSelected(site); setActive("websites");
+    window.history.pushState({}, "", pathForRoute("websites", site));
+  }
+  async function removeWebsiteFromWorkspace(id) {
+    setWebsites((items) => items.filter((site) => String(site.id) !== String(id)));
+    if (selected && String(selected.id) === String(id)) { setSelected(null); window.history.pushState({}, "", "/websites"); }
+  }
+
   async function created(id, job) {
     await loadWebsites(false);
     setActive("websites");
     setSelected(null);
+    window.history.pushState({}, "", "/websites");
     const jobId = job?.job_id ?? null;
     noticeJobIdRef.current = jobId;
     setNoticeJobId(jobId);
@@ -1160,8 +1222,8 @@ export default function App() {
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
-      {selected ? <WebsiteDetails site={selected} onBack={() => setSelected(null)} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
+      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "settings" ? "Settings" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
+      {selected ? <WebsiteDetails site={selected} onBack={() => navigate("websites")} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
             <button type="button" className={`other-category-trigger ${otherCategoriesOpen ? "open" : ""}`} aria-haspopup="menu" aria-expanded={otherCategoriesOpen} onClick={() => setOtherCategoriesOpen((open) => !open)}>
@@ -1186,7 +1248,7 @@ export default function App() {
             <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
           </section>)}
         </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>{categorySearch ? "No matching categories or websites" : "No categories yet"}</h2><p>{categorySearch ? "Try a different category, website name or scraped page title." : "Add and classify websites to see them organized here."}</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
-      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
+      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : active === "settings" ? <SettingsPage websites={websites} onDeleted={removeWebsiteFromWorkspace} onNavigate={navigate}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
       {tourOpen && <ProductTour step={tourStep} onNext={() => setTourStep((current) => Math.min(tourSteps.length - 1, current + 1))} onPrevious={() => setTourStep((current) => Math.max(0, current - 1))} onClose={() => setTourOpen(false)}/>}
     </main>
   </div>;
