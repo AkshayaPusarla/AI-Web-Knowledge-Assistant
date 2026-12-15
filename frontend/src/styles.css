@@ -2661,3 +2661,52 @@ html, body, #root { min-height: 100%; width: 100%; }
     min-height: 0 !important;
   }
 }
+
+
+/* Give both full-screen scroll regions more usable viewing space. */
+.ai-workspace.chat-fullscreen {
+  inset: 6px !important;
+}
+.ai-workspace.chat-fullscreen > .ai-context-panel {
+  padding: 20px 18px 24px !important;
+}
+.ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-conversation {
+  padding: 28px clamp(20px, 3.5vw, 64px) !important;
+}
+.ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-composer {
+  padding: 14px clamp(18px, 3vw, 54px) !important;
+}
+.ai-workspace.chat-fullscreen .ai-context-panel,
+.ai-workspace.chat-fullscreen .ai-conversation {
+  scrollbar-width: auto;
+  scrollbar-color: #8ab8b2 #edf5f4;
+}
+.ai-workspace.chat-fullscreen .ai-context-panel::-webkit-scrollbar,
+.ai-workspace.chat-fullscreen .ai-conversation::-webkit-scrollbar {
+  width: 12px;
+}
+.ai-workspace.chat-fullscreen .ai-context-panel::-webkit-scrollbar-track,
+.ai-workspace.chat-fullscreen .ai-conversation::-webkit-scrollbar-track {
+  background: #edf5f4;
+  border-radius: 10px;
+}
+.ai-workspace.chat-fullscreen .ai-context-panel::-webkit-scrollbar-thumb,
+.ai-workspace.chat-fullscreen .ai-conversation::-webkit-scrollbar-thumb {
+  background: #8ab8b2;
+  border: 3px solid #edf5f4;
+  border-radius: 10px;
+}
+@media (max-width: 900px) {
+  .ai-workspace.chat-fullscreen {
+    inset: 6px !important;
+  }
+  .ai-workspace.chat-fullscreen > .ai-context-panel {
+    padding: 14px !important;
+  }
+  .ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-conversation {
+    padding: 16px !important;
+  }
+  .ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-composer {
+    padding: 10px !important;
+  }
+}
