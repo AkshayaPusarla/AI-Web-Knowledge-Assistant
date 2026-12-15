@@ -614,6 +614,8 @@ function AIAssistant({ websites }) {
   const [loadingConversations, setLoadingConversations] = useState(false);
   const [leftPanelTab, setLeftPanelTab] = useState("context");
   const [conversationSearch, setConversationSearch] = useState("");
+  const [deletingConversationId, setDeletingConversationId] = useState(null);
+  const [clearingHistory, setClearingHistory] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(330);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -639,6 +641,20 @@ function AIAssistant({ websites }) {
   useEffect(() => {
     refreshConversations();
   }, []);
+
+  async function deleteConversation(conversationId) {
+    const target = savedConversations.find((item) => item.id === conversationId);
+    if (!window.confirm("Delete “" + (target?.title || "this conversation") + "”? This cannot be undone.")) return;
+    setDeletingConversationId(conversationId);
+    try { await api.deleteConversation(conversationId); setSavedConversations((items) => items.filter((item) => item.id !== conversationId)); if (activeConversationId === conversationId) startNewChat(); }
+    catch (deleteError) { setError(deleteError?.message || "Could not delete this conversation."); } finally { setDeletingConversationId(null); }
+  }
+  async function clearChatHistory() {
+    if (!savedConversations.length || !window.confirm("Delete all " + savedConversations.length + " saved conversations? This cannot be undone.")) return;
+    setClearingHistory(true);
+    try { await api.clearConversations(); setSavedConversations([]); startNewChat(); }
+    catch (clearError) { setError(clearError?.message || "Could not clear chat history."); } finally { setClearingHistory(false); }
+  }
 
   async function openConversation(conversationId) {
     if (!conversationId) {
@@ -911,7 +927,7 @@ function AIAssistant({ websites }) {
         </div> : <div className="ai-no-source">No scraped website selected. You can still chat with the general AI assistant. Websites without saved page text are hidden.</div>}
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
         </> : <div className="ai-history-panel">
-          <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div>
+          <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><div className="ai-history-heading-actions"><button type="button" className="ai-history-clear" onClick={clearChatHistory} disabled={clearingHistory || loading || !savedConversations.length}>{clearingHistory ? "Clearing…" : "Clear all"}</button><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div></div>
           <label className="ai-history-search"><Search size={15}/><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Search conversations…" aria-label="Search conversations"/></label>
           {loadingConversations ? <div className="ai-history-empty"><Clock size={20}/><span>Loading conversations…</span></div> : <div className="ai-history-groups">
             {(() => {
@@ -931,9 +947,10 @@ function AIAssistant({ websites }) {
                 {group.items.map((item) => {
                   const names = (item.website_ids || []).map((id) => websites.find((site) => String(site.id) === String(id))).filter(Boolean).map(websiteDisplayName);
                   const type = item.chat_type === "comparison" ? "Comparison" : item.chat_type === "website" ? "Website chat" : "General chat";
-                  return <button type="button" key={item.id} className={`ai-history-item ${activeConversationId === item.id ? "active" : ""}`} onClick={() => openConversation(item.id)} disabled={loading}>
-                    <span className="ai-history-item-icon"><MessageSquare size={15}/></span><span className="ai-history-item-copy"><strong>{item.title || "New conversation"}</strong><small>{type}{names.length ? " · " + names.join(" · ") : ""}</small><small className="ai-history-date">{safeDate(item.updated_at || item.created_at)}</small></span>{activeConversationId === item.id && <span className="ai-history-current" aria-label="Currently open"/>}
-                  </button>;
+                  return <div className={`ai-history-entry ${activeConversationId === item.id ? "active" : ""}`} key={item.id}>
+                    <button type="button" className="ai-history-item" onClick={() => openConversation(item.id)} disabled={loading || deletingConversationId === item.id}><span className="ai-history-item-icon"><MessageSquare size={15}/></span><span className="ai-history-item-copy"><strong>{item.title || "New conversation"}</strong><small>{type}{names.length ? " · " + names.join(" · ") : ""}</small><small className="ai-history-date">{safeDate(item.updated_at || item.created_at)}</small></span>{activeConversationId === item.id && <span className="ai-history-current" aria-label="Currently open"/>}</button>
+                    <button type="button" className="ai-history-delete" onClick={() => deleteConversation(item.id)} disabled={deletingConversationId === item.id} aria-label="Delete conversation" title="Delete conversation"><X size={14}/></button>
+                  </div>;
                 })}
               </section>) : <div className="ai-history-empty"><MessageSquare size={22}/><strong>{term ? "No matching conversations" : "No saved conversations yet"}</strong><span>{term ? "Try another search term." : "Your chats will appear here after your first message."}</span></div>;
             })()}
@@ -974,6 +991,24 @@ function AIAssistant({ websites }) {
   </section>;
 }
 
+function SettingsPage({ websites, onDeleted, onNavigate }) {
+  const [query, setQuery] = useState(""); const [deletingId, setDeletingId] = useState(null); const [message, setMessage] = useState("");
+  const filtered = websites.filter((site) => (websiteDisplayName(site) + " " + (site.url || "")).toLowerCase().includes(query.toLowerCase()));
+  async function removeWebsite(site) {
+    if (!window.confirm("Remove " + websiteDisplayName(site) + " and its stored scraped data? This cannot be undone.")) return;
+    setDeletingId(site.id); setMessage("");
+    try { await api.deleteWebsite(site.id); await onDeleted(site.id); setMessage(websiteDisplayName(site) + " was removed."); }
+    catch (error) { setMessage(error?.message || "Could not remove this website."); } finally { setDeletingId(null); }
+  }
+  return <section className="dashboard settings-page"><div className="page-heading"><div><span className="eyebrow">WORKSPACE PREFERENCES</span><h1>Settings</h1><p>Manage websites and saved knowledge in this workspace.</p></div></div>
+    <section className="settings-card"><div className="settings-card-heading"><div><h2>Website management</h2><p>Remove websites you no longer need. Stored pages, images, reviews and ingestion records are also deleted.</p></div><span className="settings-count">{websites.length} saved</span></div>
+      <label className="search-box settings-search"><Search size={16}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search websites by name or URL"/></label>
+      {message && <div className="settings-message" role="status">{message}</div>}
+      <div className="settings-website-list">{filtered.map((site) => <div className="settings-website-row" key={site.id}><div className="settings-website-icon"><Globe2 size={18}/></div><div className="settings-website-info"><strong>{websiteDisplayName(site)}</strong><a href={site.url} target="_blank" rel="noreferrer">{site.url}</a><small>{statusLabel(site.status)} · {(site.pages || []).length} scraped pages</small></div><button type="button" className="button button-danger" onClick={() => removeWebsite(site)} disabled={deletingId === site.id}>{deletingId === site.id ? "Removing…" : "Remove"}</button></div>)}
+      {!filtered.length && <div className="settings-empty">{websites.length ? "No websites match your search." : "No websites have been added yet."}</div>}</div></section>
+    <section className="settings-card settings-help-card"><div><h2>Chat history</h2><p>Delete individual conversations or clear all saved conversations from the AI Chatbot history tab.</p></div><button className="button button-secondary" onClick={() => onNavigate("assistant")}>Open AI Chatbot <ArrowUpRight size={15}/></button></section>
+  </section>;
+}
 export default function App() {
   const [active, setActive] = useState("websites");
   const [websites, setWebsites] = useState([]);
