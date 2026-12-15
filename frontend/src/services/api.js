@@ -36,10 +36,13 @@ export const api = {
   }),
   ingestWebsite: (id) => request(`/websites/${id}/ingest`, { method: "POST" }),
   refreshWebsite: (id) => request(`/websites/${id}/refresh`, { method: "POST" }),
+  deleteWebsite: (id) => request(`/websites/${id}`, { method: "DELETE" }),
   getIngestionJobs: () => request("/websites/ingestion-jobs/?limit=30"),
   getLatestIngestionJob: (id) => request(`/websites/${id}/ingestion-jobs/latest`),
   getConversations: (limit = 50) => request(`/chat/conversations/?limit=${limit}`),
   getConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`),
+  deleteConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  clearConversations: () => request("/chat/conversations/", { method: "DELETE" }),
   generalChat: (message, history = [], conversation_id = null) => request("/chat/general", {
     method: "POST",
     body: JSON.stringify({ message, history, conversation_id }),
