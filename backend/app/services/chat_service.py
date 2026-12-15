@@ -446,32 +446,6 @@ def retrieve_website_knowledge(
     if website is None:
         raise ValueError("Website not found.")
 
-    # Greetings and lightweight social messages are conversation, not website
-    # knowledge queries. Handle them before ingestion checks and retrieval.
-    conversational = (question or "").strip().lower()
-    conversational = re.sub(r"[!?.\s]+$", "", conversational)
-    if re.fullmatch(
-        r"(?:hi+|hey+|hello+|heya+|hii+|good morning|good afternoon|good evening|"
-        r"how are you|how are you doing|thanks|thank you|thx|bye+|goodbye)",
-        conversational,
-    ):
-        if conversational.startswith(("hi", "hey", "hello", "heya")):
-            reply = "Hey! 😊 What would you like to know about this website?"
-        elif conversational.startswith(("good morning", "good afternoon", "good evening")):
-            reply = "Hello! 😊 What would you like to explore on this website?"
-        elif conversational.startswith(("how are you",)):
-            reply = "I'm doing well, thanks for asking! 😊 What can I help you find on this website?"
-        elif conversational.startswith(("thank", "thx")):
-            reply = "You're welcome! Let me know if you'd like to explore anything else on this website."
-        else:
-            reply = "Goodbye! Feel free to come back whenever you have another question."
-        return {
-            "website_id": website_id,
-            "answer": reply,
-            "sources": [],
-            "retrieved_items": 0,
-        }
-
     plan = query_plan or _fallback_query_plan(question)
     # Catalogue/comparison questions require a complete inventory from each
     # selected website, rather than a narrow lexical match against generic words.
@@ -1047,6 +1021,32 @@ def chat_with_website(
     website = db.query(Website).filter(Website.id == website_id).first()
     if website is None:
         raise ValueError("Website not found.")
+    # Greetings and lightweight social messages belong to the conversation
+    # layer, not website retrieval or grounded answer generation.
+    conversational = (question or "").strip().lower()
+    conversational = re.sub(r"[!?.\\s]+$", "", conversational)
+    if re.fullmatch(
+        r"(?:hi+|hey+|hello+|heya+|hii+|good morning|good afternoon|good evening|"
+        r"how are you|how are you doing|thanks|thank you|thx|bye+|goodbye)",
+        conversational,
+    ):
+        if conversational.startswith(("hi", "hey", "hello", "heya")):
+            reply = "Hey! 😊 What would you like to know about this website?"
+        elif conversational.startswith(("good morning", "good afternoon", "good evening")):
+            reply = "Hello! 😊 What would you like to explore on this website?"
+        elif conversational.startswith("how are you"):
+            reply = "I'm doing well, thanks for asking! 😊 What can I help you find on this website?"
+        elif conversational.startswith(("thank", "thx")):
+            reply = "You're welcome! Let me know if you'd like to explore anything else on this website."
+        else:
+            reply = "Goodbye! Feel free to come back whenever you have another question."
+        return {
+            "website_id": website_id,
+            "answer": reply,
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
     if website.status != "completed":
         raise ValueError(
             "This website has not been successfully ingested yet. Ingest it before chatting."
@@ -1139,8 +1139,9 @@ def chat_with_website(
         }
 
     asks_for_website_overall_rating = bool(re.search(
-        r"\b(?:overall|average|site[- ]wide)\s+(?:customer\s+)?rating\b"
-        r"|\b(?:rating|star rating)\s+(?:of|for|on|in)\s+(?:this|the)\s+website\b",
+        r"\\b(?:overall|site[- ]wide)\\s+(?:customer\\s+)?rating\\b"
+        r"|\\b(?:average|mean)\\s+(?:customer\\s+)?rating\\s+(?:of|for|on|across)\\s+(?:this|the)\\s+website\\b"
+        r"|\\b(?:rating|star rating)\\s+(?:of|for|on|in)\\s+(?:this|the)\\s+website\\b",
         question or "",
         re.IGNORECASE,
     ))
