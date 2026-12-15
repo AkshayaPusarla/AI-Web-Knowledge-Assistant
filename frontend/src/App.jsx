@@ -8,6 +8,8 @@ import {
 import Sidebar from "./components/Sidebar";
 import { api } from "./services/api";
 
+const MAX_COMPARISON_WEBSITES = 10;
+
 const categoryOptions = [
   { label: "All websites", value: "all" },
   { label: "Golf", value: "golf" },
@@ -703,14 +705,31 @@ function AIAssistant({ websites }) {
   }, []);
 
   function toggleWebsite(id) {
-    setSelectedIds((current) => current.includes(String(id))
-      ? current.filter((item) => item !== String(id))
-      : [...current, String(id)]);
+    const key = String(id);
+    if (!selectedIds.includes(key) && selectedIds.length >= MAX_COMPARISON_WEBSITES) {
+      setError("You can compare up to 10 websites at a time. Remove a selected website before adding another.");
+      return;
+    }
+    setSelectedIds((current) => current.includes(key)
+      ? current.filter((item) => item !== key)
+      : [...current, key]);
     setActiveConversationId(null);
     setHistory([]);
     setGeneralHistory([]);
     setSiteHistories({});
     setError("");
+  }
+
+  function selectAllWebsites() {
+    const limited = websites.slice(0, MAX_COMPARISON_WEBSITES).map((site) => String(site.id));
+    setSelectedIds(limited);
+    setActiveConversationId(null);
+    setHistory([]);
+    setGeneralHistory([]);
+    setSiteHistories({});
+    setError(websites.length > MAX_COMPARISON_WEBSITES
+      ? "Selected the first 10 websites. Cookie can compare up to 10 websites at a time."
+      : "");
   }
 
   async function sendMessage(event) {
@@ -860,7 +879,7 @@ function AIAssistant({ websites }) {
             <span>{selectedWebsites.length ? `${selectedWebsites.length} website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
           </button>
           {pickerOpen && <div className="ai-multiselect-menu" role="listbox" aria-multiselectable="true">
-            <div className="ai-multiselect-actions"><span>Select knowledge sources</span><button type="button" onClick={() => { setSelectedIds(websites.map((site) => String(site.id))); setActiveConversationId(null); setHistory([]); setGeneralHistory([]); setSiteHistories({}); }}>Select all</button></div>
+            <div className="ai-multiselect-actions"><span>Select knowledge sources</span><button type="button" onClick={selectAllWebsites}>Select up to 10</button></div>
             {websites.map((site) => {
               const id = String(site.id);
               const checked = selectedIds.includes(id);
@@ -873,7 +892,7 @@ function AIAssistant({ websites }) {
           </div>}
         </div>
         {!!selectedWebsites.length ? <div className="ai-selected-sources">
-          <div className="ai-selected-heading">SELECTED WEBSITES <span>{selectedWebsites.length}</span></div>
+          <div className="ai-selected-heading">SELECTED WEBSITES <span>{selectedWebsites.length}/{MAX_COMPARISON_WEBSITES}</span></div>
           {selectedWebsites.map((site) => <div className="ai-selected-site" key={site.id}>
             <div><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small><small>{site.pages.length} pages · {site.products.length} products · {site.reviewCount} reviews</small></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
