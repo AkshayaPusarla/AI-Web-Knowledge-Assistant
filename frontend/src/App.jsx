@@ -886,8 +886,8 @@ function AIAssistant({ websites }) {
         <p>Choose from successfully scraped websites. Only sources with saved page content appear here.</p>
         <label>KNOWLEDGE SOURCES</label>
         <div className="ai-multiselect" ref={pickerRef}>
-          <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!websites.length}>
-            <span>{selectedWebsites.length ? `${selectedWebsites.length} website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
+          <button type="button" className={`ai-multiselect-trigger ${pickerOpen ? "open" : ""}`} aria-expanded={pickerOpen} aria-haspopup="listbox" onClick={() => setPickerOpen((open) => !open)} disabled={!scrapedWebsites.length}>
+            <span>{selectedWebsites.length ? `${selectedWebsites.length} scraped website${selectedWebsites.length === 1 ? "" : "s"} selected` : "Choose websites"}</span><ChevronDown size={16}/>
           </button>
           {pickerOpen && <div className="ai-multiselect-menu" role="listbox" aria-multiselectable="true">
             <div className="ai-multiselect-actions"><span>Scraped websites only</span><button type="button" onClick={selectAllWebsites}>Select up to 10</button></div>
