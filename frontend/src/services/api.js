@@ -10,9 +10,16 @@ async function request(path, options = {}) {
     const detail = body?.detail || body?.message;
     if (Array.isArray(detail)) {
       const websiteLimitError = detail.some((item) => Array.isArray(item?.loc) && item.loc.includes("website_ids"));
-      throw new Error(websiteLimitError
-        ? "You can compare up to 10 websites at a time. Please reduce your selection and try again."
-        : "Some details in this request were invalid. Please check your selection and try again.");
+      if (websiteLimitError) {
+        throw new Error("You can compare up to 10 websites at a time. Please reduce your selection and try again.");
+      }
+      const firstIssue = detail.find((item) => item && typeof item.msg === "string");
+      if (firstIssue) {
+        const field = Array.isArray(firstIssue.loc) ? firstIssue.loc.slice(1).join(".") : "";
+        const reason = firstIssue.msg.replace(/^Value error,\s*/i, "");
+        throw new Error(field ? `The chat request has an invalid ${field.replaceAll("_", " ")}: ${reason}` : reason);
+      }
+      throw new Error("The chat request was rejected. Please check your message and selected websites.");
     }
     const message = typeof detail === "string" ? detail : "Cookie couldn't complete that request. Please try again.";
     throw new Error(message);
