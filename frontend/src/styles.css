@@ -2596,3 +2596,68 @@ html, body, #root { min-height: 100%; width: 100%; }
     flex: 1 1 auto;
   }
 }
+
+
+/* Definitive full-screen scrolling layout.
+   The workspace is a fixed viewport grid; each panel owns its own scroll area. */
+.ai-workspace.chat-fullscreen {
+  position: fixed !important;
+  inset: 14px !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  overflow: hidden !important;
+}
+.ai-workspace.chat-fullscreen > .ai-context-panel {
+  min-height: 0 !important;
+  max-height: none !important;
+  height: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.ai-workspace.chat-fullscreen > .ai-chat-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+.ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-chat-header,
+.ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-composer {
+  flex: 0 0 auto !important;
+}
+.ai-workspace.chat-fullscreen > .ai-chat-panel > .ai-conversation {
+  display: block !important;
+  position: relative;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+@media (max-width: 900px) {
+  .ai-workspace.chat-fullscreen {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(150px, 32dvh) minmax(0, 1fr) !important;
+    overflow: hidden !important;
+  }
+  .ai-workspace.chat-fullscreen > .ai-context-panel {
+    grid-row: 1;
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid #dce9e7;
+  }
+  .ai-workspace.chat-fullscreen > .ai-chat-panel {
+    grid-row: 2;
+    min-height: 0 !important;
+  }
+}
