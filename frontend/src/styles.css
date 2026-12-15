@@ -2551,3 +2551,48 @@ html, body, #root { min-height: 100%; width: 100%; }
     border-radius: 0 0 15px 15px;
   }
 }
+
+
+/* Full-screen Cookie: keep the chat panel bounded and scroll messages inside it. */
+.ai-workspace.chat-fullscreen {
+  height: calc(100dvh - 28px);
+  min-height: 0;
+  overflow: hidden;
+}
+.ai-workspace.chat-fullscreen .ai-chat-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.ai-workspace.chat-fullscreen .ai-chat-header,
+.ai-workspace.chat-fullscreen .ai-composer {
+  flex: 0 0 auto;
+}
+.ai-workspace.chat-fullscreen .ai-conversation {
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+@media (max-width: 700px) {
+  .ai-workspace.chat-fullscreen {
+    height: calc(100dvh - 12px);
+    overflow: auto;
+  }
+  .ai-workspace.chat-fullscreen .ai-chat-panel {
+    min-height: 0;
+  }
+  .ai-workspace.chat-fullscreen .ai-conversation {
+    min-height: 220px;
+    flex: 1 1 auto;
+  }
+}
