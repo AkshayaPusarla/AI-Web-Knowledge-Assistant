@@ -22,6 +22,7 @@ async function request(path, options = {}) {
 
 export const api = {
   getWebsites: () => request("/websites/"),
+  deduplicateWebsites: () => request("/websites/deduplicate", { method: "POST" }),
   seedDemoGolfVenues: () => request("/websites/demo-golf/seed-venues", { method: "POST" }),
   classifyExistingWebsites: () => request("/websites/classify-existing", { method: "POST" }),
   getPages: (id) => request(`/websites/${id}/pages`),
