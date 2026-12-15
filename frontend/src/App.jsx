@@ -343,8 +343,9 @@ function IngestionJobs({ jobs, websites, onIngestAgain, refreshingWebsiteId }) {
       <div><strong>{groups["not-started"].length}</strong><span>Not started</span></div>
       <div><strong>{groups["in-progress"].length}</strong><span>In progress</span></div>
       <div><strong>{groups.completed.length}</strong><span>Completed</span></div>
-      <div><strong>{activeJobs}</strong><span>Active jobs</span></div>
+      <div title="Active jobs are waiting to start or currently running."><strong>{activeJobs}</strong><span>Active jobs</span></div>
     </div>
+    <p className="jobs-active-help"><strong>Active jobs:</strong> ingestion tasks that are waiting to start or currently scraping a website. Completed and failed jobs are no longer active.</p>
     <div className="jobs-tabs" role="tablist" aria-label="Ingestion job status">
       {Object.keys(labels).map((key) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "selected" : ""} onClick={() => setTab(key)}>{labels[key]} <span>{groups[key].length}</span></button>)}
     </div>
@@ -904,7 +905,7 @@ function AIAssistant({ websites }) {
         {!!selectedWebsites.length ? <div className="ai-selected-sources">
           <div className="ai-selected-heading">SELECTED WEBSITES <span>{selectedWebsites.length}/{MAX_COMPARISON_WEBSITES}</span></div>
           {selectedWebsites.map((site) => <div className="ai-selected-site" key={site.id}>
-            <div><strong>{websiteDisplayName(site)}</strong><small>{hostOf(site.url)}</small><small>{site.pages.length} pages · {site.products.length} products · {site.reviewCount} reviews</small></div>
+            <div><strong>{websiteDisplayName(site)}</strong><small>{site.pages.filter((page) => page.content?.trim()).length} scraped pages</small><ul className="ai-scraped-page-list">{site.pages.filter((page) => page.content?.trim()).map((page) => <li key={page.id || page.page_url} title={page.page_url}>{page.title || hostOf(page.page_url)}</li>)}</ul></div>
             <button type="button" aria-label={`Remove ${websiteDisplayName(site)}`} onClick={() => toggleWebsite(site.id)}><X size={14}/></button>
           </div>)}
         </div> : <div className="ai-no-source">No scraped website selected. You can still chat with the general AI assistant. Websites without saved page text are hidden.</div>}
@@ -990,6 +991,7 @@ export default function App() {
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
   const [classifyingExisting, setClassifyingExisting] = useState(false);
   const [otherCategoriesOpen, setOtherCategoriesOpen] = useState(false);
+  const [categorySearch, setCategorySearch] = useState("");
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
 
@@ -1083,6 +1085,19 @@ export default function App() {
     });
   }, [websites]);
 
+  const filteredCategoryGroups = useMemo(() => {
+    const term = categorySearch.trim().toLowerCase();
+    if (!term) return groupedCategories;
+    return groupedCategories.map((group) => ({
+      ...group,
+      websites: group.websites.filter((site) => {
+        const pageTitles = (site.pages || []).map((page) => page.title || "").join(" ");
+        const searchable = [group.label, site.title, site.url, site.domain, pageTitles].join(" ").toLowerCase();
+        return searchable.includes(term);
+      }),
+    })).filter((group) => group.label.toLowerCase().includes(term) || group.websites.length > 0);
+  }, [groupedCategories, categorySearch]);
+
   const filtered = useMemo(() => websites.filter((site) => {
     const matchesCategory = category === "all" || getCategory(site) === category;
     const text = `${site.title || ""} ${site.url || ""} ${site.domain || ""}`.toLowerCase();
@@ -1162,14 +1177,15 @@ export default function App() {
         {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <><div className="website-grid">{paginatedWebsites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite} refreshing={refreshingWebsiteId === site.id || jobs.some((job) => String(job.website_id) === String(site.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/>)}</div><div className="website-pagination"><span>Showing {(websitePage - 1) * pageSize + 1}–{Math.min(websitePage * pageSize, filtered.length)} of {filtered.length} websites</span><div><button disabled={websitePage === 1} onClick={() => setWebsitePage((page) => Math.max(1, page - 1))}>Previous</button><strong>Page {websitePage} of {totalPages}</strong><button disabled={websitePage === totalPages} onClick={() => setWebsitePage((page) => Math.min(totalPages, page + 1))}>Next</button></div></div></> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
       </section> : active === "categories" ? <section className="dashboard categories-page">
         <div className="page-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Categories</h1><p>Browse your saved websites grouped by their category.</p></div><button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={15}/> Refresh</button></div>
+        <div className="search-box category-search-box"><Search size={17}/><input placeholder="Search categories, websites or scraped pages…" value={categorySearch} onChange={(event) => setCategorySearch(event.target.value)}/>{categorySearch && <button onClick={() => setCategorySearch("")} aria-label="Clear category search"><X size={14}/></button>}</div>
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={14}/> Retry</button></div>}
-        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : groupedCategories.length ? <div className="category-directory">
-          {groupedCategories.map((group, index) => <section className="category-group" key={group.key}>
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filteredCategoryGroups.length ? <div className="category-directory">
+          {filteredCategoryGroups.map((group, index) => <section className="category-group" key={group.key}>
             {index > 0 && <div className="category-divider" aria-hidden="true" />}
             <div className="category-group-heading"><div><h2>{group.label}</h2><span>{group.websites.length} {group.websites.length === 1 ? "website" : "websites"}</span></div><button className="text-button" onClick={() => { setCategory(group.key); setActive("websites"); }}>View category <ChevronRight size={15}/></button></div>
             <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
           </section>)}
-        </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>No categories yet</h2><p>Add and classify websites to see them organized here.</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
+        </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>{categorySearch ? "No matching categories or websites" : "No categories yet"}</h2><p>{categorySearch ? "Try a different category, website name or scraped page title." : "Add and classify websites to see them organized here."}</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
       </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
       {tourOpen && <ProductTour step={tourStep} onNext={() => setTourStep((current) => Math.min(tourSteps.length - 1, current + 1))} onPrevious={() => setTourStep((current) => Math.max(0, current - 1))} onClose={() => setTourOpen(false)}/>}
     </main>
