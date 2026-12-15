@@ -1009,8 +1009,20 @@ function SettingsPage({ websites, onDeleted, onNavigate }) {
     <section className="settings-card settings-help-card"><div><h2>Chat history</h2><p>Delete individual conversations or clear all saved conversations from the AI Chatbot history tab.</p></div><button className="button button-secondary" onClick={() => onNavigate("assistant")}>Open AI Chatbot <ArrowUpRight size={15}/></button></section>
   </section>;
 }
+function routeFromPath(pathname) {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] === "websites" && parts[1] === "add") return { active: "add" };
+  if (parts[0] === "websites" && parts[1]) return { active: "websites", websiteId: parts[1] };
+  const map = { "": "websites", websites: "websites", dashboard: "websites", categories: "categories", chat: "assistant", assistant: "assistant", jobs: "jobs", analytics: "analytics", settings: "settings", help: "help" };
+  return { active: map[parts[0] || ""] || "websites" };
+}
+function pathForRoute(active, site) {
+  if (site && site.id != null) return "/websites/" + site.id;
+  return ({ websites: "/websites", add: "/websites/add", categories: "/categories", assistant: "/chat", jobs: "/jobs", analytics: "/analytics", settings: "/settings", help: "/help" })[active] || "/websites";
+}
 export default function App() {
-  const [active, setActive] = useState("websites");
+  const [initialRoute] = useState(() => routeFromPath(window.location.pathname));
+  const [active, setActive] = useState(initialRoute.active);
   const [websites, setWebsites] = useState([]);
   const [selected, setSelected] = useState(null);
   const [category, setCategory] = useState("all");
@@ -1029,6 +1041,21 @@ export default function App() {
   const [categorySearch, setCategorySearch] = useState("");
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
+
+  useEffect(() => {
+    function onPopState() {
+      const route = routeFromPath(window.location.pathname);
+      setActive(route.active);
+      setSelected(route.websiteId ? websites.find((site) => String(site.id) === route.websiteId) || null : null);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [websites]);
+
+  useEffect(() => {
+    const route = routeFromPath(window.location.pathname);
+    if (route.websiteId && websites.length) setSelected(websites.find((site) => String(site.id) === route.websiteId) || null);
+  }, [websites]);
 
   async function loadWebsites(showLoading = true) {
     if (showLoading) setLoading(true);
@@ -1143,17 +1170,25 @@ export default function App() {
   useEffect(() => { setWebsitePage(1); }, [category, search]);
 
   function navigate(next) {
-    setActive(next);
-    // Sidebar navigation always returns to the selected section's landing page.
-    // In particular, clicking Websites while viewing a profile clears that profile.
-    setSelected(null);
+    setActive(next); setSelected(null);
+    window.history.pushState({}, "", pathForRoute(next, null));
     if (next === "add") setNotice("");
   }
-  function openSite(site) { setSelected(site); setActive("websites"); }
+  function openSite(site) {
+    setSelected(site); setActive("websites");
+    window.history.pushState({}, "", pathForRoute("websites", site));
+  }
+  async function removeWebsiteFromWorkspace(id) {
+    setWebsites((items) => items.filter((site) => String(site.id) !== String(id)));
+    if (selected && String(selected.id) === String(id)) setSelected(null);
+    await loadWebsites(false).catch(() => null);
+  }
+
   async function created(id, job) {
     await loadWebsites(false);
     setActive("websites");
     setSelected(null);
+    window.history.pushState({}, "", "/websites");
     const jobId = job?.job_id ?? null;
     noticeJobIdRef.current = jobId;
     setNoticeJobId(jobId);
@@ -1221,7 +1256,7 @@ export default function App() {
             <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
           </section>)}
         </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>{categorySearch ? "No matching categories or websites" : "No categories yet"}</h2><p>{categorySearch ? "Try a different category, website name or scraped page title." : "Add and classify websites to see them organized here."}</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
-      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
+      </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : active === "settings" ? <SettingsPage websites={websites} onDeleted={removeWebsiteFromWorkspace} onNavigate={navigate}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
       {tourOpen && <ProductTour step={tourStep} onNext={() => setTourStep((current) => Math.min(tourSteps.length - 1, current + 1))} onPrevious={() => setTourStep((current) => Math.max(0, current - 1))} onClose={() => setTourOpen(false)}/>}
     </main>
   </div>;
