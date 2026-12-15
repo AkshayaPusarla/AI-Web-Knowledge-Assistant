@@ -16,6 +16,7 @@ from app.services.chat_service import (
     chat_with_website,
 )
 from app.models.website import Website
+from app.services.conversation_memory import save_chat_exchange
 
 
 router = APIRouter(tags=["AI Assistant"])
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 @router.post("/chat/general")
 def general_chat_endpoint(
     request: WebsiteChatRequest,
+    db: Session = Depends(get_db),
 ):
     """General assistant chat that does not require a selected website."""
     api_key = os.getenv("GROQ_API_KEY")
@@ -77,7 +79,21 @@ def general_chat_endpoint(
     except APIStatusError as error:
         raise HTTPException(status_code=502, detail=f"The AI provider returned an error (HTTP {error.status_code}).")
 
-    return {"answer": answer, "sources": [], "retrieved_items": 0}
+    conversation_id = save_chat_exchange(
+        db=db,
+        conversation_id=request.conversation_id,
+        chat_type="general",
+        website_ids=[],
+        question=request.message,
+        answer=answer,
+        sources=[],
+    )
+    return {
+        "conversation_id": conversation_id,
+        "answer": answer,
+        "sources": [],
+        "retrieved_items": 0,
+    }
 
 
 @router.post(
@@ -90,12 +106,23 @@ def chat_with_website_endpoint(
     db: Session = Depends(get_db),
 ):
     try:
-        return chat_with_website(
+        result = chat_with_website(
             db=db,
             website_id=website_id,
             question=request.message,
             history=[item.model_dump() for item in request.history],
         )
+        result["conversation_id"] = save_chat_exchange(
+            db=db,
+            conversation_id=request.conversation_id,
+            chat_type="website",
+            website_ids=[website_id],
+            question=request.message,
+            answer=result["answer"],
+            sources=[source if isinstance(source, dict) else source.model_dump()
+                     for source in result.get("sources", [])],
+        )
+        return result
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -239,14 +266,25 @@ def compare_selected_websites_endpoint(
 
     usable = [item for item in website_results if item["answer"]]
     if not usable:
+        answer = (
+            "I couldn't retrieve enough saved information from the selected websites "
+            "to compare them yet. This may be because the relevant pages have not been "
+            "ingested, or because one or more sources returned an error. Try asking "
+            "about one website first, or re-ingest the relevant pages. I have kept "
+            "the selected website names and individual retrieval errors below."
+        )
+        conversation_id = save_chat_exchange(
+            db=db,
+            conversation_id=request.conversation_id,
+            chat_type="comparison",
+            website_ids=website_ids,
+            question=request.message,
+            answer=answer,
+            sources=[],
+        )
         return {
-            "answer": (
-                "I couldn't retrieve enough saved information from the selected websites "
-                "to compare them yet. This may be because the relevant pages have not been "
-                "ingested, or because one or more sources returned an error. Try asking "
-                "about one website first, or re-ingest the relevant pages. I have kept "
-                "the selected website names and individual retrieval errors below."
-            ),
+            "conversation_id": conversation_id,
+            "answer": answer,
             "sources": [],
             "website_results": website_results,
         }
@@ -319,7 +357,17 @@ def compare_selected_websites_endpoint(
     except APIStatusError as error:
         raise HTTPException(status_code=502, detail=f"The AI provider returned an error (HTTP {error.status_code}).")
 
+    conversation_id = save_chat_exchange(
+        db=db,
+        conversation_id=request.conversation_id,
+        chat_type="comparison",
+        website_ids=website_ids,
+        question=request.message,
+        answer=answer,
+        sources=combined_sources,
+    )
     return {
+        "conversation_id": conversation_id,
         "answer": answer,
         "sources": combined_sources,
         "website_results": website_results,
