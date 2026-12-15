@@ -2425,3 +2425,66 @@ html, body, #root { min-height: 100%; width: 100%; }
     padding: 0 8px;
   }
 }
+
+
+/* Website cards: compact, consistent sizing in both Websites and Categories. */
+.website-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: auto !important;
+  align-items: stretch;
+  gap: 20px;
+}
+.website-card {
+  display: flex;
+  flex-direction: column;
+  height: auto !important;
+  min-height: 0 !important;
+  min-width: 0;
+}
+.website-card .card-cover {
+  flex: 0 0 156px;
+  height: 156px;
+}
+.website-card .card-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.website-card .card-description {
+  min-height: 42px;
+  max-height: 42px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.website-card .venue-facts {
+  min-height: 28px;
+  align-content: flex-start;
+}
+.website-card .card-stats {
+  margin-top: auto;
+}
+.categories-page .category-group .website-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: auto !important;
+}
+.dashboard:not(.categories-page) .website-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+@media (max-width: 1050px) {
+  .website-grid,
+  .categories-page .category-group .website-grid,
+  .dashboard:not(.categories-page) .website-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 680px) {
+  .website-grid,
+  .categories-page .category-group .website-grid,
+  .dashboard:not(.categories-page) .website-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
