@@ -7,8 +7,15 @@ async function request(path, options = {}) {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = body?.detail || body?.message || `Request failed (${response.status})`;
-    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+    const detail = body?.detail || body?.message;
+    if (Array.isArray(detail)) {
+      const websiteLimitError = detail.some((item) => Array.isArray(item?.loc) && item.loc.includes("website_ids"));
+      throw new Error(websiteLimitError
+        ? "You can compare up to 10 websites at a time. Please reduce your selection and try again."
+        : "Some details in this request were invalid. Please check your selection and try again.");
+    }
+    const message = typeof detail === "string" ? detail : "Cookie couldn't complete that request. Please try again.";
+    throw new Error(message);
   }
   return body;
 }
