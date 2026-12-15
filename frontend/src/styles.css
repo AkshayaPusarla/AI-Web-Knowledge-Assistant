@@ -2323,7 +2323,7 @@ html, body, #root { min-height: 100%; width: 100%; }
   inset: 14px;
   z-index: 1500;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-columns: minmax(260px, 310px) 10px minmax(0, 1fr) !important;
   gap: 0;
   width: auto;
   height: auto;
@@ -2334,9 +2334,30 @@ html, body, #root { min-height: 100%; width: 100%; }
   border-radius: 16px;
   box-shadow: 0 18px 70px #123b3d40;
 }
-.ai-workspace.chat-fullscreen .ai-context-panel,
+.ai-workspace.chat-fullscreen .ai-context-panel {
+  display: block !important;
+  min-width: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  border: 0;
+  border-right: 1px solid #dce9e7;
+  border-radius: 15px 0 0 15px;
+  box-shadow: none;
+}
 .ai-workspace.chat-fullscreen .ai-resize-handle {
-  display: none !important;
+  display: block !important;
+  min-height: 100%;
+}
+.ai-workspace.chat-fullscreen.context-collapsed .ai-context-panel {
+  display: block !important;
+}
+.ai-workspace.chat-fullscreen .ai-chat-panel {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0 15px 15px 0;
 }
 .ai-workspace.chat-fullscreen .ai-chat-panel {
   width: 100%;
@@ -2352,8 +2373,8 @@ html, body, #root { min-height: 100%; width: 100%; }
 .ai-workspace.chat-fullscreen .ai-composer {
   padding: 20px clamp(20px, 8vw, 150px);
 }
-@media (max-width: 1050px) {
-  .ai-workspace.chat-fullscreen { grid-template-columns: minmax(0, 1fr) !important; }
+@media (max-width: 1050px) and (min-width: 701px) {
+  .ai-workspace.chat-fullscreen { grid-template-columns: minmax(230px, 28vw) 10px minmax(0, 1fr) !important; }
 }
 @media (max-width: 600px) {
   .ai-chat-header-actions { flex-wrap: wrap; }
@@ -2486,5 +2507,47 @@ html, body, #root { min-height: 100%; width: 100%; }
   .categories-page .category-group .website-grid,
   .dashboard:not(.categories-page) .website-grid {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+
+/* Keep the website selector visible beside Cookie in desktop full-screen mode. */
+.ai-workspace.chat-fullscreen .ai-context-panel,
+.ai-workspace.chat-fullscreen .ai-chat-panel {
+  min-height: 0;
+}
+.ai-workspace.chat-fullscreen .ai-selected-site {
+  align-items: center;
+}
+.ai-workspace.chat-fullscreen .ai-selected-site > div {
+  gap: 5px;
+}
+.ai-workspace.chat-fullscreen .ai-selected-site small {
+  white-space: normal;
+}
+.ai-workspace.chat-fullscreen .ai-scraped-page-list {
+  display: none;
+}
+@media (max-width: 700px) {
+  .ai-workspace.chat-fullscreen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(170px, 30dvh) minmax(0, 1fr);
+    overflow: auto;
+  }
+  .ai-workspace.chat-fullscreen .ai-context-panel {
+    grid-row: 1;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid #dce9e7;
+    border-radius: 15px 15px 0 0;
+  }
+  .ai-workspace.chat-fullscreen .ai-resize-handle {
+    display: none !important;
+  }
+  .ai-workspace.chat-fullscreen .ai-chat-panel {
+    grid-row: 2;
+    min-height: 0;
+    border-radius: 0 0 15px 15px;
   }
 }
