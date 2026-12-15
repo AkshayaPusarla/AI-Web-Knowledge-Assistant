@@ -30,16 +30,18 @@ export const api = {
   refreshWebsite: (id) => request(`/websites/${id}/refresh`, { method: "POST" }),
   getIngestionJobs: () => request("/websites/ingestion-jobs/?limit=30"),
   getLatestIngestionJob: (id) => request(`/websites/${id}/ingestion-jobs/latest`),
-  generalChat: (message, history = []) => request("/chat/general", {
+  getConversations: (limit = 50) => request(`/chat/conversations/?limit=${limit}`),
+  getConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`),
+  generalChat: (message, history = [], conversation_id = null) => request("/chat/general", {
     method: "POST",
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ message, history, conversation_id }),
   }),
-  chatWebsite: (id, message, history = []) => request(`/websites/${id}/chat`, {
+  chatWebsite: (id, message, history = [], conversation_id = null) => request(`/websites/${id}/chat`, {
     method: "POST",
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ message, history, conversation_id }),
   }),
-  compareWebsites: (website_ids, message, histories = {}, conversation_history = []) => request("/websites/chat/compare", {
+  compareWebsites: (website_ids, message, histories = {}, conversation_history = [], conversation_id = null) => request("/websites/chat/compare", {
     method: "POST",
-    body: JSON.stringify({ website_ids, message, histories, conversation_history }),
+    body: JSON.stringify({ website_ids, message, histories, conversation_history, conversation_id }),
   }),
 };
