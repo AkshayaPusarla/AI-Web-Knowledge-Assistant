@@ -609,6 +609,8 @@ function AIAssistant({ websites }) {
   const [activeConversationId, setActiveConversationId] = useState(null);
   const [savedConversations, setSavedConversations] = useState([]);
   const [loadingConversations, setLoadingConversations] = useState(false);
+  const [leftPanelTab, setLeftPanelTab] = useState("context");
+  const [conversationSearch, setConversationSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const conversationEndRef = useRef(null);
@@ -841,9 +843,14 @@ function AIAssistant({ websites }) {
   }
 
   return <section className="dashboard ai-page">
-    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><select aria-label="Open saved conversation" value={activeConversationId || ""} onChange={(event) => openConversation(event.target.value)} disabled={loading || loadingConversations}><option value="">{loadingConversations ? "Loading conversations…" : "Saved conversations"}</option>{savedConversations.map((item) => <option key={item.id} value={item.id}>{item.title || "New conversation"} · {item.chat_type}</option>)}</select><button className="button button-secondary" onClick={startNewChat}>New conversation</button></div></div>
+    <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><button className="button button-secondary" onClick={startNewChat} disabled={loading}><Plus size={15}/> New chat</button></div></div>
     <div className="ai-workspace">
       <aside className="ai-context-panel">
+        <div className="ai-panel-switch" role="tablist" aria-label="Assistant sidebar">
+          <button type="button" role="tab" aria-selected={leftPanelTab === "context"} className={leftPanelTab === "context" ? "selected" : ""} onClick={() => setLeftPanelTab("context")}><Globe2 size={15}/> Website context</button>
+          <button type="button" role="tab" aria-selected={leftPanelTab === "history"} className={leftPanelTab === "history" ? "selected" : ""} onClick={() => setLeftPanelTab("history")}><MessageSquare size={15}/> Chat history <span>{savedConversations.length}</span></button>
+        </div>
+        {leftPanelTab === "context" ? <>
         <div className="ai-panel-icon"><Sparkles size={21}/></div>
         <h2>Website context</h2>
         <p>Select websites to ask questions about their content, or leave them unselected to chat with the general AI assistant.</p>
@@ -873,6 +880,35 @@ function AIAssistant({ websites }) {
           </div>)}
         </div> : <div className="ai-no-source">No website selected. You can still chat with the general AI assistant.</div>}
         <div className="ai-prompt-examples"><strong>Try asking</strong><button type="button" onClick={() => { setMessage("Summarize the most important information across these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Summarize these websites</button><button type="button" onClick={() => { setMessage("Compare the products, services or venues offered by these websites."); setPickerOpen(false); composerRef.current?.focus(); }}>Compare what they offer</button><button type="button" onClick={() => { setMessage("What do customer reviews say across these websites?"); setPickerOpen(false); composerRef.current?.focus(); }}>Compare customer reviews</button></div>
+        </> : <div className="ai-history-panel">
+          <div className="ai-history-heading"><div><h2>Chat history</h2><p>Pick up where you left off.</p></div><button type="button" className="ai-history-new" onClick={startNewChat} disabled={loading} aria-label="Start a new chat"><Plus size={16}/></button></div>
+          <label className="ai-history-search"><Search size={15}/><input value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Search conversations…" aria-label="Search conversations"/></label>
+          {loadingConversations ? <div className="ai-history-empty"><Clock size={20}/><span>Loading conversations…</span></div> : <div className="ai-history-groups">
+            {(() => {
+              const term = conversationSearch.trim().toLowerCase();
+              const filtered = savedConversations.filter((item) => {
+                const names = (item.website_ids || []).map((id) => websites.find((site) => String(site.id) === String(id))).filter(Boolean).map(websiteDisplayName).join(" ");
+                return [item.title, item.chat_type, names].some((value) => String(value || "").toLowerCase().includes(term));
+              });
+              const now = new Date();
+              const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+              const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
+              const week = new Date(today); week.setDate(week.getDate() - 7);
+              const groups = [{label:"Today",items:[]},{label:"Yesterday",items:[]},{label:"Previous 7 days",items:[]},{label:"Older",items:[]}];
+              filtered.forEach((item) => { const date = new Date(item.updated_at || item.created_at); const index = Number.isNaN(date.getTime()) || date < week ? 3 : date >= today ? 0 : date >= yesterday ? 1 : 2; groups[index].items.push(item); });
+              return filtered.length ? groups.filter((group) => group.items.length).map((group) => <section className="ai-history-group" key={group.label}>
+                <h3>{group.label}</h3>
+                {group.items.map((item) => {
+                  const names = (item.website_ids || []).map((id) => websites.find((site) => String(site.id) === String(id))).filter(Boolean).map(websiteDisplayName);
+                  const type = item.chat_type === "comparison" ? "Comparison" : item.chat_type === "website" ? "Website chat" : "General chat";
+                  return <button type="button" key={item.id} className={`ai-history-item ${activeConversationId === item.id ? "active" : ""}`} onClick={() => openConversation(item.id)} disabled={loading}>
+                    <span className="ai-history-item-icon"><MessageSquare size={15}/></span><span className="ai-history-item-copy"><strong>{item.title || "New conversation"}</strong><small>{type}{names.length ? " · " + names.join(" · ") : ""}</small><small className="ai-history-date">{safeDate(item.updated_at || item.created_at)}</small></span>{activeConversationId === item.id && <span className="ai-history-current" aria-label="Currently open"/>}
+                  </button>;
+                })}
+              </section>) : <div className="ai-history-empty"><MessageSquare size={22}/><strong>{term ? "No matching conversations" : "No saved conversations yet"}</strong><span>{term ? "Try another search term." : "Your chats will appear here after your first message."}</span></div>;
+            })()}
+          </div>}
+        </div>}
       </aside>
       <div className="ai-chat-panel">
         <div className="ai-chat-header"><div><span className="ai-online-dot"/><strong>{selectedWebsites.length ? "Cookie · Website assistant" : "Cookie"}</strong><small>{selectedWebsites.length ? `Using ${selectedWebsites.length} knowledge source${selectedWebsites.length === 1 ? "" : "s"}` : "General conversation · no website selected"}</small></div><span className="ai-grounded-label"><Check size={13}/>{selectedWebsites.length ? "Source-grounded" : "General AI"}</span></div>
