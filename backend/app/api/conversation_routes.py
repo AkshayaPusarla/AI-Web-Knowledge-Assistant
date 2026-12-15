@@ -10,6 +10,7 @@ from app.schemas.conversation_schema import (
     ConversationCreate,
     ConversationDetailResponse,
     ConversationMessageCreate,
+    ConversationMessageResponse,
     ConversationResponse,
     ConversationSummaryUpdate,
 )
