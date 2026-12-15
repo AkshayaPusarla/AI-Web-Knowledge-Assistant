@@ -110,3 +110,23 @@ def update_conversation_summary(
     db.commit()
     db.refresh(conversation)
     return conversation
+
+
+@router.delete("/{conversation_id}")
+def delete_conversation(conversation_id: str, db: Session = Depends(get_db)):
+    conversation = db.query(Conversation).filter(Conversation.id == conversation_id).first()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    db.delete(conversation)
+    db.commit()
+    return {"message": "Conversation deleted.", "conversation_id": conversation_id}
+
+
+@router.delete("/")
+def clear_conversation_history(db: Session = Depends(get_db)):
+    conversations = db.query(Conversation).all()
+    deleted_count = len(conversations)
+    for conversation in conversations:
+        db.delete(conversation)
+    db.commit()
+    return {"message": "Chat history cleared.", "deleted_count": deleted_count}
