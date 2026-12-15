@@ -884,7 +884,7 @@ function AIAssistant({ websites }) {
 
   return <section className={`dashboard ai-page ${chatFullScreen ? "ai-page-fullscreen" : ""}`}>
     <div className="page-heading"><div><span className="eyebrow">AI KNOWLEDGE ASSISTANT</span><h1>Ask your websites</h1><p>Compare information and get answers from one or more selected websites.</p></div><div className="ai-conversation-actions"><button className="button button-secondary" onClick={startNewChat} disabled={loading}><Plus size={15}/> New chat</button></div></div>
-    <div className={`ai-workspace ${contextCollapsed ? "context-collapsed" : ""} ${chatFullScreen ? "chat-fullscreen" : ""}`} ref={workspaceRef} style={{ gridTemplateColumns: contextCollapsed ? "0 minmax(0, 1fr)" : `${sidebarWidth}px 10px minmax(0, 1fr)` }}>
+    <div className={`ai-workspace ${contextCollapsed ? "context-collapsed" : ""} ${chatFullScreen ? "chat-fullscreen" : ""}`} ref={workspaceRef} style={{ gridTemplateColumns: contextCollapsed ? "0 minmax(0, 1fr)" : `${chatFullScreen ? Math.max(sidebarWidth, 360) : sidebarWidth}px 10px minmax(0, 1fr)` }}>
       <aside className="ai-context-panel" aria-hidden={contextCollapsed}>
         <div className="ai-panel-switch" role="tablist" aria-label="Assistant sidebar">
           <button type="button" role="tab" aria-selected={leftPanelTab === "context"} className={leftPanelTab === "context" ? "selected" : ""} onClick={() => setLeftPanelTab("context")}><Globe2 size={15}/> Website context</button>
