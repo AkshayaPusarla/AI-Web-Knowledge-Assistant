@@ -7,6 +7,7 @@ import httpx
 
 from app.database.database import get_db, SessionLocal
 from app.models.website import Website
+from app.models.conversation import Conversation
 from app.models.ingestion_job import IngestionJob
 from app.models.review import Review
 from app.schemas.website_schema import WebsiteCreate, WebsiteResponse
@@ -86,6 +87,7 @@ def deduplicate_websites(db: Session = Depends(get_db)):
             groups.setdefault(host, []).append(website)
 
     merged = []
+    website_id_map = {}
     try:
         for host, records in groups.items():
             if len(records) < 2:
@@ -94,6 +96,18 @@ def deduplicate_websites(db: Session = Depends(get_db)):
             keeper = records[0]
             duplicate_ids = [item.id for item in records[1:]]
             for duplicate in records[1:]:
+                website_id_map[duplicate.id] = keeper.id
+                # Keep the best available ingestion state and latest scrape timestamp.
+                if duplicate.status == "completed" and keeper.status != "completed":
+                    keeper.status = "completed"
+                if duplicate.last_scraped_at and (
+                    not keeper.last_scraped_at or duplicate.last_scraped_at > keeper.last_scraped_at
+                ):
+                    keeper.last_scraped_at = duplicate.last_scraped_at
+                if not keeper.title and duplicate.title:
+                    keeper.title = duplicate.title
+                if not keeper.category and duplicate.category:
+                    keeper.category = duplicate.category
                 # Merge pages first so image/review page references can be retained.
                 duplicate_pages = db.query(ScrapedPage).filter(
                     ScrapedPage.website_id == duplicate.id
@@ -148,9 +162,20 @@ def deduplicate_websites(db: Session = Depends(get_db)):
                 "removed_website_ids": duplicate_ids,
             })
 
+        # Keep saved chat history attached to the surviving website record.
+        if website_id_map:
+            for conversation in db.query(Conversation).all():
+                original_ids = conversation.website_ids or []
+                updated_ids = list(dict.fromkeys(
+                    website_id_map.get(int(item), int(item))
+                    for item in original_ids
+                ))
+                if updated_ids != original_ids:
+                    conversation.website_ids = updated_ids
+
         db.commit()
         return {
-            "message": "Duplicate website records merged. Associated pages, products, reviews, images and history were preserved.",
+            "message": "Duplicate website records merged. Associated pages, products, reviews, images, ingestion history and chat references were preserved.",
             "merged_groups": merged,
             "groups_merged": len(merged),
         }
