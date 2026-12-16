@@ -25,7 +25,7 @@ async function request(path, options = {}) {
   return data;
 }
 
-export default function App() {
+export default function App({ onLogout }) {
   const [user, setUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem("venue-demo-user") || "null"); } catch { return null; }
   });
@@ -164,7 +164,7 @@ export default function App() {
         {user && user.role !== "customer" && <button className={page === "dashboard" ? "nav active" : "nav"} onClick={() => setPage("dashboard")}>Dashboard</button>}
       </nav>
       <div className="account">
-        {user ? <><span className="user-label"><b>{user.full_name}</b><small>{user.role.replace("_", " ")}</small></span><button className="icon-btn" title="Sign out" onClick={async () => { try { await request("/logout", { method: "POST" }); } catch {} localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); setUser(null); setPage("discover"); setSelectedVenue(null); }}><LogOut size={17}/></button></> :
+        {user ? <><span className="user-label"><b>{user.full_name}</b><small>{user.role.replace("_", " ")}</small></span><button className="icon-btn" title="Sign out" onClick={async () => { if (onLogout) { await onLogout(); } else { try { await request("/logout", { method: "POST" }); } catch {} localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); } setUser(null); setPage("discover"); setSelectedVenue(null); }}><LogOut size={17}/></button></> :
           <button className="button button-dark" onClick={() => setPage("login")}>Sign in</button>}
       </div>
     </header>
