@@ -1107,6 +1107,39 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("ONLY", call_kwargs["messages"][0]["content"])
         self.assertIn("The venue has 18 holes.", call_kwargs["messages"][-1]["content"])
 
+    def test_grounded_answer_does_not_reuse_previous_assistant_claims(self):
+        import os
+        from types import SimpleNamespace
+        from app.services.chat_service import generate_grounded_answer
+
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="The collected evidence does not state the fee.")
+            )]
+        )
+
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
+            with patch("groq.Groq") as groq_client:
+                groq_client.return_value.chat.completions.create.return_value = fake_completion
+                answer = generate_grounded_answer(
+                    "What is the green fee?",
+                    [],
+                    history=[
+                        {"role": "user", "content": "Tell me about this golf course."},
+                        {"role": "assistant", "content": "The green fee is ₹900."},
+                    ],
+                )
+
+        self.assertIn("does not state the fee", answer)
+        messages = groq_client.return_value.chat.completions.create.call_args.kwargs["messages"]
+        self.assertTrue(any(
+            item["role"] == "user" and item["content"] == "Tell me about this golf course."
+            for item in messages
+        ))
+        self.assertFalse(any(
+            "₹900" in item["content"] for item in messages
+        ))
+
     def test_generate_grounded_answer_requires_api_key(self):
         import os
         from app.services.chat_service import generate_grounded_answer
