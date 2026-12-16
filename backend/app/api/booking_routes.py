@@ -9,7 +9,7 @@ from typing import Optional
 import json
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Session, relationship
@@ -49,6 +49,16 @@ class DemoUser(Base):
     email = Column(String(160), nullable=False)
     role = Column(String(30), nullable=False)
     venue_id = Column(Integer, ForeignKey("demo_booking_venues.id"), nullable=True)
+
+
+class DemoSession(Base):
+    __tablename__ = "demo_booking_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    token = Column(String(128), unique=True, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("demo_booking_users.id"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class DemoBooking(Base):
@@ -182,8 +192,12 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
                                      DemoUser.password == payload.password).first()
     if not user:
         raise HTTPException(status_code=401, detail="Invalid demo username or password.")
+    token = token_hex(32)
+    db.add(DemoSession(token=token, user_id=user.id,
+                       expires_at=datetime.utcnow() + timedelta(hours=12)))
+    db.commit()
     venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first() if user.venue_id else None
-    return {"user": {"id": user.id, "username": user.username, "full_name": user.full_name,
+    return {"token": token, "user": {"id": user.id, "username": user.username, "full_name": user.full_name,
                      "email": user.email, "role": user.role,
                      "venue_id": user.venue_id, "venue_name": venue.name if venue else None}}
 
@@ -410,11 +424,36 @@ class BookingStatusRequest(BaseModel):
     status: str = Field(pattern="^(confirmed|cancelled)$")
 
 
-def _require_user(db: Session, user_id: int):
+def _require_user(db: Session, user_id: int, authorization: Optional[str] = None):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Your demo session is missing. Please sign in again.")
+    token = authorization.split(" ", 1)[1].strip()
+    session = db.query(DemoSession).filter(
+        DemoSession.token == token,
+        DemoSession.user_id == user_id,
+        DemoSession.revoked_at.is_(None),
+        DemoSession.expires_at > datetime.utcnow(),
+    ).first()
+    if not session:
+        raise HTTPException(status_code=401, detail="Your demo session has expired. Please sign in again.")
     user = db.query(DemoUser).filter(DemoUser.id == user_id).first()
     if not user:
         raise HTTPException(status_code=401, detail="Please sign in again.")
     return user
+
+
+@router.post("/logout")
+def logout(authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return {"success": True}
+    token = authorization.split(" ", 1)[1].strip()
+    session = db.query(DemoSession).filter(
+        DemoSession.token == token, DemoSession.revoked_at.is_(None)
+    ).first()
+    if session:
+        session.revoked_at = datetime.utcnow()
+        db.commit()
+    return {"success": True}
 
 
 def _booking_for_user(db: Session, booking_id: int, user: DemoUser):
