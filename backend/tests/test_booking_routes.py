@@ -10,6 +10,7 @@ from app.api.booking_routes import (
     AssistantRequest,
     BookingRequest,
     DemoBooking,
+    DemoSession,
     DemoUser,
     DemoVenue,
     ScheduleSlotInput,
@@ -42,6 +43,13 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.manager = self.db.query(DemoUser).filter_by(username="manager_fairway").one()
         self.venue = self.db.query(DemoVenue).filter_by(slug="fairway-escape").one()
         self.visit_date = date.today() + timedelta(days=2)
+        self.tokens = {}
+        for account in (self.customer, self.owner, self.manager):
+            token = "test-session-" + account.username
+            self.tokens[account.id] = "Bearer " + token
+            self.db.add(DemoSession(token=token, user_id=account.id,
+                expires_at=__import__("datetime").datetime.utcnow() + timedelta(hours=1)))
+        self.db.commit()
 
     def tearDown(self):
         self.db.close()
@@ -66,7 +74,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
                 ScheduleSlotInput(time="07:40 AM", price=2800, enabled=False),
             ],
         )
-        result = update_manager_schedule(payload, self.db)
+        result = update_manager_schedule(payload, self.tokens[self.manager.id], self.db)
         by_time = {slot["time"]: slot for slot in result["slots"]}
         self.assertEqual(by_time["06:30 AM"]["price"], 3000)
         self.assertTrue(by_time["06:30 AM"]["available"])
@@ -74,7 +82,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.assertFalse(by_time["07:40 AM"]["available"])
 
     def test_manager_schedule_is_scoped_to_assigned_venue(self):
-        result = get_manager_schedule(self.manager.id, self.visit_date, self.db)
+        result = get_manager_schedule(self.manager.id, self.visit_date, self.tokens[self.manager.id], self.db)
         self.assertEqual(result["venue"]["id"], self.venue.id)
         self.assertTrue(result["slots"])
 
@@ -106,14 +114,23 @@ class BookingPlatformRouteTests(unittest.TestCase):
             ),
             self.db,
         )
-        result = manager_analytics(self.manager.id, self.db)
+        result = manager_analytics(self.manager.id, self.tokens[self.manager.id], self.db)
         self.assertEqual(result["booking_count"], 1)
         self.assertEqual(result["confirmed_count"], 1)
 
     def test_owner_analytics_includes_all_venues(self):
-        result = owner_analytics(self.owner.id, self.db)
+        result = owner_analytics(self.owner.id, self.tokens[self.owner.id], self.db)
         self.assertEqual(result["venue_count"], 8)
         self.assertEqual(len(result["venues"]), 8)
+
+    def test_missing_or_revoked_session_is_rejected(self):
+        from fastapi import HTTPException
+        from app.api.booking_routes import logout
+        with self.assertRaises(HTTPException):
+            manager_analytics(self.manager.id, None, self.db)
+        logout(self.tokens[self.manager.id], self.db)
+        with self.assertRaises(HTTPException):
+            manager_analytics(self.manager.id, self.tokens[self.manager.id], self.db)
 
     def test_booking_request_rejects_unknown_customer(self):
         with self.assertRaises(Exception):
@@ -125,6 +142,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
                     slot="06:30 AM",
                     party_size=2,
                 ),
+                self.tokens[self.customer.id],
                 self.db,
             )
 
