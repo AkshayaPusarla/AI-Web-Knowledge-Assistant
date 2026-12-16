@@ -169,8 +169,7 @@ export default function App() {
       </div>
     </header>
 
-    {notice && <div className="notice"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-    {error && <div className="error"><span>{error}</span><button onClick={() => setError("")}><X size={15}/></button></div>}
+    {(notice || error) && <div className="booking-feedback-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setNotice(""); setError(""); } }}><section className={`booking-feedback-dialog ${error ? "is-error" : "is-success"}`} role="alertdialog" aria-modal="true"><div className="booking-feedback-symbol">{error ? "!" : "✓"}</div><h2>{error ? "Action couldn't be completed" : "All set!"}</h2><p>{error || notice}</p><button className="button button-dark" onClick={() => { setNotice(""); setError(""); }}>Got it</button></section></div>}
 
     {page === "login" && <main className="login-wrap"><section className="login-card"><span className="eyebrow">DEMO ACCESS</span><h1>Welcome back.</h1><p>Choose a demo account to explore the customer, venue manager or platform owner experience.</p>
       <div className="login-options">
