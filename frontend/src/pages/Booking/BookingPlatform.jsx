@@ -188,10 +188,78 @@ function TicketCard({ booking, onCancel }) {
 
 function Dashboard({ user, bookings, venues }) {
   const [summary, setSummary] = useState(null);
-  useEffect(() => {
-    request((user.role === "owner" ? "/owner/summary" : "/manager/summary") + "?user_id=" + user.id).then(setSummary).catch(()=>{});
-  }, [user.id, user.role]);
+  const [managedBookings, setManagedBookings] = useState(bookings);
+  const [scheduleDate, setScheduleDate] = useState(today);
+  const [scheduleSlots, setScheduleSlots] = useState([]);
+  const [scheduleMessage, setScheduleMessage] = useState("");
+  const [savingSchedule, setSavingSchedule] = useState(false);
   const isOwner = user.role === "owner";
-  return <main className="content-section"><span className="eyebrow">{isOwner ? "PLATFORM OVERVIEW" : "VENUE OPERATIONS"}</span><h2>{isOwner ? "Owner dashboard" : (user.venue_name || "Venue") + " dashboard"}</h2><p className="dashboard-intro">{isOwner ? "A consolidated view of every demo venue and reservation." : "Bookings and performance for your assigned venue only."}</p><div className="stat-grid"><Stat label={isOwner ? "Venues" : "Bookings"} value={isOwner ? summary?.venue_count ?? "—" : summary?.total_bookings ?? "—"}/><Stat label="Confirmed bookings" value={isOwner ? summary?.booking_count ?? "—" : summary?.confirmed_bookings ?? "—"}/><Stat label="Demo revenue" value={money(summary?.revenue)}/></div>{isOwner && <><h3 className="subhead">All venues</h3><div className="mini-venues">{(summary?.venues || venues).map(v=><div key={v.id}><b>{v.name}</b><span>{v.category} · {v.city}</span></div>)}</div></>}<h3 className="subhead">Bookings</h3>{bookings.length ? <div className="ticket-list">{bookings.map(b=><TicketCard key={b.id} booking={b}/>)}</div> : <div className="empty compact"><Ticket size={26}/><p>No bookings have been made for this view yet.</p></div>}</main>;
+
+  useEffect(() => { setManagedBookings(bookings); }, [bookings]);
+  useEffect(() => {
+    request((isOwner ? "/owner/analytics" : "/manager/analytics") + "?user_id=" + user.id)
+      .then(setSummary).catch(() => setSummary(null));
+  }, [user.id, user.role, isOwner]);
+
+  useEffect(() => {
+    if (isOwner) return;
+    request("/manager/schedule?user_id=" + user.id + "&schedule_date=" + scheduleDate)
+      .then(result => setScheduleSlots(result.slots || []))
+      .catch(e => setScheduleMessage(e.message));
+  }, [user.id, isOwner, scheduleDate]);
+
+  async function saveSchedule() {
+    setSavingSchedule(true); setScheduleMessage("");
+    try {
+      const result = await request("/manager/schedule", {
+        method: "PUT",
+        body: JSON.stringify({ user_id: user.id, schedule_date: scheduleDate, slots: scheduleSlots })
+      });
+      setScheduleSlots(result.slots || []);
+      setScheduleMessage("Availability saved for " + scheduleDate + ".");
+    } catch (e) { setScheduleMessage(e.message); }
+    finally { setSavingSchedule(false); }
+  }
+
+  async function changeStatus(booking, status) {
+    try {
+      const updated = await request("/bookings/" + booking.id + "/status", {
+        method: "PATCH",
+        body: JSON.stringify({ user_id: user.id, status })
+      });
+      setManagedBookings(items => items.map(item => item.id === updated.id ? updated : item));
+    } catch (e) { setScheduleMessage(e.message); }
+  }
+
+  return <main className="content-section">
+    <span className="eyebrow">{isOwner ? "PLATFORM OVERVIEW" : "VENUE OPERATIONS"}</span>
+    <h2>{isOwner ? "Owner dashboard" : (user.venue_name || "Venue") + " dashboard"}</h2>
+    <p className="dashboard-intro">{isOwner ? "A consolidated view of every demo venue and reservation." : "Bookings and performance for your assigned venue only."}</p>
+    <div className="stat-grid">
+      <Stat label={isOwner ? "Venues" : "Bookings"} value={isOwner ? summary?.venue_count ?? "—" : summary?.booking_count ?? "—"}/>
+      <Stat label="Confirmed bookings" value={summary?.confirmed_count ?? "—"}/>
+      <Stat label="Demo revenue" value={money(summary?.revenue)}/>
+    </div>
+    {!isOwner && <section className="manager-schedule">
+      <div className="section-head"><div><span className="eyebrow">VENUE OPERATIONS</span><h2>Manage availability</h2><p>Choose a date, update time slots and set the demo price.</p></div></div>
+      <label className="schedule-date">Schedule date<input type="date" min={today} value={scheduleDate} onChange={e => setScheduleDate(e.target.value)}/></label>
+      <div className="schedule-slot-grid">{scheduleSlots.map((slot, index) => <div className="schedule-slot" key={slot.time}>
+        <label><input type="checkbox" checked={slot.available} onChange={e => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, available:e.target.checked} : item))}/><b>{slot.time}</b></label>
+        <label>Price<input type="number" min="0" value={slot.price} onChange={e => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, price:Number(e.target.value)} : item))}/></label>
+        {!slot.available && <small>Unavailable</small>}
+      </div>)}</div>
+      <button className="button button-dark" onClick={saveSchedule} disabled={savingSchedule || !scheduleSlots.length}>{savingSchedule ? "Saving…" : "Save availability"}</button>
+      {scheduleMessage && <p className="schedule-message">{scheduleMessage}</p>}
+    </section>}
+    {isOwner && <><h3 className="subhead">Venue performance</h3><div className="mini-venues">{(summary?.venues || venues).map(v=><div key={v.venue_id || v.id}><b>{v.venue_name || v.name}</b><span>{v.category} · {v.city}</span>{v.booking_count !== undefined && <span>{v.booking_count} bookings · {money(v.revenue)}</span>}</div>)}</div></>}
+    <h3 className="subhead">Bookings</h3>
+    {managedBookings.length ? <div className="ticket-list">{managedBookings.map(b=><article className="ticket-card" key={b.id}>
+      <div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">{b.status.toUpperCase()}</span><h3>{b.venue_name}</h3>
+      <p><CalendarDays size={14}/>{b.booking_date} <Clock3 size={14}/>{b.slot} <Users size={14}/>{b.party_size}</p>
+      <small>{b.customer} · {b.confirmation_code}</small></div><div className="ticket-price"><b>{money(b.amount)}</b>
+      {b.status === "confirmed" && b.booking_date >= today && <button className="text-button" onClick={() => changeStatus(b, "cancelled")}>Cancel</button>}
+      {b.status === "cancelled" && <span>Cancelled</span>}</div></article>)}</div> : <div className="empty compact"><Ticket size={26}/><p>No bookings have been made for this view yet.</p></div>}
+    {scheduleMessage && isOwner && <p className="schedule-message">{scheduleMessage}</p>}
+  </main>;
 }
 function Stat({ label, value }) { return <div className="stat-card"><small>{label}</small><b>{value}</b></div>; }
