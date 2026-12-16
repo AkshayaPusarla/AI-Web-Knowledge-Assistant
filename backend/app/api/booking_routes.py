@@ -122,8 +122,17 @@ def available_slots(venue, booking_date, db):
     booked = {b.slot for b in db.query(DemoBooking).filter(
         DemoBooking.venue_id == venue.id, DemoBooking.booking_date == booking_date,
         DemoBooking.status == "confirmed").all()}
-    return [{"time": time, "price": price, "available": time not in booked}
-            for time, price in SLOT_OPTIONS[venue.category]]
+    # A manager's date-specific schedule overrides the default demo slots.
+    custom = db.query(DemoVenueSchedule).filter(
+        DemoVenueSchedule.venue_id == venue.id,
+        DemoVenueSchedule.schedule_date == booking_date
+    ).order_by(DemoVenueSchedule.slot).all()
+    source = [(item.slot, item.price, item.enabled) for item in custom] if custom else [
+        (time, price, True) for time, price in SLOT_OPTIONS[venue.category]
+    ]
+    return [{"time": time, "price": price,
+             "available": bool(enabled) and time not in booked}
+            for time, price, enabled in source]
 
 
 class LoginRequest(BaseModel):
@@ -436,3 +445,73 @@ def manager_analytics(user_id: int, db: Session = Depends(get_db)):
         "revenue": sum(b.amount for b in confirmed),
         "upcoming_count": sum(b.booking_date >= date.today() and b.status == "confirmed" for b in bookings),
     }
+
+
+# Manager-controlled daily availability. If no custom schedule exists for a date,
+# the platform falls back to the venue category's default demo time slots.
+class DemoVenueSchedule(Base):
+    __tablename__ = "demo_venue_schedules"
+    id = Column(Integer, primary_key=True, index=True)
+    venue_id = Column(Integer, ForeignKey("demo_booking_venues.id"), nullable=False, index=True)
+    schedule_date = Column(Date, nullable=False, index=True)
+    slot = Column(String(30), nullable=False)
+    price = Column(Integer, nullable=False)
+    enabled = Column(Boolean, nullable=False, default=True)
+    __table_args__ = (UniqueConstraint("venue_id", "schedule_date", "slot",
+                                       name="uq_demo_schedule_venue_date_slot"),)
+
+
+class ScheduleSlotInput(BaseModel):
+    time: str = Field(min_length=1, max_length=30)
+    price: int = Field(ge=0, le=1000000)
+    enabled: bool = True
+
+
+class ScheduleUpdateRequest(BaseModel):
+    user_id: int
+    schedule_date: date
+    slots: list[ScheduleSlotInput] = Field(min_length=1, max_length=30)
+
+
+@router.get("/manager/schedule")
+def get_manager_schedule(user_id: int, schedule_date: date, db: Session = Depends(get_db)):
+    user = _require_user(db, user_id)
+    if user.role != "venue_manager" or not user.venue_id:
+        raise HTTPException(status_code=403, detail="Venue manager access required.")
+    venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
+    return {"venue": venue_dict(venue), "date": schedule_date.isoformat(),
+            "slots": available_slots(venue, schedule_date, db)}
+
+
+@router.put("/manager/schedule")
+def update_manager_schedule(payload: ScheduleUpdateRequest, db: Session = Depends(get_db)):
+    user = _require_user(db, payload.user_id)
+    if user.role != "venue_manager" or not user.venue_id:
+        raise HTTPException(status_code=403, detail="Venue manager access required.")
+    if payload.schedule_date < date.today():
+        raise HTTPException(status_code=400, detail="Past schedules cannot be changed.")
+    existing = db.query(DemoVenueSchedule).filter(
+        DemoVenueSchedule.venue_id == user.venue_id,
+        DemoVenueSchedule.schedule_date == payload.schedule_date
+    ).all()
+    existing_by_slot = {item.slot: item for item in existing}
+    requested = set()
+    for item in payload.slots:
+        if item.time in requested:
+            raise HTTPException(status_code=400, detail="A time slot can only appear once.")
+        requested.add(item.time)
+        saved = existing_by_slot.get(item.time)
+        if saved:
+            saved.price = item.price
+            saved.enabled = item.enabled
+        else:
+            db.add(DemoVenueSchedule(venue_id=user.venue_id,
+                schedule_date=payload.schedule_date, slot=item.time,
+                price=item.price, enabled=item.enabled))
+    for item in existing:
+        if item.slot not in requested:
+            item.enabled = False
+    db.commit()
+    venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
+    return {"venue": venue_dict(venue), "date": payload.schedule_date.isoformat(),
+            "slots": available_slots(venue, payload.schedule_date, db)}
