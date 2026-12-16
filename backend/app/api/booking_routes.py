@@ -6,6 +6,8 @@ This module is intentionally separate from the web-scraping domain models.
 from datetime import date, datetime, timedelta
 from secrets import token_hex
 from typing import Optional
+import json
+import os
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -13,6 +15,12 @@ from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Str
 from sqlalchemy.orm import Session, relationship
 
 from app.database.database import Base, get_db
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
 
 router = APIRouter(prefix="/booking", tags=["Demo booking platform"])
 
@@ -271,13 +279,60 @@ def owner_summary(user_id: int, db: Session = Depends(get_db)):
             "venues": [venue_dict(v) for v in venues]}
 
 
+def _interpret_booking_message(message: str) -> dict:
+    """Use the configured Groq model to extract booking search intent.
+
+    The model only structures the user's request. Venue details, prices,
+    availability and bookings are always read from the booking database.
+    """
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return {}
+    try:
+        from groq import Groq
+        client = Groq(api_key=api_key, timeout=12.0, max_retries=0)
+        completion = client.chat.completions.create(
+            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+            messages=[
+                {"role": "system", "content": (
+                    "Extract booking search intent. Return valid JSON only with keys "
+                    "action, venue_name, category, city. action must be one of "
+                    "discover, availability, book, compare, other. category must be "
+                    "golf, restaurant, or empty. Do not invent venue names or cities. "
+                    "Only extract values explicitly stated or clearly implied."
+                )},
+                {"role": "user", "content": message[:1200]},
+            ],
+            temperature=0,
+            max_completion_tokens=180,
+        )
+        raw = completion.choices[0].message.content or "{}"
+        parsed = json.loads(raw.strip().removeprefix("```json").removesuffix("```").strip())
+        if not isinstance(parsed, dict):
+            return {}
+        return {
+            "action": str(parsed.get("action") or "other").lower(),
+            "venue_name": str(parsed.get("venue_name") or "").strip(),
+            "category": str(parsed.get("category") or "").lower(),
+            "city": str(parsed.get("city") or "").strip(),
+        }
+    except Exception:
+        # Keep booking discovery usable if the model or API is unavailable.
+        return {}
+
+
 @router.post("/assistant")
 def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
     user = db.query(DemoUser).filter(DemoUser.id == payload.user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Please sign in before using the booking assistant.")
     text = payload.message.lower()
+    plan = _interpret_booking_message(payload.message)
     venue = db.query(DemoVenue).filter(DemoVenue.id == payload.venue_id).first() if payload.venue_id else None
+    if not venue and plan.get("venue_name"):
+        requested_name = plan["venue_name"].lower()
+        venue = next((v for v in db.query(DemoVenue).all()
+                      if requested_name in v.name.lower() or v.name.lower() in requested_name), None)
     if not venue:
         venue = next((v for v in db.query(DemoVenue).all()
                       if v.name.lower() in text or v.slug.replace("-", " ") in text), None)
@@ -285,7 +340,7 @@ def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
         matches = db.query(DemoVenue).filter(DemoVenue.category == ("restaurant" if "restaurant" in text or "table" in text or "dinner" in text else "golf")).all()
         if any(word in text for word in ("book", "reserve", "tee time", "table")) and len(matches) == 1:
             venue = matches[0]
-    if any(word in text for word in ("book", "reserve", "availability", "available", "slot", "tee time")):
+    if plan.get("action") in ("availability", "book") or any(word in text for word in ("book", "reserve", "availability", "available", "slot", "tee time")):
         if not venue:
             return {"status": "needs_input", "reply": "Which venue would you like to book? Tell me the venue name or choose one from the venue list."}
         if not payload.booking_date:
@@ -302,12 +357,18 @@ def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
         return {"status": "booked", "reply": f"You're booked at {venue.name} for {payload.booking_date.isoformat()} at {payload.slot}. Your confirmation is {result['confirmation_code']}.",
                 "booking": result}
     venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
-    if "golf" in text or "course" in text or "tee" in text:
+    requested_category = plan.get("category")
+    if requested_category in ("golf", "restaurant"):
+        venues = [v for v in venues if v.category == requested_category]
+    elif "golf" in text or "course" in text or "tee" in text:
         venues = [v for v in venues if v.category == "golf"]
     elif any(word in text for word in ("restaurant", "dining", "dinner", "lunch", "table", "food")):
         venues = [v for v in venues if v.category == "restaurant"]
 
-    city_matches = [v for v in venues if v.city.lower() in text or v.region.lower() in text]
+    requested_city = plan.get("city", "").lower()
+    city_matches = [v for v in venues if
+                    (requested_city and (requested_city in v.city.lower() or requested_city in v.region.lower()))
+                    or v.city.lower() in text or v.region.lower() in text]
     if city_matches:
         venues = city_matches
 
