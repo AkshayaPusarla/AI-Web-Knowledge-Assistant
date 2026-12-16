@@ -373,7 +373,7 @@ def booking_assistant(payload: AssistantRequest, authorization: Optional[str] = 
             return {"status": "blocked", "reply": "Bookings can only be made from a customer account. Please switch to the customer demo login."}
         request = BookingRequest(user_id=user.id, venue_id=venue.id, booking_date=payload.booking_date,
                                  slot=payload.slot, party_size=payload.party_size or 2)
-        result = create_booking(request, db)
+        result = create_booking(request, authorization, db)
         return {"status": "booked", "reply": f"You're booked at {venue.name} for {payload.booking_date.isoformat()} at {payload.slot}. Your confirmation is {result['confirmation_code']}.",
                 "booking": result}
     venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
