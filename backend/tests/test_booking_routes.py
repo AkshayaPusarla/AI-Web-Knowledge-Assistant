@@ -63,7 +63,14 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.assertIn("owner", usernames)
         self.assertIn("manager_fairway", usernames)
         self.assertIn("manager_spice", usernames)
-        self.assertEqual(len(usernames), 10)
+        self.assertEqual(len(usernames), 14)
+
+    def test_seed_adds_new_demo_golf_venues_and_is_idempotent(self):
+        seed_demo_data(self.db)
+        slugs = {venue.slug for venue in self.db.query(DemoVenue).all()}
+        self.assertTrue({"eagle-ridge", "sunrise-links", "birdie-bay", "pinecrest"}.issubset(slugs))
+        self.assertEqual(self.db.query(DemoVenue).count(), 12)
+        self.assertEqual(self.db.query(DemoUser).filter_by(role="venue_manager").count(), 12)
 
     def test_manager_can_update_date_specific_schedule_and_price(self):
         payload = ScheduleUpdateRequest(
@@ -122,8 +129,8 @@ class BookingPlatformRouteTests(unittest.TestCase):
 
     def test_owner_analytics_includes_all_venues(self):
         result = owner_analytics(self.owner.id, self.tokens[self.owner.id], self.db)
-        self.assertEqual(result["venue_count"], 8)
-        self.assertEqual(len(result["venues"]), 8)
+        self.assertEqual(result["venue_count"], 12)
+        self.assertEqual(len(result["venues"]), 12)
 
     def test_session_cannot_be_used_as_another_account(self):
         from fastapi import HTTPException
