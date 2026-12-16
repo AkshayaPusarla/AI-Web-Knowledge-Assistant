@@ -309,12 +309,13 @@ def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/demo-accounts")
-def demo_accounts():
+def demo_accounts(db: Session = Depends(get_db)):
+    seed_demo_data(db)
+    accounts = db.query(DemoUser).order_by(DemoUser.role, DemoUser.username).all()
     return {"password": "demo123", "accounts": [
-        {"username": "customer", "role": "customer", "label": "Customer"},
-        {"username": "owner", "role": "owner", "label": "Platform owner"},
-        {"username": "manager_fairway", "role": "venue_manager", "label": "Fairway Escape manager"},
-        {"username": "manager_olive", "role": "venue_manager", "label": "Olive Table manager"},
+        {"username": user.username, "role": user.role, "label": user.full_name,
+         "venue_id": user.venue_id}
+        for user in accounts
     ]}
 
 
