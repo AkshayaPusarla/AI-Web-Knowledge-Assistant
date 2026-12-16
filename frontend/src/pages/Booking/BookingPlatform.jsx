@@ -41,6 +41,8 @@ export default function App() {
   const [assistantSlot, setAssistantSlot] = useState("");
   const [assistantReply, setAssistantReply] = useState("Hi! I can find venues, check availability and place a booking using the same booking system as this website. What would you like to do?");
   const [assistantOptions, setAssistantOptions] = useState([]);
+  const [assistantVenues, setAssistantVenues] = useState([]);
+  const [demoAccounts, setDemoAccounts] = useState([]);
 
   async function refresh() {
     const [v, b] = await Promise.all([
@@ -51,7 +53,10 @@ export default function App() {
     setBookings(b);
   }
 
-  useEffect(() => { refresh().catch(e => setError(e.message)); }, [user?.id]);
+  useEffect(() => {
+    refresh().catch(e => setError(e.message));
+    request("/demo-accounts").then(result => setDemoAccounts(result.accounts || [])).catch(() => {});
+  }, [user?.id]);
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
 
   const visibleVenues = useMemo(() => venues.filter(v =>
@@ -122,6 +127,7 @@ export default function App() {
       }) });
       setAssistantReply(result.reply);
       setAssistantOptions(result.slots || []);
+      setAssistantVenues(result.venues || (result.venue ? [result.venue] : []));
       if (result.status === "booked") { setNotice("Assistant completed booking " + result.booking.confirmation_code); await refresh(); }
     } catch (e) { setAssistantReply(e.message); }
   }
@@ -150,11 +156,12 @@ export default function App() {
 
     {page === "login" && <main className="login-wrap"><section className="login-card"><span className="eyebrow">DEMO ACCESS</span><h1>Welcome back.</h1><p>Choose a demo account to explore the customer, venue manager or platform owner experience.</p>
       <div className="login-options">
-        <button onClick={() => signIn("customer")}><UserRound/><span><b>Customer</b><small>Browse venues, book slots and view tickets</small></span><ChevronRight/></button>
-        <button onClick={() => signIn("manager_fairway")}><Building2/><span><b>Fairway Escape manager</b><small>Manage bookings for one golf venue</small></span><ChevronRight/></button>
-        <button onClick={() => signIn("manager_olive")}><Building2/><span><b>Olive Table manager</b><small>Manage bookings for one restaurant</small></span><ChevronRight/></button>
-        <button onClick={() => signIn("owner")}><LayoutDashboard/><span><b>Platform owner</b><small>View all venues and all bookings</small></span><ChevronRight/></button>
-      </div><small className="login-hint">Demo password: <b>demo123</b></small></section></main>}
+        {demoAccounts.map(account => <button key={account.username} onClick={() => signIn(account.username)}>
+          {account.role === "customer" ? <UserRound/> : account.role === "owner" ? <LayoutDashboard/> : <Building2/>}
+          <span><b>{account.label}</b><small>{account.role === "customer" ? "Browse venues, book slots and view tickets" : account.role === "owner" ? "View every venue and all reservations" : "Manage bookings and availability for this venue"}</small></span><ChevronRight/>
+        </button>)}
+        {!demoAccounts.length && <p className="muted">Loading demo accounts…</p>}
+      </div><small className="login-hint">Demo password for all accounts: <b>demo123</b></small></section></main>}
 
     {page === "discover" && <main>
       <section className="hero"><div className="hero-copy"><span className="eyebrow">GOLF • DINING • GOOD TIMES</span><h1>Make room for<br/><em>something memorable.</em></h1><p>Discover golf courses and restaurants, compare what matters, and reserve your next experience.</p></div>
@@ -175,7 +182,7 @@ export default function App() {
 
     {compareOpen && <div className="modal-backdrop" onClick={() => setCompareOpen(false)}><section className="compare-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">SIDE BY SIDE</span><h2>Compare venues</h2></div><button className="icon-btn" onClick={() => setCompareOpen(false)}><X/></button></div><div className="table-scroll"><table><thead><tr><th>Venue</th>{selectedCompare.map(v => <th key={v.id}>{v.name}</th>)}</tr></thead><tbody>{[["Type",v=>v.category],["Location",v=>v.city+", "+v.region],["Rating",v=>"★ "+v.rating.toFixed(1)],["Starting price",v=>money(v.price_from)],["Description",v=>v.description]].map(([label,fn])=><tr key={label}><th>{label}</th>{selectedCompare.map(v=><td key={v.id}>{fn(v)}</td>)}</tr>)}</tbody></table></div><button className="button button-dark" onClick={() => setCompareOpen(false)}>Done</button></section></div>}
 
-    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}><select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}><option value="">Choose a venue (optional)</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/><select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)}><option value="">Choose time if booking</option>{assistantOptions.filter(s=>s.available).map(s=><option key={s.time}>{s.time}</option>)}</select><div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div></form></aside>}
+    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}><select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}><option value="">Choose a venue (optional)</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/><select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)}><option value="">Choose time if booking</option>{assistantOptions.filter(s=>s.available).map(s=><option key={s.time}>{s.time}</option>)}</select><div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div></form></aside>}
 
     <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>
     <footer><span>FAIRWAY & TABLE</span><span>Demo environment · Fictional venues and availability</span></footer>
