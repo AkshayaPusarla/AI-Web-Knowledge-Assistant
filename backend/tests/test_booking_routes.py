@@ -125,6 +125,11 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.assertEqual(result["venue_count"], 8)
         self.assertEqual(len(result["venues"]), 8)
 
+    def test_session_cannot_be_used_as_another_account(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException):
+            owner_analytics(self.owner.id, self.tokens[self.manager.id], self.db)
+
     def test_missing_or_revoked_session_is_rejected(self):
         from fastapi import HTTPException
         from app.api.booking_routes import logout
