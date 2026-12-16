@@ -33,7 +33,7 @@ UNVERIFIED_BUSINESS_FACTS_PATTERN = (
     r"opening hours|business hours|open now|availability|non[- ]members?|"
     r"membership fees?|price|prices|pricing|cost|costs|rating|ratings|"
     r"reviews?|official website|official number"
-    r")\\b"
+    r")\b"
 )
 
 
