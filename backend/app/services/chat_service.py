@@ -139,7 +139,7 @@ def understand_question(
         history_text = "\n".join(
             f"{item.get('role')}: {item.get('content', '')[:1000]}"
             for item in (history or [])[-MAX_HISTORY_MESSAGES_FOR_ANALYSIS:]
-            if item.get("role") in {"user", "assistant"} and item.get("content")
+            if item.get("role") == "user" and item.get("content")
         )
 
         prompt = (
@@ -874,10 +874,13 @@ def generate_grounded_answer(
     )
 
     messages = [{"role": "system", "content": system_prompt}]
+    # Earlier assistant answers are model-generated and may contain errors.
+    # Keep only user turns for reference resolution; retrieved website records
+    # below remain the sole source of factual claims.
     for item in (history or [])[-8:]:
-        if item.get("role") in {"user", "assistant"} and item.get("content"):
+        if item.get("role") == "user" and item.get("content"):
             messages.append({
-                "role": item["role"],
+                "role": "user",
                 "content": item["content"][:4000],
             })
 
