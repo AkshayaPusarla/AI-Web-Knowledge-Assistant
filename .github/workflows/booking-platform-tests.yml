@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - feature/demo-booking-platform
+      - feature/booking-ux-unification
   pull_request:
     branches:
       - feature/review-persistence-api
       - main
+      - feature/demo-booking-platform
 
 jobs:
   booking-platform-tests:
