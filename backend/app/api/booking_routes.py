@@ -130,7 +130,7 @@ def available_slots(venue, booking_date, db):
     source = [(item.slot, item.price, item.enabled) for item in custom] if custom else [
         (time, price, True) for time, price in SLOT_OPTIONS[venue.category]
     ]
-    return [{"time": time, "price": price,
+    return [{"time": time, "price": price, "enabled": bool(enabled),
              "available": bool(enabled) and time not in booked}
             for time, price, enabled in source]
 
