@@ -70,3 +70,11 @@
 .booking-platform-root .compare-modal th{background:#10232d;color:#cfe1e3}
 .booking-platform-root .compare-modal td{color:#b6c9cc}
 @media(max-width:650px){.booking-platform-root .venue-detail-nav{align-items:flex-start;flex-direction:column}}
+
+
+.booking-platform-root .booking-feedback-backdrop{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:#06151be8}
+.booking-platform-root .booking-feedback-dialog{width:min(100%,430px);padding:30px;text-align:center;border:1px solid #3c6670;border-radius:16px;background:#142b36;color:#edf5f6;box-shadow:0 24px 80px #000b}
+.booking-platform-root .booking-feedback-symbol{width:48px;height:48px;display:grid;place-items:center;margin:0 auto 14px;border-radius:50%;background:#1c625a;color:#8af1df;font-size:25px;font-weight:900}
+.booking-platform-root .booking-feedback-dialog.is-error .booking-feedback-symbol{background:#5a3038;color:#ffc0c0}
+.booking-platform-root .booking-feedback-dialog h2{margin:0 0 9px;font:800 21px Manrope;color:#f3f8f8}
+.booking-platform-root .booking-feedback-dialog p{margin:0 0 22px;color:#b5c9ce;font-size:12px;line-height:1.8}
