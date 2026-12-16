@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from groq import APIConnectionError, APIStatusError, APITimeoutError
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 # for concrete local/current business facts to a source-backed workflow instead
 # of asking the language model to guess.
 UNVERIFIED_BUSINESS_FACTS_PATTERN = (
-    r"\\b(?:"
+    r"\b(?:"
     r"located in|near me|nearby|exact location|address|phone number|contact number|"
     r"green fees?|tee[- ]?times?|booking|book(?:ing)?|reserve|reservation|"
     r"opening hours|business hours|open now|availability|non[- ]members?|"
