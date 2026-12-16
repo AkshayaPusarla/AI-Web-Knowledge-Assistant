@@ -8,6 +8,7 @@ from app.api.chat_routes import router as chat_router
 from app.api.conversation_routes import router as conversation_router
 from app.api.product_routes import router as product_router
 from app.api.demo_golf_routes import router as demo_golf_router
+from app.api.booking_routes import router as booking_router
 
 import app.models
 from app.models.website_access_log import WebsiteAccessLog
@@ -18,9 +19,9 @@ from app.database.database import SessionLocal
 
 
 app = FastAPI(
-    title="AI Web Knowledge Assistant",
-    description="AI-powered Web Scraping and Knowledge Chatbot",
-    version="1.0.0"
+    title="AI Web Knowledge Assistant + Demo Booking Platform",
+    description="AI-powered web knowledge assistant with a separate demo venue booking platform",
+    version="1.1.0"
 )
 
 
@@ -60,6 +61,7 @@ app.include_router(chat_router)
 app.include_router(conversation_router)
 app.include_router(product_router)
 app.include_router(demo_golf_router)
+app.include_router(booking_router)
 
 
 @app.get("/")
