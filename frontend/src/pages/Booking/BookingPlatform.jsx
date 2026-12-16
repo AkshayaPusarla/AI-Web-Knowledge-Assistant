@@ -1,0 +1,186 @@
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, MapPin, Star, Search, Scale, Bot, UserRound, LayoutDashboard, Ticket, LogOut, ChevronRight, Clock3, Users, Sparkles, X, CheckCircle2, Building2 } from "lucide-react";
+
+const API = "/api/booking";
+const today = new Date().toISOString().slice(0, 10);
+const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value || 0);
+
+async function request(path, options = {}) {
+  const response = await fetch(API + path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
+  return data;
+}
+
+export default function App() {
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("venue-demo-user") || "null"); } catch { return null; }
+  });
+  const [venues, setVenues] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [category, setCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState("discover");
+  const [compare, setCompare] = useState([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [selectedVenue, setSelectedVenue] = useState(null);
+  const [bookingDate, setBookingDate] = useState(today);
+  const [slots, setSlots] = useState([]);
+  const [selectedSlot, setSelectedSlot] = useState("");
+  const [partySize, setPartySize] = useState(2);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantMessage, setAssistantMessage] = useState("");
+  const [assistantDate, setAssistantDate] = useState(today);
+  const [assistantVenue, setAssistantVenue] = useState("");
+  const [assistantSlot, setAssistantSlot] = useState("");
+  const [assistantReply, setAssistantReply] = useState("Hi! I can find venues, check availability and place a booking using the same booking system as this website. What would you like to do?");
+  const [assistantOptions, setAssistantOptions] = useState([]);
+
+  async function refresh() {
+    const [v, b] = await Promise.all([
+      request("/venues"),
+      user ? request("/bookings?user_id=" + user.id) : Promise.resolve([])
+    ]);
+    setVenues(v);
+    setBookings(b);
+  }
+
+  useEffect(() => { refresh().catch(e => setError(e.message)); }, [user?.id]);
+  useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
+
+  const visibleVenues = useMemo(() => venues.filter(v =>
+    (category === "all" || v.category === category) &&
+    (v.name + " " + v.city + " " + v.description).toLowerCase().includes(search.toLowerCase())
+  ), [venues, category, search]);
+
+  async function signIn(username) {
+    setError(""); setNotice("");
+    try {
+      const result = await request("/login", { method: "POST", body: JSON.stringify({ username, password: "demo123" }) });
+      setUser(result.user);
+      setPage(result.user.role === "customer" ? "discover" : "dashboard");
+    } catch (e) { setError(e.message); }
+  }
+
+  async function openVenue(venue) {
+    setSelectedVenue(venue); setSelectedSlot(""); setPage("venue");
+    try {
+      const result = await request("/venues/" + venue.id + "/availability?booking_date=" + bookingDate);
+      setSlots(result.slots);
+    } catch (e) { setError(e.message); }
+  }
+
+  async function loadSlots(dateValue = bookingDate) {
+    if (!selectedVenue) return;
+    setBookingDate(dateValue); setSelectedSlot("");
+    try {
+      const result = await request("/venues/" + selectedVenue.id + "/availability?booking_date=" + dateValue);
+      setSlots(result.slots);
+    } catch (e) { setError(e.message); setSlots([]); }
+  }
+
+  async function bookNow() {
+    if (!user || user.role !== "customer") { setError("Sign in with the customer demo account to book."); return; }
+    if (!selectedVenue || !selectedSlot) { setError("Choose an available time first."); return; }
+    setError("");
+    try {
+      const result = await request("/bookings", { method: "POST", body: JSON.stringify({
+        user_id: user.id, venue_id: selectedVenue.id, booking_date: bookingDate,
+        slot: selectedSlot, party_size: Number(partySize)
+      }) });
+      setNotice("Booking confirmed! Your reference is " + result.confirmation_code);
+      await refresh();
+      setPage("tickets");
+    } catch (e) { setError(e.message); await loadSlots(); }
+  }
+
+  async function sendAssistant(event) {
+    event.preventDefault();
+    if (!user) { setError("Sign in to use the booking assistant."); return; }
+    if (!assistantMessage.trim()) return;
+    const message = assistantMessage.trim(); setAssistantMessage(""); setError("");
+    try {
+      const result = await request("/assistant", { method: "POST", body: JSON.stringify({
+        user_id: user.id, message, venue_id: assistantVenue ? Number(assistantVenue) : null,
+        booking_date: assistantDate || null, slot: assistantSlot || null, party_size: Number(partySize)
+      }) });
+      setAssistantReply(result.reply);
+      setAssistantOptions(result.slots || []);
+      if (result.status === "booked") { setNotice("Assistant completed booking " + result.booking.confirmation_code); await refresh(); }
+    } catch (e) { setAssistantReply(e.message); }
+  }
+
+  const selectedCompare = venues.filter(v => compare.includes(v.id));
+  const managerBookings = user?.role === "venue_manager" ? bookings : bookings;
+  const isCustomer = user?.role === "customer";
+
+  return <div className="booking-platform-root">
+    <header className="topbar">
+      <button className="brand" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>
+        <span className="brand-icon"><Building2 size={21}/></span><span><b>Fairway & Table</b><small>Places worth making time for</small></span>
+      </button>
+      <nav>
+        {user?.role === "customer" && <><button className={page === "discover" ? "nav active" : "nav"} onClick={() => setPage("discover")}>Explore</button><button className={page === "tickets" ? "nav active" : "nav"} onClick={() => setPage("tickets")}>My bookings</button><button className={page === "profile" ? "nav active" : "nav"} onClick={() => setPage("profile")}>Profile</button></>}
+        {user?.role !== "customer" && user && <button className="nav active" onClick={() => setPage("dashboard")}>Dashboard</button>}
+      </nav>
+      <div className="account">
+        {user ? <><span className="user-label"><b>{user.full_name}</b><small>{user.role.replace("_", " ")}</small></span><button className="icon-btn" title="Sign out" onClick={() => { setUser(null); setPage("discover"); setSelectedVenue(null); }}><LogOut size={17}/></button></> :
+          <button className="button button-dark" onClick={() => setPage("login")}>Sign in</button>}
+      </div>
+    </header>
+
+    {notice && <div className="notice"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
+    {error && <div className="error"><span>{error}</span><button onClick={() => setError("")}><X size={15}/></button></div>}
+
+    {page === "login" && <main className="login-wrap"><section className="login-card"><span className="eyebrow">DEMO ACCESS</span><h1>Welcome back.</h1><p>Choose a demo account to explore the customer, venue manager or platform owner experience.</p>
+      <div className="login-options">
+        <button onClick={() => signIn("customer")}><UserRound/><span><b>Customer</b><small>Browse venues, book slots and view tickets</small></span><ChevronRight/></button>
+        <button onClick={() => signIn("manager_fairway")}><Building2/><span><b>Fairway Escape manager</b><small>Manage bookings for one golf venue</small></span><ChevronRight/></button>
+        <button onClick={() => signIn("manager_olive")}><Building2/><span><b>Olive Table manager</b><small>Manage bookings for one restaurant</small></span><ChevronRight/></button>
+        <button onClick={() => signIn("owner")}><LayoutDashboard/><span><b>Platform owner</b><small>View all venues and all bookings</small></span><ChevronRight/></button>
+      </div><small className="login-hint">Demo password: <b>demo123</b></small></section></main>}
+
+    {page === "discover" && <main>
+      <section className="hero"><div className="hero-copy"><span className="eyebrow">GOLF • DINING • GOOD TIMES</span><h1>Make room for<br/><em>something memorable.</em></h1><p>Discover golf courses and restaurants, compare what matters, and reserve your next experience.</p></div>
+        <div className="search-panel"><div className="search-field"><Search size={20}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by venue, city or experience"/></div><div className="category-switch"><button className={category === "all" ? "chosen" : ""} onClick={() => setCategory("all")}>All places</button><button className={category === "golf" ? "chosen" : ""} onClick={() => setCategory("golf")}>Golf</button><button className={category === "restaurant" ? "chosen" : ""} onClick={() => setCategory("restaurant")}>Restaurants</button></div></div>
+      </section>
+      <section className="content-section"><div className="section-head"><div><span className="eyebrow">CURATED FOR YOU</span><h2>Find your next favourite place</h2><p>{visibleVenues.length} venues available in this demo</p></div>{compare.length > 0 && <button className="button button-outline" onClick={() => setCompareOpen(true)}><Scale size={16}/> Show comparison ({compare.length})</button>}</div>
+        <div className="venue-grid">{visibleVenues.map(v => <article className="venue-card" key={v.id}><div className={"venue-photo " + v.category}><span>{v.category === "golf" ? "GOLF CLUB" : "DINING"}</span><div className="photo-mark">{v.category === "golf" ? "⛳" : "✦"}</div></div><div className="venue-body"><div className="venue-title"><h3>{v.name}</h3><span className="rating"><Star size={14} fill="currentColor"/>{v.rating.toFixed(1)}</span></div><p className="location"><MapPin size={14}/>{v.city}, {v.region}</p><p className="description">{v.description}</p><div className="venue-foot"><span>From <b>{money(v.price_from)}</b></span><button className="compare-toggle" onClick={() => setCompare(old => old.includes(v.id) ? old.filter(id => id !== v.id) : old.length < 4 ? [...old, v.id] : old)}>{compare.includes(v.id) ? "✓ Added" : "+ Compare"}</button></div><button className="card-link" onClick={() => openVenue(v)}>Explore availability <ChevronRight size={16}/></button></div></article>)}</div>
+      </section>
+    </main>}
+
+    {page === "venue" && selectedVenue && <main className="content-section venue-detail"><button className="back-link" onClick={() => setPage("discover")}>← Back to explore</button><div className={"detail-banner " + selectedVenue.category}><span>{selectedVenue.category.toUpperCase()}</span><h1>{selectedVenue.name}</h1><p><MapPin size={15}/>{selectedVenue.city}, {selectedVenue.region} <span>•</span> <Star size={15} fill="currentColor"/>{selectedVenue.rating.toFixed(1)}</p></div><div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>A good experience starts with a good plan.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div></section><section className="booking-card"><span className="eyebrow">RESERVE YOUR SLOT</span><label>Date<input type="date" min={today} value={bookingDate} onChange={e => loadSlots(e.target.value)}/></label><label>{selectedVenue.category === "golf" ? "Players" : "Guests"}<select value={partySize} onChange={e => setPartySize(e.target.value)}>{[1,2,3,4,5,6,8,10,12].map(n => <option key={n} value={n}>{n}</option>)}</select></label><div className="slot-list"><b>Available times</b>{slots.map(s => <button key={s.time} disabled={!s.available} className={selectedSlot === s.time ? "slot selected" : "slot"} onClick={() => setSelectedSlot(s.time)}><span>{s.time}</span><b>{money(s.price)}</b><small>{s.available ? "Available" : "Booked"}</small></button>)}</div><button className="button button-dark full" disabled={!selectedSlot} onClick={bookNow}>Confirm booking <ChevronRight size={17}/></button><small className="muted">Demo booking only. No payment is collected.</small></section></div></main>}
+
+    {page === "tickets" && <main className="content-section"><div className="section-head"><div><span className="eyebrow">YOUR PLANS</span><h2>My bookings</h2><p>All your confirmed reservations in one place.</p></div></div>{bookings.length ? <div className="ticket-list">{bookings.map(b => <TicketCard key={b.id} booking={b}/>)}</div> : <div className="empty"><Ticket size={30}/><h3>No bookings yet</h3><p>Your confirmed golf and dining reservations will appear here.</p><button className="button button-dark" onClick={() => setPage("discover")}>Explore venues</button></div>}</main>}
+
+    {page === "profile" && user && <main className="content-section"><span className="eyebrow">YOUR ACCOUNT</span><h2>Profile details</h2><div className="profile-card"><div className="profile-avatar">{user.full_name.slice(0,1)}</div><div><h3>{user.full_name}</h3><p>{user.email}</p><span className="role-chip">Customer account</span></div><div className="profile-stats"><b>{bookings.length}</b><small>Total bookings</small></div></div></main>}
+
+    {page === "dashboard" && user && <Dashboard user={user} bookings={managerBookings} venues={venues}/>}
+
+    {compareOpen && <div className="modal-backdrop" onClick={() => setCompareOpen(false)}><section className="compare-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">SIDE BY SIDE</span><h2>Compare venues</h2></div><button className="icon-btn" onClick={() => setCompareOpen(false)}><X/></button></div><div className="table-scroll"><table><thead><tr><th>Venue</th>{selectedCompare.map(v => <th key={v.id}>{v.name}</th>)}</tr></thead><tbody>{[["Type",v=>v.category],["Location",v=>v.city+", "+v.region],["Rating",v=>"★ "+v.rating.toFixed(1)],["Starting price",v=>money(v.price_from)],["Description",v=>v.description]].map(([label,fn])=><tr key={label}><th>{label}</th>{selectedCompare.map(v=><td key={v.id}>{fn(v)}</td>)}</tr>)}</tbody></table></div><button className="button button-dark" onClick={() => setCompareOpen(false)}>Done</button></section></div>}
+
+    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}><select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}><option value="">Choose a venue (optional)</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/><select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)}><option value="">Choose time if booking</option>{assistantOptions.filter(s=>s.available).map(s=><option key={s.time}>{s.time}</option>)}</select><div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div></form></aside>}
+
+    <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>
+    <footer><span>FAIRWAY & TABLE</span><span>Demo environment · Fictional venues and availability</span></footer>
+  </div>;
+}
+
+function TicketCard({ booking }) {
+  return <article className="ticket-card"><div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">CONFIRMED RESERVATION</span><h3>{booking.venue_name}</h3><p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p><small>Confirmation: {booking.confirmation_code}</small></div><div className="ticket-price"><b>{money(booking.amount)}</b><span>{booking.status}</span></div></article>;
+}
+
+function Dashboard({ user, bookings, venues }) {
+  const [summary, setSummary] = useState(null);
+  useEffect(() => {
+    request((user.role === "owner" ? "/owner/summary" : "/manager/summary") + "?user_id=" + user.id).then(setSummary).catch(()=>{});
+  }, [user.id, user.role]);
+  const isOwner = user.role === "owner";
+  return <main className="content-section"><span className="eyebrow">{isOwner ? "PLATFORM OVERVIEW" : "VENUE OPERATIONS"}</span><h2>{isOwner ? "Owner dashboard" : (user.venue_name || "Venue") + " dashboard"}</h2><p className="dashboard-intro">{isOwner ? "A consolidated view of every demo venue and reservation." : "Bookings and performance for your assigned venue only."}</p><div className="stat-grid"><Stat label={isOwner ? "Venues" : "Bookings"} value={isOwner ? summary?.venue_count ?? "—" : summary?.total_bookings ?? "—"}/><Stat label="Confirmed bookings" value={isOwner ? summary?.booking_count ?? "—" : summary?.confirmed_bookings ?? "—"}/><Stat label="Demo revenue" value={money(summary?.revenue)}/></div>{isOwner && <><h3 className="subhead">All venues</h3><div className="mini-venues">{(summary?.venues || venues).map(v=><div key={v.id}><b>{v.name}</b><span>{v.category} · {v.city}</span></div>)}</div></>}<h3 className="subhead">Bookings</h3>{bookings.length ? <div className="ticket-list">{bookings.map(b=><TicketCard key={b.id} booking={b}/>)}</div> : <div className="empty compact"><Ticket size={26}/><p>No bookings have been made for this view yet.</p></div>}</main>;
+}
+function Stat({ label, value }) { return <div className="stat-card"><small>{label}</small><b>{value}</b></div>; }
