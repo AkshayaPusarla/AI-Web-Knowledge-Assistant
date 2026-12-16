@@ -2710,3 +2710,39 @@ html, body, #root { min-height: 100%; width: 100%; }
     padding: 10px !important;
   }
 }
+
+
+/* Workspace entry sign-in and shared website comparison */
+.workspace-entry-login{min-height:100vh;display:grid;place-items:center;padding:32px;background:radial-gradient(circle at 15% 10%,#164b56 0,#102d39 38%,#0b1c27 100%);color:#edf5f6}
+.workspace-entry-card{width:min(100%,620px);padding:42px;background:#142b36;border:1px solid #31525d;border-radius:20px;box-shadow:0 28px 80px #0008}
+.workspace-entry-brand{display:flex;align-items:center;gap:12px;margin-bottom:38px}
+.workspace-entry-brand>span{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#238e87;color:#fff;font-size:21px;font-weight:900}
+.workspace-entry-brand strong,.workspace-entry-brand small{display:block}
+.workspace-entry-brand strong{font-size:15px}.workspace-entry-brand small{font-size:10px;color:#9db7be;margin-top:3px}
+.workspace-entry-card .eyebrow{color:#58d8cb;font-size:10px;letter-spacing:1.8px;font-weight:800}
+.workspace-entry-card h1{font-size:32px;line-height:1.15;margin:12px 0;color:#f1f7f8}
+.workspace-entry-card>p{color:#b3c7cc;font-size:13px;line-height:1.8;margin:0 0 22px}
+.workspace-login-options{display:grid;gap:10px}
+.workspace-login-options button{display:flex;align-items:center;gap:14px;text-align:left;padding:15px 16px;background:#0f222c;border:1px solid #365761;border-radius:12px;color:#edf5f6;cursor:pointer;transition:.18s}
+.workspace-login-options button:hover:not(:disabled){background:#1a414a;border-color:#4cc9bd;transform:translateY(-1px)}
+.workspace-login-options button:disabled{opacity:.6;cursor:wait}
+.workspace-login-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:#214b54;font-size:19px}
+.workspace-login-options button>span:nth-child(2){flex:1}.workspace-login-options strong,.workspace-login-options small{display:block}
+.workspace-login-options strong{font-size:13px}.workspace-login-options small{font-size:10px;color:#a8bec3;margin-top:4px}
+.workspace-login-options button>b{color:#5ce0d0;font-size:19px}
+.workspace-entry-hint{display:block;margin-top:20px;color:#a7bdc2;font-size:11px}.workspace-entry-hint strong{color:#e8f6f5}
+.workspace-login-error{color:#ffb2b2!important;background:#492b31;border:1px solid #8d454b;border-radius:8px;padding:10px 12px;margin-top:12px!important}
+.workspace-user-chip{display:flex;align-items:center;gap:9px;padding:4px 8px 4px 4px;border:1px solid #31545e;border-radius:30px;background:#142f39}
+.workspace-user-chip>span{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#278f87;color:white;font-weight:800}
+.workspace-user-chip>div{display:grid;gap:2px}.workspace-user-chip strong{font-size:10px;color:#eaf4f5}.workspace-user-chip small{font-size:9px;color:#a9c0c5;text-transform:capitalize}
+.workspace-user-chip button{border:0;background:transparent;color:#61d9cf;font-size:10px;font-weight:700;cursor:pointer;padding:7px}
+.website-compare-toggle{border:1px solid #315b63;background:#112d37;color:#65dace;border-radius:7px;padding:6px 8px;font-size:10px;font-weight:800;cursor:pointer}
+.website-compare-toggle.selected{background:#1d615d;color:#eafffb;border-color:#45c5b9}
+.website-compare-floating{position:fixed;right:28px;bottom:26px;z-index:20;border:1px solid #4ed2c5;border-radius:24px;background:#145d5a;color:#f1fffd;padding:13px 18px;font-weight:800;box-shadow:0 12px 35px #0006;cursor:pointer}
+.website-compare-backdrop{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:#06151be8}
+.website-compare-dialog{width:min(100%,1100px);max-height:85vh;overflow:auto;padding:26px;background:#142b36;border:1px solid #31545e;border-radius:16px;color:#edf5f6;box-shadow:0 25px 80px #0009}
+.website-compare-dialog .page-heading h2{color:#f2f8f8}.website-compare-dialog .page-heading p{color:#a9c0c5}
+.website-compare-dialog table{width:100%;border-collapse:collapse;font-size:12px}
+.website-compare-dialog th,.website-compare-dialog td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid #31515a;min-width:140px;overflow-wrap:anywhere}
+.website-compare-dialog th{background:#0f222c;color:#cfe5e7}.website-compare-dialog td{color:#b4c8cd}
+@media(max-width:650px){.workspace-entry-card{padding:26px 20px}.workspace-entry-card h1{font-size:27px}.workspace-user-chip>div{display:none}.website-compare-dialog{padding:18px}}
