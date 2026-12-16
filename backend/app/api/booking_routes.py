@@ -81,6 +81,10 @@ VENUE_SEED = [
     ("green-valley", "Green Valley Golf Resort", "golf", "Bengaluru", "Karnataka", "Rolling fairways, resort stay and a short-game practice zone.", 4.5, 3200, "manager_green"),
     ("blue-heron", "Blue Heron Golf Club", "golf", "Visakhapatnam", "Andhra Pradesh", "Bay-view course with practice greens and a relaxed clubhouse.", 4.7, 2750, "manager_blue"),
     ("royal-oaks", "Royal Oaks Golf Estate", "golf", "Mysuru", "Karnataka", "Premium estate course with mature fairways and fine dining.", 4.8, 3600, "manager_royal"),
+    ("eagle-ridge", "Eagle Ridge Golf", "golf", "Pune", "Maharashtra", "Elevated tees, wide fairways and panoramic hill views.", 4.6, 2800, "manager_eagle"),
+    ("sunrise-links", "Sunrise Links Club", "golf", "Chennai", "Tamil Nadu", "A friendly nine-hole course with early-morning tee times.", 4.3, 1500, "manager_sunrise"),
+    ("birdie-bay", "Birdie Bay Golf & Leisure", "golf", "Goa", "Goa", "A relaxed resort course with lessons and family-friendly facilities.", 4.2, 1900, "manager_birdie"),
+    ("pinecrest", "Pinecrest Golf Park", "golf", "Ooty", "Tamil Nadu", "Cool-weather golf through pine-lined fairways and sloping greens.", 4.6, 2600, "manager_pinecrest"),
     ("olive-table", "Olive Table Bistro", "restaurant", "Hyderabad", "Telangana", "Contemporary Indian and Mediterranean dining with garden seating.", 4.6, 900, "manager_olive"),
     ("coastal-kitchen", "Coastal Kitchen", "restaurant", "Visakhapatnam", "Andhra Pradesh", "Seafood-forward coastal menu with family and group tables.", 4.5, 750, "manager_coastal"),
     ("terrace-social", "Terrace Social", "restaurant", "Bengaluru", "Karnataka", "Rooftop dining, small plates and a lively evening atmosphere.", 4.4, 1100, "manager_terrace"),
@@ -93,28 +97,31 @@ SLOT_OPTIONS = {
 
 
 def seed_demo_data(db: Session):
-    if db.query(DemoVenue).count() == 0:
-        for slug, name, category, city, region, description, rating, price, manager in VENUE_SEED:
-            db.add(DemoVenue(slug=slug, name=name, category=category, city=city, region=region,
-                             description=description, rating=str(rating), price_from=price,
-                             manager_username=manager))
-        db.commit()
-    if db.query(DemoUser).count() == 0:
-        venues = {v.slug: v for v in db.query(DemoVenue).all()}
-        users = [
-            DemoUser(username="customer", password="demo123", full_name="Alex Morgan",
-                     email="alex@example.com", role="customer"),
-            DemoUser(username="owner", password="demo123", full_name="Platform Owner",
-                     email="owner@example.com", role="owner"),
-        ]
-        for slug, _, _, _, _, _, _, _, manager in VENUE_SEED:
-            venue = venues[slug]
-            users.append(DemoUser(username=manager, password="demo123",
-                                  full_name=f"{venue.name} Manager",
-                                  email=f"{manager}@demo.example", role="venue_manager",
-                                  venue_id=venue.id))
-        db.add_all(users)
-        db.commit()
+    """Idempotently add missing demo venues and their manager accounts."""
+    existing_venues = {venue.slug: venue for venue in db.query(DemoVenue).all()}
+    for slug, name, category, city, region, description, rating, price, manager in VENUE_SEED:
+        venue = existing_venues.get(slug)
+        if venue is None:
+            venue = DemoVenue(slug=slug, name=name, category=category, city=city, region=region,
+                              description=description, rating=str(rating), price_from=price,
+                              manager_username=manager)
+            db.add(venue)
+            db.flush()
+            existing_venues[slug] = venue
+
+    existing_users = {user.username: user for user in db.query(DemoUser).all()}
+    if "customer" not in existing_users:
+        db.add(DemoUser(username="customer", password="demo123", full_name="Alex Morgan",
+                         email="alex@example.com", role="customer"))
+    if "owner" not in existing_users:
+        db.add(DemoUser(username="owner", password="demo123", full_name="Platform Owner",
+                         email="owner@example.com", role="owner"))
+    for slug, name, category, city, region, description, rating, price, manager in VENUE_SEED:
+        if manager not in existing_users:
+            venue = existing_venues[slug]
+            db.add(DemoUser(username=manager, password="demo123", full_name=f"{name} Manager",
+                            email=f"{manager}@demo.example", role="venue_manager", venue_id=venue.id))
+    db.commit()
 
 
 def venue_dict(v):
