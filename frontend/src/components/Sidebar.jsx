@@ -5,6 +5,7 @@ const items = [
   { id: "add", label: "Add Website", icon: Plus },
   { id: "categories", label: "Categories", icon: FolderKanban },
   { id: "assistant", label: "AI Chatbot", icon: Bot },
+  { id: "booking", label: "Venue Booking", icon: Compass },
   { id: "jobs", label: "Ingestion Jobs", icon: Layers3 },
   { id: "analytics", label: "Analytics", icon: Activity },
 ];
