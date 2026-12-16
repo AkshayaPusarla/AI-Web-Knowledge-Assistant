@@ -231,8 +231,10 @@ def get_availability(venue_id: int, booking_date: date, db: Session = Depends(ge
 
 
 @router.post("/bookings")
-def create_booking(payload: BookingRequest, db: Session = Depends(get_db)):
-    user = db.query(DemoUser).filter(DemoUser.id == payload.user_id, DemoUser.role == "customer").first()
+def create_booking(payload: BookingRequest, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, payload.user_id, authorization)
+    if user.role != "customer":
+        user = None
     venue = db.query(DemoVenue).filter(DemoVenue.id == payload.venue_id, DemoVenue.active.is_(True)).first()
     if not user:
         raise HTTPException(status_code=403, detail="Only a signed-in customer can create a booking.")
@@ -257,8 +259,8 @@ def create_booking(payload: BookingRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/bookings")
-def list_bookings(user_id: int, db: Session = Depends(get_db)):
-    user = db.query(DemoUser).filter(DemoUser.id == user_id).first()
+def list_bookings(user_id: int, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
     query = db.query(DemoBooking)
@@ -270,8 +272,10 @@ def list_bookings(user_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/manager/summary")
-def manager_summary(user_id: int, db: Session = Depends(get_db)):
-    user = db.query(DemoUser).filter(DemoUser.id == user_id, DemoUser.role == "venue_manager").first()
+def manager_summary(user_id: int, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
+    if user.role != "venue_manager":
+        user = None
     if not user:
         raise HTTPException(status_code=403, detail="Venue manager access required.")
     venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
@@ -282,8 +286,10 @@ def manager_summary(user_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/owner/summary")
-def owner_summary(user_id: int, db: Session = Depends(get_db)):
-    user = db.query(DemoUser).filter(DemoUser.id == user_id, DemoUser.role == "owner").first()
+def owner_summary(user_id: int, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
+    if user.role != "owner":
+        user = None
     if not user:
         raise HTTPException(status_code=403, detail="Platform owner access required.")
     venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
@@ -336,8 +342,8 @@ def _interpret_booking_message(message: str) -> dict:
 
 
 @router.post("/assistant")
-def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
-    user = db.query(DemoUser).filter(DemoUser.id == payload.user_id).first()
+def booking_assistant(payload: AssistantRequest, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, payload.user_id, authorization)
     if not user:
         raise HTTPException(status_code=404, detail="Please sign in before using the booking assistant.")
     text = payload.message.lower()
@@ -469,8 +475,9 @@ def _booking_for_user(db: Session, booking_id: int, user: DemoUser):
 
 @router.get("/owner/bookings")
 def owner_bookings(user_id: int, status: Optional[str] = None,
-                   venue_id: Optional[int] = None, db: Session = Depends(get_db)):
-    user = _require_user(db, user_id)
+                   venue_id: Optional[int] = None, authorization: Optional[str] = Header(default=None),
+                   db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if user.role != "owner":
         raise HTTPException(status_code=403, detail="Platform owner access required.")
     query = db.query(DemoBooking)
@@ -483,8 +490,9 @@ def owner_bookings(user_id: int, status: Optional[str] = None,
 
 @router.get("/manager/bookings")
 def manager_bookings(user_id: int, booking_date: Optional[date] = None,
-                     status: Optional[str] = None, db: Session = Depends(get_db)):
-    user = _require_user(db, user_id)
+                     status: Optional[str] = None, authorization: Optional[str] = Header(default=None),
+                     db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if user.role != "venue_manager" or not user.venue_id:
         raise HTTPException(status_code=403, detail="Venue manager access required.")
     query = db.query(DemoBooking).filter(DemoBooking.venue_id == user.venue_id)
@@ -496,8 +504,8 @@ def manager_bookings(user_id: int, booking_date: Optional[date] = None,
 
 
 @router.post("/bookings/{booking_id}/cancel")
-def cancel_booking(booking_id: int, user_id: int, db: Session = Depends(get_db)):
-    user = _require_user(db, user_id)
+def cancel_booking(booking_id: int, user_id: int, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Only the customer who made the booking can cancel it.")
     booking = _booking_for_user(db, booking_id, user)
@@ -513,8 +521,8 @@ def cancel_booking(booking_id: int, user_id: int, db: Session = Depends(get_db))
 
 @router.patch("/bookings/{booking_id}/status")
 def update_booking_status(booking_id: int, payload: BookingStatusRequest,
-                          db: Session = Depends(get_db)):
-    user = _require_user(db, payload.user_id)
+                          authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, payload.user_id, authorization)
     if user.role not in ("owner", "venue_manager"):
         raise HTTPException(status_code=403, detail="Venue staff access required.")
     booking = _booking_for_user(db, booking_id, user)
@@ -527,8 +535,8 @@ def update_booking_status(booking_id: int, payload: BookingStatusRequest,
 
 
 @router.get("/owner/analytics")
-def owner_analytics(user_id: int, db: Session = Depends(get_db)):
-    user = _require_user(db, user_id)
+def owner_analytics(user_id: int, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if user.role != "owner":
         raise HTTPException(status_code=403, detail="Platform owner access required.")
     venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
@@ -554,8 +562,8 @@ def owner_analytics(user_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/manager/analytics")
-def manager_analytics(user_id: int, db: Session = Depends(get_db)):
-    user = _require_user(db, user_id)
+def manager_analytics(user_id: int, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if user.role != "venue_manager" or not user.venue_id:
         raise HTTPException(status_code=403, detail="Venue manager access required.")
     bookings = db.query(DemoBooking).filter(DemoBooking.venue_id == user.venue_id).all()
@@ -596,8 +604,8 @@ class ScheduleUpdateRequest(BaseModel):
 
 
 @router.get("/manager/schedule")
-def get_manager_schedule(user_id: int, schedule_date: date, db: Session = Depends(get_db)):
-    user = _require_user(db, user_id)
+def get_manager_schedule(user_id: int, schedule_date: date, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, user_id, authorization)
     if user.role != "venue_manager" or not user.venue_id:
         raise HTTPException(status_code=403, detail="Venue manager access required.")
     venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
@@ -606,8 +614,8 @@ def get_manager_schedule(user_id: int, schedule_date: date, db: Session = Depend
 
 
 @router.put("/manager/schedule")
-def update_manager_schedule(payload: ScheduleUpdateRequest, db: Session = Depends(get_db)):
-    user = _require_user(db, payload.user_id)
+def update_manager_schedule(payload: ScheduleUpdateRequest, authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    user = _require_user(db, payload.user_id, authorization)
     if user.role != "venue_manager" or not user.venue_id:
         raise HTTPException(status_code=403, detail="Venue manager access required.")
     if payload.schedule_date < date.today():
