@@ -1,0 +1,309 @@
+"""Demo booking platform API.
+
+All venues, availability, accounts and bookings are synthetic demo data.
+This module is intentionally separate from the web-scraping domain models.
+"""
+from datetime import date, datetime, timedelta
+from secrets import token_hex
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Session, relationship
+
+from app.database.database import Base, get_db
+
+router = APIRouter(prefix="/booking", tags=["Demo booking platform"])
+
+
+class DemoVenue(Base):
+    __tablename__ = "demo_booking_venues"
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String(80), unique=True, nullable=False, index=True)
+    name = Column(String(160), nullable=False)
+    category = Column(String(30), nullable=False)
+    city = Column(String(100), nullable=False)
+    region = Column(String(100), nullable=False)
+    description = Column(String(500), nullable=False)
+    rating = Column(String(10), nullable=False, default="4.5")
+    price_from = Column(Integer, nullable=False)
+    manager_username = Column(String(80), nullable=False, unique=True)
+    active = Column(Boolean, default=True, nullable=False)
+
+
+class DemoUser(Base):
+    __tablename__ = "demo_booking_users"
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(80), unique=True, nullable=False, index=True)
+    password = Column(String(120), nullable=False)
+    full_name = Column(String(140), nullable=False)
+    email = Column(String(160), nullable=False)
+    role = Column(String(30), nullable=False)
+    venue_id = Column(Integer, ForeignKey("demo_booking_venues.id"), nullable=True)
+
+
+class DemoBooking(Base):
+    __tablename__ = "demo_bookings"
+    id = Column(Integer, primary_key=True, index=True)
+    confirmation_code = Column(String(20), unique=True, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("demo_booking_users.id"), nullable=False, index=True)
+    venue_id = Column(Integer, ForeignKey("demo_booking_venues.id"), nullable=False, index=True)
+    booking_date = Column(Date, nullable=False, index=True)
+    slot = Column(String(30), nullable=False)
+    party_size = Column(Integer, nullable=False, default=2)
+    amount = Column(Integer, nullable=False)
+    status = Column(String(20), nullable=False, default="confirmed")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    __table_args__ = (UniqueConstraint("venue_id", "booking_date", "slot", name="uq_demo_venue_date_slot"),)
+
+
+VENUE_SEED = [
+    ("fairway-escape", "Fairway Escape Golf Club", "golf", "Hyderabad", "Telangana", "Lake-side 18-hole championship course with a modern clubhouse.", 4.7, 2400, "manager_fairway"),
+    ("green-valley", "Green Valley Golf Resort", "golf", "Bengaluru", "Karnataka", "Rolling fairways, resort stay and a short-game practice zone.", 4.5, 3200, "manager_green"),
+    ("blue-heron", "Blue Heron Golf Club", "golf", "Visakhapatnam", "Andhra Pradesh", "Bay-view course with practice greens and a relaxed clubhouse.", 4.7, 2750, "manager_blue"),
+    ("royal-oaks", "Royal Oaks Golf Estate", "golf", "Mysuru", "Karnataka", "Premium estate course with mature fairways and fine dining.", 4.8, 3600, "manager_royal"),
+    ("olive-table", "Olive Table Bistro", "restaurant", "Hyderabad", "Telangana", "Contemporary Indian and Mediterranean dining with garden seating.", 4.6, 900, "manager_olive"),
+    ("coastal-kitchen", "Coastal Kitchen", "restaurant", "Visakhapatnam", "Andhra Pradesh", "Seafood-forward coastal menu with family and group tables.", 4.5, 750, "manager_coastal"),
+    ("terrace-social", "Terrace Social", "restaurant", "Bengaluru", "Karnataka", "Rooftop dining, small plates and a lively evening atmosphere.", 4.4, 1100, "manager_terrace"),
+    ("the-spice-room", "The Spice Room", "restaurant", "Chennai", "Tamil Nadu", "Regional tasting menus and comfortable private dining.", 4.7, 1250, "manager_spice"),
+]
+SLOT_OPTIONS = {
+    "golf": [("06:30 AM", 2400), ("07:40 AM", 2600), ("09:10 AM", 2800), ("03:20 PM", 2200)],
+    "restaurant": [("12:00 PM", 900), ("01:30 PM", 1000), ("07:00 PM", 1200), ("08:30 PM", 1400)],
+}
+
+
+def seed_demo_data(db: Session):
+    if db.query(DemoVenue).count() == 0:
+        for slug, name, category, city, region, description, rating, price, manager in VENUE_SEED:
+            db.add(DemoVenue(slug=slug, name=name, category=category, city=city, region=region,
+                             description=description, rating=str(rating), price_from=price,
+                             manager_username=manager))
+        db.commit()
+    if db.query(DemoUser).count() == 0:
+        venues = {v.slug: v for v in db.query(DemoVenue).all()}
+        users = [
+            DemoUser(username="customer", password="demo123", full_name="Alex Morgan",
+                     email="alex@example.com", role="customer"),
+            DemoUser(username="owner", password="demo123", full_name="Platform Owner",
+                     email="owner@example.com", role="owner"),
+        ]
+        for slug, _, _, _, _, _, _, _, manager in VENUE_SEED:
+            venue = venues[slug]
+            users.append(DemoUser(username=manager, password="demo123",
+                                  full_name=f"{venue.name} Manager",
+                                  email=f"{manager}@demo.example", role="venue_manager",
+                                  venue_id=venue.id))
+        db.add_all(users)
+        db.commit()
+
+
+def venue_dict(v):
+    return {"id": v.id, "slug": v.slug, "name": v.name, "category": v.category,
+            "city": v.city, "region": v.region, "description": v.description,
+            "rating": float(v.rating), "price_from": v.price_from}
+
+
+def booking_dict(b, db):
+    user = db.query(DemoUser).filter(DemoUser.id == b.user_id).first()
+    venue = db.query(DemoVenue).filter(DemoVenue.id == b.venue_id).first()
+    return {"id": b.id, "confirmation_code": b.confirmation_code,
+            "customer": user.full_name if user else "Customer",
+            "customer_email": user.email if user else "",
+            "user_id": b.user_id, "venue_id": b.venue_id,
+            "venue_name": venue.name if venue else "Venue",
+            "category": venue.category if venue else "",
+            "booking_date": b.booking_date.isoformat(), "slot": b.slot,
+            "party_size": b.party_size, "amount": b.amount, "status": b.status}
+
+
+def available_slots(venue, booking_date, db):
+    booked = {b.slot for b in db.query(DemoBooking).filter(
+        DemoBooking.venue_id == venue.id, DemoBooking.booking_date == booking_date,
+        DemoBooking.status == "confirmed").all()}
+    return [{"time": time, "price": price, "available": time not in booked}
+            for time, price in SLOT_OPTIONS[venue.category]]
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class BookingRequest(BaseModel):
+    user_id: int
+    venue_id: int
+    booking_date: date
+    slot: str
+    party_size: int = Field(default=2, ge=1, le=20)
+
+
+class AssistantRequest(BaseModel):
+    user_id: int
+    message: str
+    venue_id: Optional[int] = None
+    booking_date: Optional[date] = None
+    slot: Optional[str] = None
+    party_size: Optional[int] = Field(default=None, ge=1, le=20)
+
+
+@router.on_event("startup")
+def initialize_booking_tables():
+    Base.metadata.create_all(bind=__import__("app.database.database", fromlist=["engine"]).engine)
+    db = next(get_db())
+    try:
+        seed_demo_data(db)
+    finally:
+        db.close()
+
+
+@router.post("/login")
+def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    seed_demo_data(db)
+    user = db.query(DemoUser).filter(DemoUser.username == payload.username,
+                                     DemoUser.password == payload.password).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid demo username or password.")
+    venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first() if user.venue_id else None
+    return {"user": {"id": user.id, "username": user.username, "full_name": user.full_name,
+                     "email": user.email, "role": user.role,
+                     "venue_id": user.venue_id, "venue_name": venue.name if venue else None}}
+
+
+@router.get("/venues")
+def list_venues(category: Optional[str] = None, db: Session = Depends(get_db)):
+    seed_demo_data(db)
+    query = db.query(DemoVenue).filter(DemoVenue.active.is_(True))
+    if category in ("golf", "restaurant"):
+        query = query.filter(DemoVenue.category == category)
+    return [venue_dict(v) for v in query.order_by(DemoVenue.category, DemoVenue.name).all()]
+
+
+@router.get("/venues/{venue_id}")
+def get_venue(venue_id: int, db: Session = Depends(get_db)):
+    venue = db.query(DemoVenue).filter(DemoVenue.id == venue_id, DemoVenue.active.is_(True)).first()
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found.")
+    return venue_dict(venue)
+
+
+@router.get("/venues/{venue_id}/availability")
+def get_availability(venue_id: int, booking_date: date, db: Session = Depends(get_db)):
+    venue = db.query(DemoVenue).filter(DemoVenue.id == venue_id, DemoVenue.active.is_(True)).first()
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found.")
+    if booking_date < date.today():
+        raise HTTPException(status_code=400, detail="Choose today or a future date.")
+    return {"venue": venue_dict(venue), "date": booking_date.isoformat(),
+            "slots": available_slots(venue, booking_date, db)}
+
+
+@router.post("/bookings")
+def create_booking(payload: BookingRequest, db: Session = Depends(get_db)):
+    user = db.query(DemoUser).filter(DemoUser.id == payload.user_id, DemoUser.role == "customer").first()
+    venue = db.query(DemoVenue).filter(DemoVenue.id == payload.venue_id, DemoVenue.active.is_(True)).first()
+    if not user:
+        raise HTTPException(status_code=403, detail="Only a signed-in customer can create a booking.")
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found.")
+    if payload.booking_date < date.today():
+        raise HTTPException(status_code=400, detail="Choose today or a future date.")
+    slot = next((s for s in available_slots(venue, payload.booking_date, db) if s["time"] == payload.slot), None)
+    if not slot:
+        raise HTTPException(status_code=409, detail="That slot is no longer available. Refresh availability.")
+    booking = DemoBooking(confirmation_code="BK-" + token_hex(3).upper(),
+                          user_id=user.id, venue_id=venue.id, booking_date=payload.booking_date,
+                          slot=payload.slot, party_size=payload.party_size, amount=slot["price"])
+    db.add(booking)
+    try:
+        db.commit()
+        db.refresh(booking)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="That slot was just booked. Please choose another time.")
+    return booking_dict(booking, db)
+
+
+@router.get("/bookings")
+def list_bookings(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(DemoUser).filter(DemoUser.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+    query = db.query(DemoBooking)
+    if user.role == "customer":
+        query = query.filter(DemoBooking.user_id == user.id)
+    elif user.role == "venue_manager":
+        query = query.filter(DemoBooking.venue_id == user.venue_id)
+    return [booking_dict(b, db) for b in query.order_by(DemoBooking.created_at.desc()).all()]
+
+
+@router.get("/manager/summary")
+def manager_summary(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(DemoUser).filter(DemoUser.id == user_id, DemoUser.role == "venue_manager").first()
+    if not user:
+        raise HTTPException(status_code=403, detail="Venue manager access required.")
+    venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
+    bookings = db.query(DemoBooking).filter(DemoBooking.venue_id == user.venue_id).all()
+    return {"venue": venue_dict(venue), "total_bookings": len(bookings),
+            "confirmed_bookings": sum(b.status == "confirmed" for b in bookings),
+            "revenue": sum(b.amount for b in bookings if b.status == "confirmed")}
+
+
+@router.get("/owner/summary")
+def owner_summary(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(DemoUser).filter(DemoUser.id == user_id, DemoUser.role == "owner").first()
+    if not user:
+        raise HTTPException(status_code=403, detail="Platform owner access required.")
+    venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
+    bookings = db.query(DemoBooking).all()
+    return {"venue_count": len(venues), "booking_count": len(bookings),
+            "revenue": sum(b.amount for b in bookings if b.status == "confirmed"),
+            "venues": [venue_dict(v) for v in venues]}
+
+
+@router.post("/assistant")
+def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
+    user = db.query(DemoUser).filter(DemoUser.id == payload.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Please sign in before using the booking assistant.")
+    text = payload.message.lower()
+    venue = db.query(DemoVenue).filter(DemoVenue.id == payload.venue_id).first() if payload.venue_id else None
+    if not venue:
+        venue = next((v for v in db.query(DemoVenue).all()
+                      if v.name.lower() in text or v.slug.replace("-", " ") in text), None)
+    if not venue:
+        matches = db.query(DemoVenue).filter(DemoVenue.category == ("restaurant" if "restaurant" in text or "table" in text or "dinner" in text else "golf")).all()
+        if any(word in text for word in ("book", "reserve", "tee time", "table")) and len(matches) == 1:
+            venue = matches[0]
+    if any(word in text for word in ("book", "reserve", "availability", "available", "slot", "tee time")):
+        if not venue:
+            return {"status": "needs_input", "reply": "Which venue would you like to book? Tell me the venue name or choose one from the venue list."}
+        if not payload.booking_date:
+            return {"status": "needs_input", "reply": f"Sure — what date would you like to visit {venue.name}?"}
+        if not payload.slot:
+            slots = available_slots(venue, payload.booking_date, db)
+            return {"status": "needs_input", "reply": "Here are the available times. Which one should I reserve?",
+                    "venue": venue_dict(venue), "slots": slots, "date": payload.booking_date.isoformat()}
+        if user.role != "customer":
+            return {"status": "blocked", "reply": "Bookings can only be made from a customer account. Please switch to the customer demo login."}
+        request = BookingRequest(user_id=user.id, venue_id=venue.id, booking_date=payload.booking_date,
+                                 slot=payload.slot, party_size=payload.party_size or 2)
+        result = create_booking(request, db)
+        return {"status": "booked", "reply": f"You're booked at {venue.name} for {payload.booking_date.isoformat()} at {payload.slot}. Your confirmation is {result['confirmation_code']}.",
+                "booking": result}
+    if "compare" in text:
+        return {"status": "info", "reply": "Use the Compare control on venue cards to select venues. The comparison view shows category, location, rating and starting price."}
+    venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
+    return {"status": "info", "reply": "I can help you find golf courses or restaurants, check available dates and times, and create a demo booking. Try: “Show golf venues in Hyderabad” or “Book Fairway Escape”.",
+            "venues": [venue_dict(v) for v in venues]}
+
+
+@router.get("/demo-accounts")
+def demo_accounts():
+    return {"password": "demo123", "accounts": [
+        {"username": "customer", "role": "customer", "label": "Customer"},
+        {"username": "owner", "role": "owner", "label": "Platform owner"},
+        {"username": "manager_fairway", "role": "venue_manager", "label": "Fairway Escape manager"},
+        {"username": "manager_olive", "role": "venue_manager", "label": "Olive Table manager"},
+    ]}
