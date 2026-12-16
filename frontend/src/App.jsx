@@ -1091,39 +1091,77 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
+    let timer = null;
+    let requestInProgress = false;
+    const activeStatuses = new Set(["pending", "queued", "running", "processing", "in_progress"]);
+    const successfulStatuses = new Set(["completed", "success", "succeeded", "done"]);
+    const terminalStatuses = new Set([...successfulStatuses, "failed", "error", "cancelled"]);
     const completedSeen = new Set();
+
     async function pollJobs() {
+      if (requestInProgress) return;
+      requestInProgress = true;
+
       try {
         const latestJobs = await api.getIngestionJobs();
         if (!mounted || !Array.isArray(latestJobs)) return;
+
         setJobs(latestJobs);
+
         const trackedJobId = noticeJobIdRef.current;
         if (trackedJobId != null) {
           const trackedJob = latestJobs.find((job) => String(job.id) === String(trackedJobId));
-          if (trackedJob && ["completed", "success", "succeeded", "done", "failed", "error"].includes(String(trackedJob.status || "").toLowerCase())) {
+          const trackedStatus = String(trackedJob?.status || "").toLowerCase();
+
+          if (trackedJob && terminalStatuses.has(trackedStatus)) {
             noticeJobIdRef.current = null;
             setNoticeJobId(null);
-            const succeeded = ["completed", "success", "succeeded", "done"].includes(String(trackedJob.status || "").toLowerCase());
-            setNotice(succeeded ? "Website scraping completed successfully. The latest website data is ready." : `Website scraping failed: ${trackedJob.error_message || "Please check the ingestion job details."}`);
-            loadWebsites(false);
+            setNotice(successfulStatuses.has(trackedStatus)
+              ? "Website scraping completed successfully. The latest website data is ready."
+              : `Website scraping failed: ${trackedJob.error_message || "Please check the ingestion job details."}`);
           }
         }
+
         const newlyCompleted = latestJobs.some((job) => {
-          if (["completed", "failed"].includes(job.status) && !completedSeen.has(job.id)) {
-            completedSeen.add(job.id);
+          const status = String(job.status || "").toLowerCase();
+          if (terminalStatuses.has(status) && !completedSeen.has(String(job.id))) {
+            completedSeen.add(String(job.id));
             return true;
           }
           return false;
         });
-        if (newlyCompleted) loadWebsites(false);
+
+        if (newlyCompleted) {
+          loadWebsites(false);
+        }
+
+        const hasActiveJobs = latestJobs.some((job) =>
+          activeStatuses.has(String(job.status || "").toLowerCase())
+        );
+
+        if (hasActiveJobs && timer === null) {
+          // Poll only while at least one ingestion job is still active.
+          timer = window.setInterval(pollJobs, 5000);
+        } else if (!hasActiveJobs && timer !== null) {
+          window.clearInterval(timer);
+          timer = null;
+        }
       } catch {
         // Keep the workspace usable if job polling is temporarily unavailable.
+      } finally {
+        requestInProgress = false;
       }
     }
+
+    // Always load saved job records once when this effect starts.
+    // A timer is created only if the response contains an active job.
     pollJobs();
-    const timer = window.setInterval(pollJobs, 2500);
-    return () => { mounted = false; window.clearInterval(timer); };
-  }, []);
+
+    return () => {
+      mounted = false;
+      if (timer !== null) window.clearInterval(timer);
+    };
+  }, [noticeJobId]);
   const groupedCategories = useMemo(() => {
     const groups = new Map();
     websites.forEach((site) => {
