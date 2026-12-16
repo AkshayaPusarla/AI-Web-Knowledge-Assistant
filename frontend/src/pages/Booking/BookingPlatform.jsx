@@ -244,9 +244,9 @@ function Dashboard({ user, bookings, venues }) {
       <div className="section-head"><div><span className="eyebrow">VENUE OPERATIONS</span><h2>Manage availability</h2><p>Choose a date, update time slots and set the demo price.</p></div></div>
       <label className="schedule-date">Schedule date<input type="date" min={today} value={scheduleDate} onChange={e => setScheduleDate(e.target.value)}/></label>
       <div className="schedule-slot-grid">{scheduleSlots.map((slot, index) => <div className="schedule-slot" key={slot.time}>
-        <label><input type="checkbox" checked={slot.available} onChange={e => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, available:e.target.checked} : item))}/><b>{slot.time}</b></label>
+        <label><input type="checkbox" checked={slot.enabled !== false} onChange={e => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, enabled:e.target.checked} : item))}/><b>{slot.time}</b></label>
         <label>Price<input type="number" min="0" value={slot.price} onChange={e => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, price:Number(e.target.value)} : item))}/></label>
-        {!slot.available && <small>Unavailable</small>}
+        {!slot.enabled ? <small>Disabled</small> : !slot.available ? <small>Booked</small> : <small>Available</small>}
       </div>)}</div>
       <button className="button button-dark" onClick={saveSchedule} disabled={savingSchedule || !scheduleSlots.length}>{savingSchedule ? "Saving…" : "Save availability"}</button>
       {scheduleMessage && <p className="schedule-message">{scheduleMessage}</p>}
