@@ -1,0 +1,133 @@
+import unittest
+from datetime import date, timedelta
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database.database import Base
+from app.api.booking_routes import (
+    AssistantRequest,
+    BookingRequest,
+    DemoBooking,
+    DemoUser,
+    DemoVenue,
+    ScheduleSlotInput,
+    ScheduleUpdateRequest,
+    cancel_booking,
+    create_booking,
+    demo_accounts,
+    get_availability,
+    get_manager_schedule,
+    manager_analytics,
+    owner_analytics,
+    seed_demo_data,
+    update_manager_schedule,
+)
+
+
+class BookingPlatformRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=self.engine)
+        self.Session = sessionmaker(bind=self.engine, autoflush=False, autocommit=False)
+        self.db = self.Session()
+        seed_demo_data(self.db)
+        self.customer = self.db.query(DemoUser).filter_by(username="customer").one()
+        self.owner = self.db.query(DemoUser).filter_by(username="owner").one()
+        self.manager = self.db.query(DemoUser).filter_by(username="manager_fairway").one()
+        self.venue = self.db.query(DemoVenue).filter_by(slug="fairway-escape").one()
+        self.visit_date = date.today() + timedelta(days=2)
+
+    def tearDown(self):
+        self.db.close()
+        Base.metadata.drop_all(bind=self.engine)
+        self.engine.dispose()
+
+    def test_demo_accounts_returns_every_seeded_manager(self):
+        result = demo_accounts(self.db)
+        usernames = {item["username"] for item in result["accounts"]}
+        self.assertIn("customer", usernames)
+        self.assertIn("owner", usernames)
+        self.assertIn("manager_fairway", usernames)
+        self.assertIn("manager_spice", usernames)
+        self.assertEqual(len(usernames), 10)
+
+    def test_manager_can_update_date_specific_schedule_and_price(self):
+        payload = ScheduleUpdateRequest(
+            user_id=self.manager.id,
+            schedule_date=self.visit_date,
+            slots=[
+                ScheduleSlotInput(time="06:30 AM", price=3000, enabled=True),
+                ScheduleSlotInput(time="07:40 AM", price=2800, enabled=False),
+            ],
+        )
+        result = update_manager_schedule(payload, self.db)
+        by_time = {slot["time"]: slot for slot in result["slots"]}
+        self.assertEqual(by_time["06:30 AM"]["price"], 3000)
+        self.assertTrue(by_time["06:30 AM"]["available"])
+        self.assertFalse(by_time["07:40 AM"]["enabled"])
+        self.assertFalse(by_time["07:40 AM"]["available"])
+
+    def test_manager_schedule_is_scoped_to_assigned_venue(self):
+        result = get_manager_schedule(self.manager.id, self.visit_date, self.db)
+        self.assertEqual(result["venue"]["id"], self.venue.id)
+        self.assertTrue(result["slots"])
+
+    def test_customer_can_cancel_own_future_booking_and_slot_is_reopened(self):
+        booking = create_booking(
+            BookingRequest(
+                user_id=self.customer.id,
+                venue_id=self.venue.id,
+                booking_date=self.visit_date,
+                slot="06:30 AM",
+                party_size=2,
+            ),
+            self.db,
+        )
+        cancelled = cancel_booking(booking["id"], self.customer.id, self.db)
+        self.assertEqual(cancelled["status"], "cancelled")
+        availability = get_availability(self.venue.id, self.visit_date, self.db)
+        slot = next(item for item in availability["slots"] if item["time"] == "06:30 AM")
+        self.assertTrue(slot["available"])
+
+    def test_manager_analytics_only_counts_assigned_venue(self):
+        create_booking(
+            BookingRequest(
+                user_id=self.customer.id,
+                venue_id=self.venue.id,
+                booking_date=self.visit_date,
+                slot="06:30 AM",
+                party_size=2,
+            ),
+            self.db,
+        )
+        result = manager_analytics(self.manager.id, self.db)
+        self.assertEqual(result["booking_count"], 1)
+        self.assertEqual(result["confirmed_count"], 1)
+
+    def test_owner_analytics_includes_all_venues(self):
+        result = owner_analytics(self.owner.id, self.db)
+        self.assertEqual(result["venue_count"], 8)
+        self.assertEqual(len(result["venues"]), 8)
+
+    def test_booking_request_rejects_unknown_customer(self):
+        with self.assertRaises(Exception):
+            create_booking(
+                BookingRequest(
+                    user_id=9999,
+                    venue_id=self.venue.id,
+                    booking_date=self.visit_date,
+                    slot="06:30 AM",
+                    party_size=2,
+                ),
+                self.db,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
