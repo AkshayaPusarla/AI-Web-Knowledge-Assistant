@@ -1028,6 +1028,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [noticeJobId, setNoticeJobId] = useState(null);
   const noticeJobIdRef = useRef(null);
+  const completedJobIdsRef = useRef(new Set());
   const [jobs, setJobs] = useState([]);
   const [refreshingWebsiteId, setRefreshingWebsiteId] = useState(null);
   const [classifyingExisting, setClassifyingExisting] = useState(false);
@@ -1096,7 +1097,7 @@ export default function App() {
     const activeStatuses = new Set(["pending", "queued", "running", "processing", "in_progress"]);
     const successfulStatuses = new Set(["completed", "success", "succeeded", "done"]);
     const terminalStatuses = new Set([...successfulStatuses, "failed", "error", "cancelled"]);
-    const completedSeen = new Set();
+    const completedSeen = completedJobIdsRef.current;
 
     async function pollJobs() {
       if (requestInProgress) return;
