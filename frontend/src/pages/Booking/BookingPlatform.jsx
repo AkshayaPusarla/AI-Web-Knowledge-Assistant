@@ -1,3 +1,4 @@
+import "./booking-platform.css";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, MapPin, Star, Search, Scale, Bot, UserRound, LayoutDashboard, Ticket, LogOut, ChevronRight, Clock3, Users, Sparkles, X, CheckCircle2, Building2 } from "lucide-react";
 
