@@ -68,6 +68,47 @@ class WebsiteComparisonAccuracyTests(unittest.TestCase):
         Base.metadata.drop_all(bind=self.engine)
         self.engine.dispose()
 
+    def test_general_chat_refuses_unverified_business_facts_without_calling_groq(self):
+        response = self.client.post(
+            "/chat/general",
+            json={"message": "What is the exact green fee for 9 holes at DGS?"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertIn("can't verify current real-world business", body["answer"])
+        self.assertEqual(body["sources"], [])
+        self.assertEqual(body["retrieved_items"], 0)
+
+    def test_general_chat_does_not_reuse_previous_assistant_answers_as_context(self):
+        fake_completion = SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="A golf handicap measures playing ability.")
+            )]
+        )
+        with patch("groq.Groq") as groq_client:
+            groq_client.return_value.chat.completions.create.return_value = fake_completion
+            response = self.client.post(
+                "/chat/general",
+                json={
+                    "message": "What is a golf handicap?",
+                    "history": [
+                        {"role": "user", "content": "Tell me about golf."},
+                        {"role": "assistant", "content": "DGS charges ₹900 for nine holes."},
+                    ],
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        messages = groq_client.return_value.chat.completions.create.call_args.kwargs["messages"]
+        self.assertTrue(any(
+            item["role"] == "user" and item["content"] == "Tell me about golf."
+            for item in messages
+        ))
+        self.assertFalse(any(
+            "₹900" in item["content"] for item in messages
+        ))
+
     def test_comparison_uses_semantic_query_plan_and_conversation_context(self):
         query_plan = {
             "intent": "comparison",
@@ -119,7 +160,6 @@ class WebsiteComparisonAccuracyTests(unittest.TestCase):
             "Which club has lower green fees?",
             history=[
                 {"role": "user", "content": "Compare these two golf clubs."},
-                {"role": "assistant", "content": "We are comparing Alpha and Beta."},
             ],
         )
         self.assertEqual(retrieve.call_count, 2)
