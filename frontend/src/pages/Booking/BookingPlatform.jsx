@@ -17,7 +17,11 @@ async function request(path, options = {}) {
     },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
+  if (!response.ok) {
+    const error = new Error(data.detail || "Something went wrong. Please try again.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -59,7 +63,14 @@ export default function App() {
   }
 
   useEffect(() => {
-    refresh().catch(e => setError(e.message));
+    refresh().catch(e => {
+      setError(e.message);
+      if (e.status === 401) {
+        localStorage.removeItem("venue-demo-token");
+        localStorage.removeItem("venue-demo-user");
+        setUser(null);
+      }
+    });
     request("/demo-accounts").then(result => setDemoAccounts(result.accounts || [])).catch(() => {});
   }, [user?.id]);
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
