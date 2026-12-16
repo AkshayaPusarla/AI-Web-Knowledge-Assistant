@@ -154,31 +154,19 @@ export default function App({ onLogout }) {
   const isCustomer = user?.role === "customer";
 
   return <div className="booking-platform-root">
-    <header className="topbar">
-      <button className="brand" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>
-        <span className="brand-icon"><Building2 size={21}/></span><span><b>Fairway & Table</b><small>Places worth making time for</small></span>
-      </button>
-      <nav>
-        <button className={page === "discover" || page === "venue" ? "nav active" : "nav"} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
-        {user?.role === "customer" && <><button className={page === "tickets" ? "nav active" : "nav"} onClick={() => setPage("tickets")}>My bookings</button><button className={page === "profile" ? "nav active" : "nav"} onClick={() => setPage("profile")}>Profile</button></>}
-        {user && user.role !== "customer" && <button className={page === "dashboard" ? "nav active" : "nav"} onClick={() => setPage("dashboard")}>Dashboard</button>}
-      </nav>
-      <div className="account">
-        {user ? <><span className="user-label"><b>{user.full_name}</b><small>{user.role.replace("_", " ")}</small></span><button className="icon-btn" title="Sign out" onClick={async () => { if (onLogout) { await onLogout(); } else { try { await request("/logout", { method: "POST" }); } catch {} localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); } setUser(null); setPage("discover"); setSelectedVenue(null); }}><LogOut size={17}/></button></> :
-          <button className="button button-dark" onClick={() => setPage("login")}>Sign in</button>}
+    <nav className="booking-subnav" aria-label="Venue booking navigation">
+      <div className="booking-subnav-title"><Building2 size={17}/><span>Venue Booking</span></div>
+      <div className="booking-subnav-links">
+        <button className={page === "discover" || page === "venue" ? "active" : ""} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
+        {user?.role === "customer" && <><button className={page === "tickets" ? "active" : ""} onClick={() => setPage("tickets")}>My bookings</button><button className={page === "profile" ? "active" : ""} onClick={() => setPage("profile")}>My profile</button></>}
+        {user && user.role !== "customer" && <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>My dashboard</button>}
       </div>
-    </header>
+      <span className="booking-subnav-context">{user?.role === "customer" ? "Customer experience" : user?.role === "owner" ? "Platform owner" : "Venue manager"}</span>
+    </nav>
 
     {(notice || error) && <div className="booking-feedback-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setNotice(""); setError(""); } }}><section className={`booking-feedback-dialog ${error ? "is-error" : "is-success"}`} role="alertdialog" aria-modal="true"><div className="booking-feedback-symbol">{error ? "!" : "✓"}</div><h2>{error ? "Action couldn't be completed" : "All set!"}</h2><p>{error || notice}</p><button className="button button-dark" onClick={() => { setNotice(""); setError(""); }}>Got it</button></section></div>}
 
-    {page === "login" && <main className="login-wrap"><section className="login-card"><span className="eyebrow">DEMO ACCESS</span><h1>Welcome back.</h1><p>Choose a demo account to explore the customer, venue manager or platform owner experience.</p>
-      <div className="login-options">
-        {demoAccounts.map(account => <button key={account.username} onClick={() => signIn(account.username)}>
-          {account.role === "customer" ? <UserRound/> : account.role === "owner" ? <LayoutDashboard/> : <Building2/>}
-          <span><b>{account.label}</b><small>{account.role === "customer" ? "Browse venues, book slots and view tickets" : account.role === "owner" ? "View every venue and all reservations" : "Manage bookings and availability for this venue"}</small></span><ChevronRight/>
-        </button>)}
-        {!demoAccounts.length && <p className="muted">Loading demo accounts…</p>}
-      </div><small className="login-hint">Demo password for all accounts: <b>demo123</b></small></section></main>}
+
 
     {page === "discover" && <main>
       <section className="hero"><div className="hero-copy"><span className="eyebrow">GOLF • DINING • GOOD TIMES</span><h1>Make room for<br/><em>something memorable.</em></h1><p>Discover golf courses and restaurants, compare what matters, and reserve your next experience.</p></div>
@@ -207,7 +195,7 @@ export default function App({ onLogout }) {
     {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}><select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}><option value="">Choose a venue (optional)</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/><select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)}><option value="">Choose time if booking</option>{assistantOptions.filter(s=>s.available).map(s=><option key={s.time}>{s.time}</option>)}</select><div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div></form></aside>}
 
     <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>
-    <footer><span>FAIRWAY & TABLE</span><span>Demo environment · Fictional venues and availability</span></footer>
+    <footer><span>VENUEINSIGHT AI</span><span>Demo environment · Fictional venues and availability</span></footer>
   </div>;
 }
 
