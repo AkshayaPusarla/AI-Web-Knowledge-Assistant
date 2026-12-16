@@ -100,6 +100,16 @@ export default function App() {
     } catch (e) { setError(e.message); await loadSlots(); }
   }
 
+  async function cancelBooking(booking) {
+    if (!window.confirm("Cancel booking " + booking.confirmation_code + "?")) return;
+    setError(""); setNotice("");
+    try {
+      await request("/bookings/" + booking.id + "/cancel?user_id=" + user.id, { method: "POST" });
+      setNotice("Booking " + booking.confirmation_code + " was cancelled.");
+      await refresh();
+    } catch (e) { setError(e.message); }
+  }
+
   async function sendAssistant(event) {
     event.preventDefault();
     if (!user) { setError("Sign in to use the booking assistant."); return; }
@@ -157,7 +167,7 @@ export default function App() {
 
     {page === "venue" && selectedVenue && <main className="content-section venue-detail"><button className="back-link" onClick={() => setPage("discover")}>← Back to explore</button><div className={"detail-banner " + selectedVenue.category}><span>{selectedVenue.category.toUpperCase()}</span><h1>{selectedVenue.name}</h1><p><MapPin size={15}/>{selectedVenue.city}, {selectedVenue.region} <span>•</span> <Star size={15} fill="currentColor"/>{selectedVenue.rating.toFixed(1)}</p></div><div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>A good experience starts with a good plan.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div></section><section className="booking-card"><span className="eyebrow">RESERVE YOUR SLOT</span><label>Date<input type="date" min={today} value={bookingDate} onChange={e => loadSlots(e.target.value)}/></label><label>{selectedVenue.category === "golf" ? "Players" : "Guests"}<select value={partySize} onChange={e => setPartySize(e.target.value)}>{[1,2,3,4,5,6,8,10,12].map(n => <option key={n} value={n}>{n}</option>)}</select></label><div className="slot-list"><b>Available times</b>{slots.map(s => <button key={s.time} disabled={!s.available} className={selectedSlot === s.time ? "slot selected" : "slot"} onClick={() => setSelectedSlot(s.time)}><span>{s.time}</span><b>{money(s.price)}</b><small>{s.available ? "Available" : "Booked"}</small></button>)}</div><button className="button button-dark full" disabled={!selectedSlot} onClick={bookNow}>Confirm booking <ChevronRight size={17}/></button><small className="muted">Demo booking only. No payment is collected.</small></section></div></main>}
 
-    {page === "tickets" && <main className="content-section"><div className="section-head"><div><span className="eyebrow">YOUR PLANS</span><h2>My bookings</h2><p>All your confirmed reservations in one place.</p></div></div>{bookings.length ? <div className="ticket-list">{bookings.map(b => <TicketCard key={b.id} booking={b}/>)}</div> : <div className="empty"><Ticket size={30}/><h3>No bookings yet</h3><p>Your confirmed golf and dining reservations will appear here.</p><button className="button button-dark" onClick={() => setPage("discover")}>Explore venues</button></div>}</main>}
+    {page === "tickets" && <main className="content-section"><div className="section-head"><div><span className="eyebrow">YOUR PLANS</span><h2>My bookings</h2><p>All your confirmed reservations in one place.</p></div></div>{bookings.length ? <div className="ticket-list">{bookings.map(b => <TicketCard key={b.id} booking={b} onCancel={cancelBooking}/>)}</div> : <div className="empty"><Ticket size={30}/><h3>No bookings yet</h3><p>Your confirmed golf and dining reservations will appear here.</p><button className="button button-dark" onClick={() => setPage("discover")}>Explore venues</button></div>}</main>}
 
     {page === "profile" && user && <main className="content-section"><span className="eyebrow">YOUR ACCOUNT</span><h2>Profile details</h2><div className="profile-card"><div className="profile-avatar">{user.full_name.slice(0,1)}</div><div><h3>{user.full_name}</h3><p>{user.email}</p><span className="role-chip">Customer account</span></div><div className="profile-stats"><b>{bookings.length}</b><small>Total bookings</small></div></div></main>}
 
@@ -172,8 +182,8 @@ export default function App() {
   </div>;
 }
 
-function TicketCard({ booking }) {
-  return <article className="ticket-card"><div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">CONFIRMED RESERVATION</span><h3>{booking.venue_name}</h3><p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p><small>Confirmation: {booking.confirmation_code}</small></div><div className="ticket-price"><b>{money(booking.amount)}</b><span>{booking.status}</span></div></article>;
+function TicketCard({ booking, onCancel }) {
+  return <article className="ticket-card"><div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">CONFIRMED RESERVATION</span><h3>{booking.venue_name}</h3><p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p><small>Confirmation: {booking.confirmation_code}</small></div><div className="ticket-price"><b>{money(booking.amount)}</b><span>{booking.status}</span>{onCancel && booking.status === "confirmed" && booking.booking_date >= today && <button className="text-button" onClick={() => onCancel(booking)}>Cancel booking</button>}</div></article>;
 }
 
 function Dashboard({ user, bookings, venues }) {
