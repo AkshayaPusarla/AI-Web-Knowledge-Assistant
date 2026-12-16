@@ -7,9 +7,14 @@ const today = new Date().toISOString().slice(0, 10);
 const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value || 0);
 
 async function request(path, options = {}) {
+  const token = localStorage.getItem("venue-demo-token");
   const response = await fetch(API + path, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(options.headers || {}),
+    },
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
@@ -68,6 +73,7 @@ export default function App() {
     setError(""); setNotice("");
     try {
       const result = await request("/login", { method: "POST", body: JSON.stringify({ username, password: "demo123" }) });
+      localStorage.setItem("venue-demo-token", result.token);
       setUser(result.user);
       setPage(result.user.role === "customer" ? "discover" : "dashboard");
     } catch (e) { setError(e.message); }
@@ -146,7 +152,7 @@ export default function App() {
         {user?.role !== "customer" && user && <button className="nav active" onClick={() => setPage("dashboard")}>Dashboard</button>}
       </nav>
       <div className="account">
-        {user ? <><span className="user-label"><b>{user.full_name}</b><small>{user.role.replace("_", " ")}</small></span><button className="icon-btn" title="Sign out" onClick={() => { setUser(null); setPage("discover"); setSelectedVenue(null); }}><LogOut size={17}/></button></> :
+        {user ? <><span className="user-label"><b>{user.full_name}</b><small>{user.role.replace("_", " ")}</small></span><button className="icon-btn" title="Sign out" onClick={async () => { try { await request("/logout", { method: "POST" }); } catch {} localStorage.removeItem("venue-demo-token"); setUser(null); setPage("discover"); setSelectedVenue(null); }}><LogOut size={17}/></button></> :
           <button className="button button-dark" onClick={() => setPage("login")}>Sign in</button>}
       </div>
     </header>
