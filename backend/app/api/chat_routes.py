@@ -22,6 +22,18 @@ from app.services.conversation_memory import save_chat_exchange
 router = APIRouter(tags=["AI Assistant"])
 logger = logging.getLogger(__name__)
 
+# General chat has no live browsing or selected-website evidence. Route requests
+# for concrete local/current business facts to a source-backed workflow instead
+# of asking the language model to guess.
+UNVERIFIED_BUSINESS_FACTS_PATTERN = (
+    r"\\b(?:"
+    r"located in|near me|nearby|exact location|address|phone number|contact number|"
+    r"green fees?|tee[- ]?times?|booking|book(?:ing)?|reserve|reservation|"
+    r"opening hours|business hours|open now|availability|non[- ]members?|"
+    r"membership fees?|price|prices|pricing|cost|costs|rating|ratings|"
+    r"reviews?|official website|official number"
+    r")\\b"
+)
 
 
 @router.post("/chat/general")
@@ -30,6 +42,30 @@ def general_chat_endpoint(
     db: Session = Depends(get_db),
 ):
     """General assistant chat that does not require a selected website."""
+    if re.search(UNVERIFIED_BUSINESS_FACTS_PATTERN, request.message or "", re.IGNORECASE):
+        answer = (
+            "I can help with general questions, but I can't verify current real-world "
+            "business or venue details in General Chat. I don't want to guess names, "
+            "locations, phone numbers, prices, ratings, opening hours, or availability. "
+            "Please select or ingest the relevant website and ask in Website Chat so I "
+            "can use its collected pages, or check the organisation's official source."
+        )
+        conversation_id = save_chat_exchange(
+            db=db,
+            conversation_id=request.conversation_id,
+            chat_type="general",
+            website_ids=[],
+            question=request.message,
+            answer=answer,
+            sources=[],
+        )
+        return {
+            "conversation_id": conversation_id,
+            "answer": answer,
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise HTTPException(
