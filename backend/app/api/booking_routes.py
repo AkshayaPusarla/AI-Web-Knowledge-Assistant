@@ -307,3 +307,132 @@ def demo_accounts():
         {"username": "manager_fairway", "role": "venue_manager", "label": "Fairway Escape manager"},
         {"username": "manager_olive", "role": "venue_manager", "label": "Olive Table manager"},
     ]}
+
+
+# ---------------------------------------------------------------------------
+# Booking lifecycle and operations endpoints
+# ---------------------------------------------------------------------------
+
+class BookingStatusRequest(BaseModel):
+    user_id: int
+    status: str = Field(pattern="^(confirmed|cancelled)$")
+
+
+def _require_user(db: Session, user_id: int):
+    user = db.query(DemoUser).filter(DemoUser.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in again.")
+    return user
+
+
+def _booking_for_user(db: Session, booking_id: int, user: DemoUser):
+    booking = db.query(DemoBooking).filter(DemoBooking.id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found.")
+    if user.role == "customer" and booking.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only access your own bookings.")
+    if user.role == "venue_manager" and booking.venue_id != user.venue_id:
+        raise HTTPException(status_code=403, detail="This booking belongs to another venue.")
+    return booking
+
+
+@router.get("/owner/bookings")
+def owner_bookings(user_id: int, status: Optional[str] = None,
+                   venue_id: Optional[int] = None, db: Session = Depends(get_db)):
+    user = _require_user(db, user_id)
+    if user.role != "owner":
+        raise HTTPException(status_code=403, detail="Platform owner access required.")
+    query = db.query(DemoBooking)
+    if status in ("confirmed", "cancelled"):
+        query = query.filter(DemoBooking.status == status)
+    if venue_id:
+        query = query.filter(DemoBooking.venue_id == venue_id)
+    return [booking_dict(b, db) for b in query.order_by(DemoBooking.booking_date.desc()).all()]
+
+
+@router.get("/manager/bookings")
+def manager_bookings(user_id: int, booking_date: Optional[date] = None,
+                     status: Optional[str] = None, db: Session = Depends(get_db)):
+    user = _require_user(db, user_id)
+    if user.role != "venue_manager" or not user.venue_id:
+        raise HTTPException(status_code=403, detail="Venue manager access required.")
+    query = db.query(DemoBooking).filter(DemoBooking.venue_id == user.venue_id)
+    if booking_date:
+        query = query.filter(DemoBooking.booking_date == booking_date)
+    if status in ("confirmed", "cancelled"):
+        query = query.filter(DemoBooking.status == status)
+    return [booking_dict(b, db) for b in query.order_by(DemoBooking.booking_date, DemoBooking.slot).all()]
+
+
+@router.post("/bookings/{booking_id}/cancel")
+def cancel_booking(booking_id: int, user_id: int, db: Session = Depends(get_db)):
+    user = _require_user(db, user_id)
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Only the customer who made the booking can cancel it.")
+    booking = _booking_for_user(db, booking_id, user)
+    if booking.status != "confirmed":
+        raise HTTPException(status_code=409, detail="Only confirmed bookings can be cancelled.")
+    if booking.booking_date < date.today():
+        raise HTTPException(status_code=400, detail="Past bookings cannot be cancelled.")
+    booking.status = "cancelled"
+    db.commit()
+    db.refresh(booking)
+    return booking_dict(booking, db)
+
+
+@router.patch("/bookings/{booking_id}/status")
+def update_booking_status(booking_id: int, payload: BookingStatusRequest,
+                          db: Session = Depends(get_db)):
+    user = _require_user(db, payload.user_id)
+    if user.role not in ("owner", "venue_manager"):
+        raise HTTPException(status_code=403, detail="Venue staff access required.")
+    booking = _booking_for_user(db, booking_id, user)
+    if booking.booking_date < date.today() and payload.status == "confirmed":
+        raise HTTPException(status_code=400, detail="Past bookings cannot be reconfirmed.")
+    booking.status = payload.status
+    db.commit()
+    db.refresh(booking)
+    return booking_dict(booking, db)
+
+
+@router.get("/owner/analytics")
+def owner_analytics(user_id: int, db: Session = Depends(get_db)):
+    user = _require_user(db, user_id)
+    if user.role != "owner":
+        raise HTTPException(status_code=403, detail="Platform owner access required.")
+    venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
+    bookings = db.query(DemoBooking).all()
+    confirmed = [b for b in bookings if b.status == "confirmed"]
+    by_venue = []
+    for venue in venues:
+        venue_bookings = [b for b in confirmed if b.venue_id == venue.id]
+        by_venue.append({
+            "venue_id": venue.id, "venue_name": venue.name,
+            "category": venue.category, "city": venue.city,
+            "booking_count": len(venue_bookings),
+            "revenue": sum(b.amount for b in venue_bookings),
+        })
+    return {
+        "venue_count": len(venues),
+        "booking_count": len(bookings),
+        "confirmed_count": len(confirmed),
+        "cancelled_count": sum(b.status == "cancelled" for b in bookings),
+        "revenue": sum(b.amount for b in confirmed),
+        "venues": by_venue,
+    }
+
+
+@router.get("/manager/analytics")
+def manager_analytics(user_id: int, db: Session = Depends(get_db)):
+    user = _require_user(db, user_id)
+    if user.role != "venue_manager" or not user.venue_id:
+        raise HTTPException(status_code=403, detail="Venue manager access required.")
+    bookings = db.query(DemoBooking).filter(DemoBooking.venue_id == user.venue_id).all()
+    confirmed = [b for b in bookings if b.status == "confirmed"]
+    return {
+        "booking_count": len(bookings),
+        "confirmed_count": len(confirmed),
+        "cancelled_count": sum(b.status == "cancelled" for b in bookings),
+        "revenue": sum(b.amount for b in confirmed),
+        "upcoming_count": sum(b.booking_date >= date.today() and b.status == "confirmed" for b in bookings),
+    }
