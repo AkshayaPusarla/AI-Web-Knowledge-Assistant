@@ -1,4 +1,4 @@
-name: Booking platform tests # backend regression and frontend production build
+name: Booking platform checks # authenticated booking regression and frontend build
 
 on:
   push:
