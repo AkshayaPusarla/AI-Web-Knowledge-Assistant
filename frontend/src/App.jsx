@@ -1234,8 +1234,6 @@ export default function App() {
       noticeJobIdRef.current = job.job_id;
       setNoticeJobId(job.job_id);
       setNotice(`Scraping ${websiteDisplayName(websites.find((site) => String(site.id) === String(id)) || { url: "" })}… You can continue using the workspace.`);
-      const latestJobs = await api.getIngestionJobs();
-      setJobs(latestJobs);
     } catch (err) {
       noticeJobIdRef.current = null;
       setNoticeJobId(null);
