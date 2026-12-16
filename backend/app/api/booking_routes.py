@@ -301,11 +301,32 @@ def booking_assistant(payload: AssistantRequest, db: Session = Depends(get_db)):
         result = create_booking(request, db)
         return {"status": "booked", "reply": f"You're booked at {venue.name} for {payload.booking_date.isoformat()} at {payload.slot}. Your confirmation is {result['confirmation_code']}.",
                 "booking": result}
-    if "compare" in text:
-        return {"status": "info", "reply": "Use the Compare control on venue cards to select venues. The comparison view shows category, location, rating and starting price."}
     venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
-    return {"status": "info", "reply": "I can help you find golf courses or restaurants, check available dates and times, and create a demo booking. Try: “Show golf venues in Hyderabad” or “Book Fairway Escape”.",
-            "venues": [venue_dict(v) for v in venues]}
+    if "golf" in text or "course" in text or "tee" in text:
+        venues = [v for v in venues if v.category == "golf"]
+    elif any(word in text for word in ("restaurant", "dining", "dinner", "lunch", "table", "food")):
+        venues = [v for v in venues if v.category == "restaurant"]
+
+    city_matches = [v for v in venues if v.city.lower() in text or v.region.lower() in text]
+    if city_matches:
+        venues = city_matches
+
+    if any(word in text for word in ("cheap", "cheapest", "budget", "affordable", "lowest price")):
+        venues = sorted(venues, key=lambda v: (v.price_from, -float(v.rating)))
+    elif any(word in text for word in ("best rated", "highest rated", "top rated")):
+        venues = sorted(venues, key=lambda v: (-float(v.rating), v.price_from))
+
+    if "compare" in text:
+        return {"status": "info",
+                "reply": "Here are the matching venues. You can open a venue or use Compare on the Explore page to build a side-by-side comparison.",
+                "venues": [venue_dict(v) for v in venues[:8]]}
+    if venues and any(word in text for word in ("show", "find", "search", "recommend", "suggest", "golf", "restaurant", "dining", "course", "venue", "places")):
+        return {"status": "info",
+                "reply": f"I found {len(venues)} matching venue(s). Choose one to view its live demo availability.",
+                "venues": [venue_dict(v) for v in venues[:8]]}
+    return {"status": "info",
+            "reply": "I can find golf courses and restaurants, compare venues, check dates and available times, and place a demo booking. You can also select a venue and date below.",
+            "venues": [venue_dict(v) for v in venues[:8]]}
 
 
 @router.get("/demo-accounts")
