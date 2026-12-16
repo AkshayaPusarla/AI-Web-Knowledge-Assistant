@@ -181,7 +181,7 @@ function nearbyPlacesSnippet(site) {
   return match?.[1]?.trim() || "";
 }
 
-function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
+function WebsiteCard({ site, onOpen, onRefresh, refreshing = false, onCompare, compared = false }) {
   const [imageIndex, setImageIndex] = useState(0);
   const storedImages = imageCandidates(site);
   const candidates = isDemoGolfSite(site) ? demoGalleryImages(site) : (storedImages.length ? storedImages : demoGalleryImages(site));
@@ -203,7 +203,7 @@ function WebsiteCard({ site, onOpen, onRefresh, refreshing = false }) {
       <div className="card-content">
         <div className="card-title-row">
           <h3>{websiteDisplayName(site)}</h3>
-          <div className="card-actions"><button className="icon-button tiny" aria-label="Re-scrape this website" data-tooltip={refreshing ? "Scraping is running" : "Re-scrape this website"} disabled={refreshing} onClick={(event) => { event.stopPropagation(); onRefresh(site.id); }}><RefreshCw size={14} className={refreshing ? "spin" : ""}/></button><button className="icon-button tiny" aria-label="Open website in a new tab" data-tooltip="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button></div>
+          <div className="card-actions"><button className={`website-compare-toggle ${compared ? "selected" : ""}`} onClick={(event) => { event.stopPropagation(); onCompare?.(site); }} aria-pressed={compared}>{compared ? "✓ Compared" : "+ Compare"}</button><button className="icon-button tiny" aria-label="Re-scrape this website" data-tooltip={refreshing ? "Scraping is running" : "Re-scrape this website"} disabled={refreshing} onClick={(event) => { event.stopPropagation(); onRefresh(site.id); }}><RefreshCw size={14} className={refreshing ? "spin" : ""}/></button><button className="icon-button tiny" aria-label="Open website in a new tab" data-tooltip="Open original website" onClick={(event) => { event.stopPropagation(); window.open(site.url, "_blank", "noopener,noreferrer"); }}><ExternalLink size={15}/></button></div>
         </div>
         <a className="website-url" href={site.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{site.url}</a>
         <p className="card-description">{site.description || site.pages?.find((page) => page.meta_description)?.meta_description || contentPreview.slice(0, 190) || `Website content collected from ${websiteDisplayName(site)}.`}</p>
@@ -1037,6 +1037,12 @@ export default function App() {
   const [categorySearch, setCategorySearch] = useState("");
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
+  const [workspaceUser, setWorkspaceUser] = useState(() => { try { return JSON.parse(localStorage.getItem("venue-demo-user") || "null"); } catch { return null; } });
+  const [demoAccounts, setDemoAccounts] = useState([]);
+  const [loginError, setLoginError] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [compareWebsiteIds, setCompareWebsiteIds] = useState([]);
+  const [websiteCompareOpen, setWebsiteCompareOpen] = useState(false);
 
   useEffect(() => {
     function onPopState() {
@@ -1084,6 +1090,39 @@ export default function App() {
   }
 
   useEffect(() => { loadWebsites(); }, []);
+
+  useEffect(() => {
+    fetch("/api/booking/demo-accounts").then((response) => response.ok ? response.json() : Promise.reject(new Error("Could not load demo accounts.")))
+      .then((data) => setDemoAccounts(data.accounts || [])).catch(() => setLoginError("Could not load demo accounts. Check that the backend is running."));
+    const token = localStorage.getItem("venue-demo-token");
+    if (token && workspaceUser?.id) {
+      fetch("/api/booking/bookings?user_id=" + workspaceUser.id, { headers: { Authorization: "Bearer " + token } })
+        .then((response) => { if (!response.ok) throw new Error("Session expired"); })
+        .catch(() => { localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); setWorkspaceUser(null); });
+    }
+  }, []);
+
+  async function signInToWorkspace(username) {
+    setLoginBusy(true); setLoginError("");
+    try {
+      const response = await fetch("/api/booking/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password: "demo123" }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Sign in failed. Please try again.");
+      localStorage.setItem("venue-demo-token", data.token);
+      localStorage.setItem("venue-demo-user", JSON.stringify(data.user));
+      setWorkspaceUser(data.user);
+    } catch (error) { setLoginError(error.message); }
+    finally { setLoginBusy(false); }
+  }
+
+  async function signOutWorkspace() {
+    try { await fetch("/api/booking/logout", { method: "POST", headers: { Authorization: "Bearer " + localStorage.getItem("venue-demo-token") } }); } catch {}
+    localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); setWorkspaceUser(null);
+  }
+
+  function toggleWebsiteCompare(site) {
+    setCompareWebsiteIds((current) => current.includes(String(site.id)) ? current.filter((id) => id !== String(site.id)) : current.length < 4 ? [...current, String(site.id)] : current);
+  }
 
   useEffect(() => {
     if (!notice || noticeJobId != null) return undefined;
@@ -1258,10 +1297,12 @@ export default function App() {
     }
   }
 
+  if (!workspaceUser) return <div className="workspace-entry-login"><section className="workspace-entry-card"><div className="workspace-entry-brand"><span>V</span><div><strong>VenueInsight AI</strong><small>Web Knowledge Assistant</small></div></div><span className="eyebrow">SECURE WORKSPACE ACCESS</span><h1>Welcome to your workspace</h1><p>Sign in to access your websites, AI assistant, venue booking and dashboards. Choose a demo role to continue.</p><div className="workspace-login-options">{demoAccounts.map((account) => <button key={account.username} disabled={loginBusy} onClick={() => signInToWorkspace(account.username)}><span className="workspace-login-icon">{account.role === "customer" ? "👤" : account.role === "owner" ? "▦" : "⌂"}</span><span><strong>{account.label}</strong><small>{account.role === "customer" ? "Explore and book venues" : account.role === "owner" ? "Platform-wide overview and analytics" : "Manage your assigned venue"}</small></span><b>→</b></button>)}</div><small className="workspace-entry-hint">Demo password: <strong>demo123</strong></small>{loginBusy && <p className="workspace-login-error">Signing in…</p>}{loginError && <p className="workspace-login-error">{loginError}</p>}</section></div>;
+
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate}/>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "booking" ? "Venue Booking" : active === "settings" ? "Settings" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="avatar top-avatar">A</div></div></header>
+      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "booking" ? "Venue Booking" : active === "settings" ? "Settings" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button><div className="workspace-user-chip"><span>{workspaceUser.full_name?.slice(0,1) || "U"}</span><div><strong>{workspaceUser.full_name}</strong><small>{workspaceUser.role?.replaceAll("_", " ")}</small></div><button type="button" onClick={signOutWorkspace}>Sign out</button></div></div></header>
       {active === "booking" ? <BookingPlatform/> : selected ? <WebsiteDetails site={selected} onBack={() => navigate("websites")} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
@@ -1275,7 +1316,7 @@ export default function App() {
         {notice && <div className={notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("could not") ? "activity-toast error" : "activity-toast"}>{noticeJobId != null ? <RefreshCw size={17} className="spin"/> : notice.toLowerCase().includes("failed") ? <X size={17}/> : <Check size={17}/>}<span>{notice}</span><button aria-label="Dismiss notification" onClick={() => { noticeJobIdRef.current = null; setNoticeJobId(null); setNotice(""); }}><X size={15}/></button></div>}
         {error && <div className="error-banner">{error}<button className="button button-secondary" onClick={loadWebsites}><RefreshCw size={14}/> Retry</button></div>}
         <div className="section-meta"><div><strong>{filtered.length} websites</strong><span> · Live data from your backend</span></div><button className="refresh-button" onClick={loadWebsites}><RefreshCw size={15}/> Refresh</button></div>
-        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <><div className="website-grid">{paginatedWebsites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite} refreshing={refreshingWebsiteId === site.id || jobs.some((job) => String(job.website_id) === String(site.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/>)}</div><div className="website-pagination"><span>Showing {(websitePage - 1) * pageSize + 1}–{Math.min(websitePage * pageSize, filtered.length)} of {filtered.length} websites</span><div><button disabled={websitePage === 1} onClick={() => setWebsitePage((page) => Math.max(1, page - 1))}>Previous</button><strong>Page {websitePage} of {totalPages}</strong><button disabled={websitePage === totalPages} onClick={() => setWebsitePage((page) => Math.min(totalPages, page + 1))}>Next</button></div></div></> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
+        {loading ? <div className="loading-grid">{[1,2,3].map((item) => <div className="skeleton-card" key={item}><div/><span/><span/><span/></div>)}</div> : filtered.length ? <><div className="website-grid">{paginatedWebsites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite} onCompare={toggleWebsiteCompare} compared={compareWebsiteIds.includes(String(site.id))} refreshing={refreshingWebsiteId === site.id || jobs.some((job) => String(job.website_id) === String(site.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/>)}</div><div className="website-pagination"><span>Showing {(websitePage - 1) * pageSize + 1}–{Math.min(websitePage * pageSize, filtered.length)} of {filtered.length} websites</span><div><button disabled={websitePage === 1} onClick={() => setWebsitePage((page) => Math.max(1, page - 1))}>Previous</button><strong>Page {websitePage} of {totalPages}</strong><button disabled={websitePage === totalPages} onClick={() => setWebsitePage((page) => Math.min(totalPages, page + 1))}>Next</button></div></div></> : <div className="empty-dashboard"><div className="empty-illustration"><Globe2 size={34}/></div><h2>{websites.length ? "No matching websites" : "Your knowledge base is ready"}</h2><p>{websites.length ? "Try another search or category." : "Add your first website to start collecting pages, images, products and reviews."}</p><button className="button button-primary" onClick={() => navigate("add")}><Plus size={16}/> Add Website</button></div>}
       </section> : active === "categories" ? <section className="dashboard categories-page">
         <div className="page-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Categories</h1><p>Browse your saved websites grouped by their category.</p></div><button className="button button-secondary" onClick={() => loadWebsites()}><RefreshCw size={15}/> Refresh</button></div>
         <div className="search-box category-search-box"><Search size={17}/><input placeholder="Search categories, websites or scraped pages…" value={categorySearch} onChange={(event) => setCategorySearch(event.target.value)}/>{categorySearch && <button onClick={() => setCategorySearch("")} aria-label="Clear category search"><X size={14}/></button>}</div>
@@ -1284,10 +1325,12 @@ export default function App() {
           {filteredCategoryGroups.map((group, index) => <section className="category-group" key={group.key}>
             {index > 0 && <div className="category-divider" aria-hidden="true" />}
             <div className="category-group-heading"><div><h2>{group.label}</h2><span>{group.websites.length} {group.websites.length === 1 ? "website" : "websites"}</span></div><button className="text-button" onClick={() => { setCategory(group.key); setActive("websites"); }}>View category <ChevronRight size={15}/></button></div>
-            <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite}/>)}</div>
+            <div className="website-grid">{group.websites.map((site) => <WebsiteCard key={site.id} site={site} onOpen={openSite} onRefresh={refreshWebsite} onCompare={toggleWebsiteCompare} compared={compareWebsiteIds.includes(String(site.id))}/>)}</div>
           </section>)}
         </div> : <div className="empty-dashboard"><div className="empty-illustration"><Layers size={34}/></div><h2>{categorySearch ? "No matching categories or websites" : "No categories yet"}</h2><p>{categorySearch ? "Try a different category, website name or scraped page title." : "Add and classify websites to see them organized here."}</p><button className="button button-primary" onClick={() => navigate("websites")}><ArrowLeft size={15}/> Back to Websites</button></div>}
       </section> : active === "assistant" ? <AIAssistant websites={websites}/> : active === "jobs" ? <IngestionJobs jobs={jobs} websites={websites} onIngestAgain={refreshWebsite} refreshingWebsiteId={refreshingWebsiteId}/> : active === "analytics" ? <AnalyticsDashboard websites={websites} jobs={jobs} categories={groupedCategories} onOpenWebsites={() => navigate("websites")} onOpenJobs={() => navigate("jobs")}/> : active === "settings" ? <SettingsPage websites={websites} onDeleted={removeWebsiteFromWorkspace} onNavigate={navigate}/> : <section className="placeholder-page"><div className="empty-illustration"><Sparkles size={32}/></div><h1>{active === "settings" ? "Settings" : "Help & Support"}</h1><p>This workspace section is planned for a future milestone.</p><button className="button button-secondary" onClick={() => navigate("assistant")}><MessageSquare size={15}/> Open AI Chatbot</button></section>}
+      {compareWebsiteIds.length > 0 && <button className="website-compare-floating" onClick={() => setWebsiteCompareOpen(true)}>Compare selected ({compareWebsiteIds.length})</button>}
+      {websiteCompareOpen && <div className="website-compare-backdrop" onClick={() => setWebsiteCompareOpen(false)}><section className="website-compare-dialog" onClick={(event) => event.stopPropagation()}><div className="page-heading"><div><span className="eyebrow">WEBSITE COMPARISON</span><h2>Compare selected websites</h2><p>Compare collected information side by side.</p></div><button className="button button-secondary" onClick={() => setWebsiteCompareOpen(false)}>Close</button></div><div className="table-wrap"><table><thead><tr><th>Details</th>{websites.filter((site) => compareWebsiteIds.includes(String(site.id))).map((site) => <th key={site.id}>{websiteDisplayName(site)}</th>)}</tr></thead><tbody>{[["Category",site=>site.category || "Other"],["URL",site=>site.url],["Ingestion status",site=>statusLabel(site.status)],["Scraped pages",site=>(site.pages || []).length],["Images",site=>(site.images || []).length],["Products / venues",site=>(site.products || []).length],["Reviews",site=>site.reviewCount ?? (site.reviews || []).length],["Description",site=>site.description || "Not available"]].map(([label,value])=><tr key={label}><th>{label}</th>{websites.filter((site) => compareWebsiteIds.includes(String(site.id))).map((site)=><td key={site.id}>{String(value(site))}</td>)}</tr>)}</tbody></table></div><div className="form-actions"><button className="button button-secondary" onClick={() => setCompareWebsiteIds([])}>Clear selection</button><button className="button button-primary" onClick={() => setWebsiteCompareOpen(false)}>Done</button></div></section></div>}
       {tourOpen && <ProductTour step={tourStep} onNext={() => setTourStep((current) => Math.min(tourSteps.length - 1, current + 1))} onPrevious={() => setTourStep((current) => Math.max(0, current - 1))} onClose={() => setTourOpen(false)}/>}
     </main>
   </div>;
