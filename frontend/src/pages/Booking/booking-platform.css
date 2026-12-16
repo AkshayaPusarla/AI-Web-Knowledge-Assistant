@@ -22,3 +22,51 @@
 .booking-platform-root .ticket-price .text-button{display:block;margin:8px 0 0 auto;font-size:10px}
 @media(max-width:900px){.booking-platform-root .schedule-slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.booking-platform-root .schedule-slot-grid{grid-template-columns:1fr}}
+
+
+/* Unified dark VenueInsight palette */
+.booking-platform-root{--green:#28b6a6;--ink:#eef5f5;--muted:#a9bdc2;--line:#31515a;background:#101f29;color:#eef5f5;min-height:100vh}
+.booking-platform-root .topbar,.booking-platform-root .content-section,.booking-platform-root .manager-schedule,.booking-platform-root .booking-card,.booking-platform-root .venue-card,.booking-platform-root .ticket-card,.booking-platform-root .profile-card,.booking-platform-root .stat-card,.booking-platform-root .mini-venues>div,.booking-platform-root .login-card,.booking-platform-root .compare-modal,.booking-platform-root .assistant-panel{background:#172c37;border-color:#31515a;color:#eef5f5}
+.booking-platform-root .topbar{border-bottom:1px solid #31515a}
+.booking-platform-root .brand,.booking-platform-root .nav,.booking-platform-root .icon-btn,.booking-platform-root .back-link,.booking-platform-root .venue-title h3,.booking-platform-root .section-head h2,.booking-platform-root .content-section>h2,.booking-platform-root .ticket-main h3,.booking-platform-root .login-card h1,.booking-platform-root .modal-head h2{color:#eef5f5}
+.booking-platform-root .nav.active,.booking-platform-root .nav:hover{background:#214c54;color:#5ce0d0}
+.booking-platform-root .hero{background:linear-gradient(110deg,#0b2631ed,#123c45e8),radial-gradient(circle at 85% 10%,#276d70,#102c38)}
+.booking-platform-root .search-panel,.booking-platform-root .search-field,.booking-platform-root .booking-card input,.booking-platform-root .booking-card select,.booking-platform-root .slot,.booking-platform-root .assistant-form input,.booking-platform-root .assistant-form select,.booking-platform-root .assistant-chat,.booking-platform-root .assistant-bubble,.booking-platform-root .assistant-slots button,.booking-platform-root .assistant-venue-options button,.booking-platform-root .login-options button{background:#10232d;border-color:#3a5c66;color:#edf6f6}
+.booking-platform-root input,.booking-platform-root select,.booking-platform-root option{color-scheme:dark}
+.booking-platform-root input::placeholder{color:#8da6ad}
+.booking-platform-root .venue-card{box-shadow:0 8px 24px #0004}
+.booking-platform-root .venue-photo{background:linear-gradient(135deg,#1e6660,#153b48)}
+.booking-platform-root .venue-photo.restaurant{background-image:linear-gradient(180deg,#081c24aa,#081c24bb),url("https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=85");background-size:cover;background-position:center}
+.booking-platform-root .photo-mark{font-size:58px;opacity:1;filter:drop-shadow(0 4px 8px #0009)}
+.booking-platform-root .detail-banner{background:linear-gradient(115deg,#123e48,#247a72)}
+.booking-platform-root .detail-banner.restaurant{background-image:linear-gradient(110deg,#1c2d34dd,#54382bdd),url("https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1600&q=85");background-size:cover;background-position:center}
+.booking-platform-root .description,.booking-platform-root .location,.booking-platform-root .detail-copy p,.booking-platform-root .section-head p,.booking-platform-root .dashboard-intro,.booking-platform-root .ticket-main p,.booking-platform-root .ticket-main small,.booking-platform-root .muted,.booking-platform-root .user-label small{color:#afc2c7}
+.booking-platform-root .compare-toggle,.booking-platform-root .button-outline,.booking-platform-root .icon-btn{background:#10232d;border-color:#42636c;color:#5ce0d0}
+.booking-platform-root .compare-toggle:hover,.booking-platform-root .button-outline:hover{background:#214c54}
+.booking-platform-root .slot.selected,.booking-platform-root .assistant-slots button.selected{background:#214c54;border-color:#43caba;color:#fff}
+.booking-platform-root .slot small{color:#70d9ca}
+.booking-platform-root .notice{background:#153f3b;color:#8af0d9;border:1px solid #267d70}
+.booking-platform-root .error{background:#492b31;color:#ffb5b5;border:1px solid #8d454b}
+.booking-platform-root .empty{background:#142731;border-color:#42616b;color:#b3c8cd}
+.booking-platform-root .empty h3,.booking-platform-root .stat-card b,.booking-platform-root .ticket-price b{color:#eef5f5}
+.booking-platform-root .profile-avatar,.booking-platform-root .ticket-symbol,.booking-platform-root .assistant-icon{background:#214c54;color:#67e2d2}
+.booking-platform-root .role-chip{background:#214c54;color:#67e2d2}
+.booking-platform-root .manager-schedule{background:#142731}
+.booking-platform-root .schedule-slot{background:#10232d;border-color:#365760}
+.booking-platform-root .schedule-date,.booking-platform-root .schedule-slot>label:nth-child(2){color:#c5d5d8}
+.booking-platform-root .schedule-date input,.booking-platform-root .schedule-slot input[type=number]{background:#0e2029;border-color:#42636c;color:#eef5f5}
+.booking-platform-root .assistant-panel{box-shadow:0 20px 65px #0009}
+.booking-platform-root .assistant-head,.booking-platform-root .assistant-form{border-color:#31515a}
+.booking-platform-root .assistant-bubble{color:#dce9eb}
+.booking-platform-root footer{background:#0d1b24;border-color:#31515a;color:#90a8ae}
+.booking-platform-root footer span:first-child{color:#5ce0d0}
+.booking-platform-root .venue-detail-nav{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.booking-platform-root .venue-help-panel{margin-top:34px;padding:20px;border:1px solid #31515a;border-radius:12px;background:#122731;color:#eaf3f4}
+.booking-platform-root .venue-help-panel p{margin:8px 0;color:#a9bdc2;font-size:12px;line-height:1.7}
+.booking-platform-root .booking-access-card h3{margin:8px 0;color:#f2f7f7;font:800 18px Manrope}
+.booking-platform-root .booking-access-card p{color:#b2c6ca;font-size:12px;line-height:1.8}
+.booking-platform-root .booking-access-card .text-button{margin-top:14px;color:#5ce0d0}
+.booking-platform-root .modal-backdrop{background:#06131be8}
+.booking-platform-root .compare-modal th{background:#10232d;color:#cfe1e3}
+.booking-platform-root .compare-modal td{color:#b6c9cc}
+@media(max-width:650px){.booking-platform-root .venue-detail-nav{align-items:flex-start;flex-direction:column}}
