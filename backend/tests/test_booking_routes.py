@@ -95,9 +95,10 @@ class BookingPlatformRouteTests(unittest.TestCase):
                 slot="06:30 AM",
                 party_size=2,
             ),
+            self.tokens[self.customer.id],
             self.db,
         )
-        cancelled = cancel_booking(booking["id"], self.customer.id, self.db)
+        cancelled = cancel_booking(booking["id"], self.customer.id, self.tokens[self.customer.id], self.db)
         self.assertEqual(cancelled["status"], "cancelled")
         availability = get_availability(self.venue.id, self.visit_date, self.db)
         slot = next(item for item in availability["slots"] if item["time"] == "06:30 AM")
@@ -112,6 +113,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
                 slot="06:30 AM",
                 party_size=2,
             ),
+            self.tokens[self.customer.id],
             self.db,
         )
         result = manager_analytics(self.manager.id, self.tokens[self.manager.id], self.db)
