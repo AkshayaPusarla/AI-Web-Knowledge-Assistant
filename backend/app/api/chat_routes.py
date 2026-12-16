@@ -51,15 +51,25 @@ def general_chat_endpoint(
             "natural, and conversational, including when the user greets you or shares "
             "something personal. Respond naturally to affection or casual conversation "
             "without becoming overly formal. Do not claim to have visited, searched, or "
-            "retrieved information from a website. Be clear when information may be "
-            "uncertain or time-sensitive. Format useful answers with Markdown headings, "
-            "bullets, numbered steps, and tables when appropriate. Keep simple "
-            "conversational replies concise."
+            "retrieved information from a website. You do not have live browsing or verified "
+            "local-business data in this chat. For requests about real-world businesses, "
+            "venues, addresses, phone numbers, prices or fees, ratings, opening hours, "
+            "availability, bookings, or current events, do not guess, estimate, invent "
+            "names, or present remembered details as verified. Explain that the user "
+            "should select/ingest the relevant website so Cookie can answer from its "
+            "collected pages, or consult an official source. Never invent a source, claim "
+            "that information is recent, or say you confirmed a booking. General educational "
+            "questions may still be answered from general knowledge, with uncertainty stated "
+            "where appropriate. Format useful answers with Markdown headings, bullets, "
+            "numbered steps, and tables when appropriate. Keep simple conversational replies concise."
         ),
     }]
+    # Previous assistant responses may contain unsupported claims. Keep user turns
+    # for conversational reference, but do not feed generated answers back as facts.
     messages.extend(
-        {"role": item.role, "content": item.content}
+        {"role": "user", "content": item.content}
         for item in request.history[-10:]
+        if item.role == "user"
     )
     messages.append({"role": "user", "content": request.message})
 
@@ -182,9 +192,12 @@ def compare_selected_websites_endpoint(
 
     # Use the same semantic query plan for every selected website. Conversation
     # history may resolve follow-up references, but it is never treated as evidence.
+    # Previous assistant output is generated text, not evidence. Use user turns
+    # only for resolving follow-up references.
     conversation_history = [
         item.model_dump()
         for item in request.conversation_history[-8:]
+        if item.role == "user"
     ]
     query_plan = understand_question(
         request.message,
@@ -340,7 +353,7 @@ def compare_selected_websites_endpoint(
         "Do not treat an earlier assistant answer as verified evidence; use it only "
         "to understand the user's intent.\n\n"
         f"Recent conversation:\n"
-        f"{chr(10).join(f'{item.role}: {item.content}' for item in request.conversation_history[-8:]) or '(none)'}\n\n"
+        f"{chr(10).join(f'user: {item.content}' for item in conversation_history) or '(none)'}\n\n"
         f"Current user question: {request.message}\n\n"
         f"Website evidence groups:\n{chr(10).join(evidence)}\n\n"
         f"Source excerpts:\n{source_evidence or 'No source excerpts were returned.'}"
