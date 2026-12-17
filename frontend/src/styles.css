@@ -2829,3 +2829,69 @@ body{background:#0d1b24;color:#eaf3f4}
 .workspace-entry-card{max-height:92vh;overflow:auto}
 .workspace-entry-card>p{margin-bottom:12px}
 @media(max-width:900px){.profile-account-details small{max-width:120px}}
+
+
+/* Accessible mixed-light workspace theme. The booking module keeps its own approved dark teal design. */
+:root{color-scheme:light;--workspace-ink:#183943;--workspace-muted:#526d75;--workspace-line:#d5e1e1;--workspace-surface:#ffffff;--workspace-canvas:#edf3f2}
+body{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!important}
+.app-shell{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!important}
+.main-area{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!important}
+.topbar{background:#fbfdfc!important;border-bottom:1px solid var(--workspace-line)!important;color:var(--workspace-ink)!important}
+.breadcrumbs{color:#607980!important}.breadcrumbs strong{color:#183943!important}
+.topbar .button-secondary,.topbar .icon-button{background:#fff!important;border-color:#cbdada!important;color:#34545d!important}
+.dashboard,.main-area>section:not(.booking-platform-root),.main-area .page-content{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!important}
+.page-heading h1,.page-heading h2,.dashboard h1,.dashboard h2,.dashboard h3,.detail-page h1,.detail-page h2,.detail-page h3{color:#173943!important}
+.page-heading p,.section-meta,.section-meta span,.dashboard p,.detail-page p{color:#526d75!important}
+.eyebrow{color:#287e7c!important}
+.toolbar,.category-tabs{color:#183943!important}
+.category-tabs button,.other-category-trigger,.search-box,.toolbar input,.search-box input{background:#fff!important;border:1px solid #cbdada!important;color:#254750!important}
+.category-tabs button.selected,.category-tabs button:hover,.other-category-trigger.open{background:#d9eeeb!important;border-color:#5aaba4!important;color:#155b5a!important}
+.search-box input::placeholder{color:#71878d!important}
+.website-grid{color:#183943!important}
+.website-card{background:#fff!important;border:1px solid #d6e2e1!important;border-radius:15px!important;color:#183943!important;box-shadow:0 5px 18px #193e4810!important}
+.website-card:hover{border-color:#75b8b1!important;box-shadow:0 12px 28px #193e4818!important;transform:translateY(-2px)}
+.card-content{background:#fff!important;color:#183943!important}
+.card-title-row h3,.website-card h3{color:#183943!important}
+.website-url{color:#247d7b!important}
+.card-description,.venue-facts,.rating-line,.card-stats,.card-stats small,.venue-location-preview{color:#526d75!important}
+.card-stats{border-top:1px solid #dce6e5!important}
+.category-pill{background:#e8f2f1!important;color:#31555c!important;border:1px solid #cbdcda!important}
+.status-pill.ingested{background:#e0f2e9!important;color:#216b50!important}
+.image-placeholder{background:#e4efed!important;color:#54777b!important}
+.website-compare-toggle{background:#e7f4f2!important;border-color:#78b9b2!important;color:#176b68!important}
+.website-compare-toggle.selected{background:#1d716c!important;color:#fff!important}
+.button-primary{background:#247f7c!important;border-color:#247f7c!important;color:#fff!important}
+.button-primary:hover{background:#176a68!important}
+.button-secondary{background:#fff!important;border-color:#c7d8d7!important;color:#294b54!important}
+.button-secondary:hover{background:#eaf3f2!important}
+.other-category-menu{background:#fff!important;border:1px solid #d1dfde!important;box-shadow:0 18px 40px #18394322!important}
+.other-category-menu button{color:#294b54!important}
+.other-category-menu button:hover,.other-category-menu button.selected{background:#e7f3f1!important;color:#176b68!important}
+.activity-toast,.error-banner,.settings-card,.detail-panel,.info-panel,.scraped-content-card,.venue-list-card,.settings-website-row{background:#fff!important;border-color:#d5e1e1!important;color:#183943!important}
+.activity-toast span,.settings-card p,.settings-website-row small,.detail-panel p{color:#526d75!important}
+.profile-account-details strong{color:#f2f8f8!important}
+.profile-account-details span{color:#7ce0d4!important}
+.profile-account-details small{color:#b4c9ce!important}
+.profile-account-details .profile-venue-name{color:#e0eeee!important}
+/* Clear, high-contrast sign-in form with role tabs rather than account listings. */
+.workspace-entry-login{background:radial-gradient(circle at 15% 12%,#d8eeeb 0,#edf4f2 42%,#dfeae8 100%)!important;color:#183943!important}
+.workspace-entry-card{background:#fff!important;border:1px solid #d2e1df!important;box-shadow:0 24px 70px #1b454b20!important;color:#183943!important}
+.workspace-entry-card .eyebrow{color:#247e79!important}
+.workspace-entry-card h1{color:#173943!important}
+.workspace-entry-card>p{color:#536d74!important}
+.workspace-role-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:6px;margin:20px 0 22px;background:#edf4f3;border:1px solid #d3e1df;border-radius:12px}
+.workspace-role-tabs button{min-height:42px;padding:9px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:#526d75;font-size:12px;font-weight:800;cursor:pointer}
+.workspace-role-tabs button:hover{background:#e1efed;color:#1b6865}
+.workspace-role-tabs button.active{background:#176e6b;border-color:#176e6b;color:#fff;box-shadow:0 4px 10px #176e6b30}
+.workspace-login-form{display:grid;gap:9px}
+.workspace-login-form label{margin-top:5px;color:#294b54;font-size:12px;font-weight:800}
+.workspace-login-form input{width:100%;min-height:45px;padding:11px 13px;border:1px solid #c5d8d6;border-radius:9px;background:#fbfdfc;color:#183943;font-size:13px;outline:none}
+.workspace-login-form input::placeholder{color:#82969b}
+.workspace-login-form input:focus{border-color:#268a84;box-shadow:0 0 0 3px #268a8420}
+.workspace-login-hint{margin:2px 0 8px;color:#607980;font-size:11px;line-height:1.5}
+.workspace-login-submit{display:flex;align-items:center;justify-content:center;gap:12px;min-height:46px;padding:12px 16px;border:0;border-radius:9px;background:#176e6b;color:#fff;font-size:13px;font-weight:800;cursor:pointer}
+.workspace-login-submit:hover:not(:disabled){background:#125b59}
+.workspace-login-submit:disabled{opacity:.65;cursor:wait}
+.workspace-login-error{color:#9c343c!important;background:#fff0f0!important;border:1px solid #e7bfc1!important}
+.workspace-login-security{margin-top:20px;padding-top:14px;border-top:1px solid #e1e9e8;color:#71868b;font-size:10px;text-align:center}
+@media(max-width:520px){.workspace-role-tabs button{font-size:10px;padding:8px 4px}}
