@@ -82,6 +82,9 @@ export default function App({ onLogout, activeSection }) {
   const [assistantAvailabilityLoading, setAssistantAvailabilityLoading] = useState(false);
   const [assistantVenues, setAssistantVenues] = useState([]);
   const [demoAccounts, setDemoAccounts] = useState([]);
+  const [scrapedWebsites, setScrapedWebsites] = useState([]);
+  const [assistantHistory, setAssistantHistory] = useState([]);
+  const [assistantSources, setAssistantSources] = useState([]);
 
   async function refresh() {
     const [v, b] = await Promise.all([
@@ -102,6 +105,7 @@ export default function App({ onLogout, activeSection }) {
       }
     });
     request("/demo-accounts").then(result => setDemoAccounts(result.accounts || [])).catch(() => {});
+    fetch("/api/websites/").then(response => response.ok ? response.json() : []).then(rows => setScrapedWebsites(Array.isArray(rows) ? rows : rows?.websites || [])).catch(() => {});
   }, [user?.id]);
   useEffect(() => {
     if (!assistantOpen || !assistantVenue || !assistantDate) {
@@ -268,19 +272,45 @@ export default function App({ onLogout, activeSection }) {
 
   async function sendAssistant(event) {
     event.preventDefault();
-    if (!user) { setError("Sign in to use the booking assistant."); return; }
+    if (!user) { setError("Sign in to use Cookie."); return; }
     if (!assistantMessage.trim()) return;
-    const message = assistantMessage.trim(); setAssistantMessage(""); setError("");
+    const message = assistantMessage.trim();
+    setAssistantMessage("");
+    setError("");
+    const contextVenue = venues.find(item => String(item.id) === String(assistantVenue));
+    const matchedWebsite = contextVenue
+      ? scrapedWebsites.find(site => String(site.url || "").toLowerCase().includes(String(contextVenue.slug || "").toLowerCase()))
+      : null;
+    const bookingQuestion = /\\b(book|reserve|availability|available|slot|tee time)\\b/i.test(message);
+    const managerOperationsQuestion = user.role === "venue_manager" &&
+      /\\b(booking|bookings|revenue|analytics|performance|schedule|calendar|availability)\\b/i.test(message);
     try {
+      if (matchedWebsite && !bookingQuestion && !managerOperationsQuestion) {
+        const response = await fetch("/api/websites/" + matchedWebsite.id + "/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, history: assistantHistory, conversation_id: null }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.detail || "Cookie couldn't retrieve the venue's collected website information.");
+        setAssistantReply(result.answer || "I couldn't find a relevant answer in the collected venue information.");
+        setAssistantSources(result.sources || []);
+        setAssistantHistory(items => [...items, { role: "user", content: message }, { role: "assistant", content: result.answer || "" }].slice(-12));
+        setAssistantOptions([]);
+        setAssistantVenues([]);
+        return;
+      }
       const result = await request("/assistant", { method: "POST", body: JSON.stringify({
         user_id: user.id, message, venue_id: assistantVenue ? Number(assistantVenue) : null,
         booking_date: assistantDate || null, slot: assistantSlot || null, party_size: Number(partySize)
       }) });
       setAssistantReply(result.reply);
+      setAssistantSources([]);
+      setAssistantHistory(items => [...items, { role: "user", content: message }, { role: "assistant", content: result.reply || "" }].slice(-12));
       setAssistantOptions(result.slots || []);
       setAssistantVenues(result.venues || (result.venue ? [result.venue] : []));
       if (result.status === "booked") { setNotice("Assistant completed booking " + result.booking.confirmation_code); await refresh(); }
-    } catch (e) { setAssistantReply(e.message); }
+    } catch (e) { setAssistantReply(e.message); setAssistantSources([]); }
   }
 
   const selectedCompare = venues.filter(v => compare.includes(v.id));
@@ -317,7 +347,7 @@ export default function App({ onLogout, activeSection }) {
         else { setSelectedVenue(null); setPage("discover"); }
       }}>← Back to explore</button><button className="button button-outline" onClick={() => setPage(user?.role === "customer" ? "tickets" : "discover")}>{user?.role === "customer" ? "My bookings" : "Explore all venues"} <ChevronRight size={15}/></button></div>
       <div className={"detail-banner " + selectedVenue.category}><span>{selectedVenue.category === "golf" ? "⛳ GOLF CLUB" : "🍽 RESTAURANT"}</span><h1>{selectedVenue.name}</h1><p><MapPin size={15}/>{selectedVenue.city}, {selectedVenue.region} <span>•</span> <Star size={15} fill="currentColor"/>{selectedVenue.rating.toFixed(1)}</p></div>
-      <div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>Everything you need to plan your visit.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div><div className="venue-help-panel"><b>What can I do here?</b><p>Explore the venue details, check available dates and times, and return to Explore venues whenever you want to compare other places.</p><button className="text-button" onClick={() => { setAssistantVenue(String(selectedVenue.id)); setAssistantReply("Hi! I’m Cookie. I can help you understand " + selectedVenue.name + ", its facilities and available booking times."); setAssistantOpen(true); }}>Ask Cookie about this venue <ChevronRight size={14}/></button><button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Browse other venues <ChevronRight size={14}/></button></div></section>
+      <div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>Everything you need to plan your visit.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div><div className="venue-help-panel"><b>What can I do here?</b><p>Explore the venue details, check available dates and times, and return to Explore venues whenever you want to compare other places.</p><button className="text-button" onClick={() => { if (!user) { setPage("login"); return; } setAssistantVenue(String(selectedVenue.id)); setAssistantReply("Hi! I’m Cookie. I can answer questions using this venue’s collected website pages and help with booking availability."); setAssistantHistory([]); setAssistantSources([]); setAssistantOpen(true); }}>Ask Cookie about this venue <ChevronRight size={14}/></button><button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Browse other venues <ChevronRight size={14}/></button></div></section>
       {user?.role === "customer" ? <section className="booking-card"><span className="eyebrow">RESERVE YOUR SLOT</span><label>Date<input type="date" min={today} value={bookingDate} onChange={e => loadSlots(e.target.value)}/></label><label>{selectedVenue.category === "golf" ? "Players" : "Guests"}<select value={partySize} onChange={e => setPartySize(e.target.value)}>{[1,2,3,4,5,6,8,10,12].map(n => <option key={n} value={n}>{n}</option>)}</select></label><div className="slot-list"><b>Available times</b>{slots.map(s => <button key={s.time} disabled={!s.available} className={selectedSlot === s.time ? "slot selected" : "slot"} onClick={() => setSelectedSlot(s.time)}><span>{s.time}</span><b>{money(s.price)}</b><small>{s.available ? "Available" : "Booked"}</small></button>)}</div><button className="button button-dark full" disabled={!selectedSlot} onClick={bookNow}>Confirm booking <ChevronRight size={17}/></button><small className="muted">Demo booking only. No payment is collected.</small></section> :
       <section className="booking-card booking-access-card"><span className="eyebrow">BOOKING ACCESS</span><h3>{user ? "Customer account required" : "Sign in to make a booking"}</h3><p>{user ? "You are signed in as a " + user.role.replace("_", " ") + ". Venue managers and platform owners can explore venues, but only customer accounts can place reservations." : "You can explore this venue and check its details. Sign in with a customer account when you're ready to reserve a slot."}</p>{!user && <button className="button button-dark full" onClick={() => setPage("login")}>Sign in to book <ChevronRight size={16}/></button>}{user && <button className="button button-outline full" onClick={() => setPage("dashboard")}>Go to my dashboard <ChevronRight size={16}/></button>}<button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Continue exploring venues</button></section>}</div></main>}
 
@@ -333,10 +363,10 @@ export default function App({ onLogout, activeSection }) {
 
     {compareOpen && <div className="modal-backdrop" onClick={() => setCompareOpen(false)}><section className="compare-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">SIDE BY SIDE</span><h2>Compare venues</h2></div><button className="icon-btn" onClick={() => setCompareOpen(false)}><X/></button></div><div className="table-scroll"><table><thead><tr><th>Venue</th>{selectedCompare.map(v => <th key={v.id}>{v.name}</th>)}</tr></thead><tbody>{[["Type",v=>v.category],["Location",v=>v.city+", "+v.region],["Rating",v=>"★ "+v.rating.toFixed(1)],["Starting price",v=>money(v.price_from)],["Description",v=>v.description]].map(([label,fn])=><tr key={label}><th>{label}</th>{selectedCompare.map(v=><td key={v.id}>{fn(v)}</td>)}</tr>)}</tbody></table></div><button className="button button-dark" onClick={() => setCompareOpen(false)}>Done</button></section></div>}
 
-    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Cookie</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}>
+    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Cookie</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantSources.length > 0 && <div className="assistant-sources"><b>Sources from this venue</b>{assistantSources.slice(0,4).map((source,index) => <a key={source.url || source.source_url || index} href={source.url || source.source_url || "#"} target="_blank" rel="noreferrer">{source.title || source.page_title || source.url || source.source_url || "Collected venue page"}</a>)}</div>}{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}>
       <label className="assistant-field-label">Venue
         <select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}>
-          <option value="">Choose a venue</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
+          <option value="">Choose a venue</option>{venues.filter(v => user?.role !== "venue_manager" || String(v.id) === String(user.venue_id)).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
       </label>
       <label className="assistant-field-label">Booking date
