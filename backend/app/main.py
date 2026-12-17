@@ -9,6 +9,7 @@ from app.api.conversation_routes import router as conversation_router
 from app.api.product_routes import router as product_router
 from app.api.demo_golf_routes import router as demo_golf_router
 from app.api.booking_routes import router as booking_router
+from app.api.tour_routes import router as tour_router
 
 import app.models
 from app.models.website_access_log import WebsiteAccessLog
@@ -62,6 +63,7 @@ app.include_router(conversation_router)
 app.include_router(product_router)
 app.include_router(demo_golf_router)
 app.include_router(booking_router)
+app.include_router(tour_router)
 
 
 @app.get("/")
