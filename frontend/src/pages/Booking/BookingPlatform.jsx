@@ -33,10 +33,37 @@ export default function App({ onLogout }) {
   const [bookings, setBookings] = useState([]);
   const [category, setCategory] = useState("all");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState("discover");
+  const initialBookingRoute = (() => {
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts[0] !== "booking") return { page: "discover", venueId: null };
+    if (parts[1] === "venues" && parts[2]) return { page: "venue", venueId: parts[2] };
+    const routePages = { bookings: "tickets", dashboard: "dashboard", profile: "profile", login: "login" };
+    return { page: routePages[parts[1]] || "discover", venueId: null };
+  })();
+  const [page, setPageState] = useState(initialBookingRoute.page);
   const [compare, setCompare] = useState([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [selectedVenue, setSelectedVenue] = useState(null);
+
+  function bookingPath(nextPage, venueId = null) {
+    if (nextPage === "venue" && venueId != null) return "/booking/venues/" + venueId;
+    return ({
+      discover: "/booking",
+      tickets: "/booking/bookings",
+      dashboard: "/booking/dashboard",
+      profile: "/booking/profile",
+      login: "/booking/login",
+    })[nextPage] || "/booking";
+  }
+
+  function setPage(nextPage) {
+    setPageState(nextPage);
+    const venueId = nextPage === "venue" ? selectedVenue?.id : null;
+    const nextPath = bookingPath(nextPage, venueId);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ booking: true }, "", nextPath);
+    }
+  }
   const [bookingDate, setBookingDate] = useState(today);
   const [slots, setSlots] = useState([]);
   const [selectedSlot, setSelectedSlot] = useState("");
@@ -75,6 +102,30 @@ export default function App({ onLogout }) {
   }, [user?.id]);
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
 
+  useEffect(() => {
+    function syncBookingRoute() {
+      const parts = window.location.pathname.split("/").filter(Boolean);
+      if (parts[0] !== "booking") return;
+      if (parts[1] === "venues" && parts[2]) {
+        const venue = venues.find((item) => String(item.id) === String(parts[2])) || null;
+        setSelectedVenue(venue);
+        setPageState("venue");
+        setSelectedSlot("");
+        if (venue) {
+          request("/venues/" + venue.id + "/availability?booking_date=" + bookingDate)
+            .then((result) => setSlots(result.slots || []))
+            .catch((error) => { setError(error.message); setSlots([]); });
+        }
+        return;
+      }
+      const routePages = { bookings: "tickets", dashboard: "dashboard", profile: "profile", login: "login" };
+      setSelectedVenue(null);
+      setPageState(routePages[parts[1]] || "discover");
+    }
+    window.addEventListener("popstate", syncBookingRoute);
+    return () => window.removeEventListener("popstate", syncBookingRoute);
+  }, [venues, bookingDate]);
+
   const visibleVenues = useMemo(() => venues.filter(v =>
     (category === "all" || v.category === category) &&
     (v.name + " " + v.city + " " + v.description).toLowerCase().includes(search.toLowerCase())
@@ -91,7 +142,11 @@ export default function App({ onLogout }) {
   }
 
   async function openVenue(venue) {
-    setSelectedVenue(venue); setSelectedSlot(""); setPage("venue");
+    setSelectedVenue(venue); setSelectedSlot(""); setPageState("venue");
+    const nextPath = bookingPath("venue", venue.id);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ booking: true }, "", nextPath);
+    }
     try {
       const result = await request("/venues/" + venue.id + "/availability?booking_date=" + bookingDate);
       setSlots(result.slots);
