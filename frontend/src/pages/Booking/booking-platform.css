@@ -319,3 +319,32 @@
 .booking-platform-root .assistant-head small{
   color:#64766b!important;
 }
+
+.booking-platform-root .tour-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:22px 0}
+.booking-platform-root .tour-card,.booking-platform-root .tour-manager-form,.booking-platform-root .tour-reservations{background:#fff;border:1px solid #dce7df;border-radius:14px;overflow:hidden}
+.booking-platform-root .tour-card-art{height:112px;padding:16px;display:flex;align-items:flex-end;background:linear-gradient(130deg,#174e42,#347e68);color:#eafff2;font-size:10px;font-weight:800;letter-spacing:1px}
+.booking-platform-root .tour-card-art.restaurant{background:linear-gradient(130deg,#5a3c2b,#b77c4d)}
+.booking-platform-root .tour-card-body{padding:18px;display:grid;gap:10px}
+.booking-platform-root .tour-card-body h3,.booking-platform-root .tour-manager-form h3,.booking-platform-root .tour-subheading{margin:0;color:#203b30;font-size:16px}
+.booking-platform-root .tour-card-body p,.booking-platform-root .tour-reservation-row p,.booking-platform-root .tour-manager-row p{margin:0;color:#63786c;font-size:12px;line-height:1.65}
+.booking-platform-root .tour-facts{display:flex;flex-wrap:wrap;gap:10px;color:#63786c;font-size:10px}
+.booking-platform-root .tour-facts span{display:flex;align-items:center;gap:4px}
+.booking-platform-root .tour-price{color:#176b58;font-size:17px}.booking-platform-root .tour-price small{font-size:10px;color:#718178;font-weight:500}
+.booking-platform-root .tour-card-body label,.booking-platform-root .tour-manager-form label{display:grid;gap:6px;color:#53685d;font-size:11px;font-weight:700}
+.booking-platform-root .tour-card-body input,.booking-platform-root .tour-card-body select,.booking-platform-root .tour-manager-form input,.booking-platform-root .tour-manager-form textarea{width:100%;min-width:0;padding:10px;border:1px solid #d3e0d6;border-radius:8px;background:#f8fbf8;color:#20332d;font:inherit}
+.booking-platform-root .tour-primary-button,.booking-platform-root .tour-secondary-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 13px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer}
+.booking-platform-root .tour-primary-button{border:1px solid #176b58;background:#176b58;color:#fff}
+.booking-platform-root .tour-primary-button:disabled{opacity:.55;cursor:not-allowed}
+.booking-platform-root .tour-secondary-button{border:1px solid #cbdccf;background:#f5faf6;color:#28634e}
+.booking-platform-root .tour-secondary-button.danger{color:#a34a4a;border-color:#e7caca}
+.booking-platform-root .tour-feedback{padding:11px 14px;border:1px solid #c8dfcf;border-radius:9px;background:#edf7ef;color:#28634e;font-size:12px}
+.booking-platform-root .tour-reservations,.booking-platform-root .tour-manager-form{padding:20px;margin:20px 0}
+.booking-platform-root .tour-reservation-row,.booking-platform-root .tour-manager-row{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:14px 0;border-bottom:1px solid #e4ece6}
+.booking-platform-root .tour-reservation-row strong,.booking-platform-root .tour-manager-row strong{color:#203b30;font-size:12px}
+.booking-platform-root .tour-reservation-row small,.booking-platform-root .tour-manager-row small,.booking-platform-root .tour-empty{color:#829188;font-size:10px}
+.booking-platform-root .tour-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.booking-platform-root .tour-form-actions,.booking-platform-root .tour-manager-row>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+.booking-platform-root .tour-subheading{margin:22px 0 10px}
+.booking-platform-root .manager-header-actions{display:flex;align-items:center;gap:10px}
+@media(max-width:950px){.booking-platform-root .tour-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.booking-platform-root .tour-grid,.booking-platform-root .tour-form-grid{grid-template-columns:1fr}.booking-platform-root .tour-reservation-row,.booking-platform-root .tour-manager-row{align-items:flex-start;flex-direction:column}.booking-platform-root .manager-header-actions{align-items:flex-start;flex-direction:column}}
