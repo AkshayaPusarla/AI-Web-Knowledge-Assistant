@@ -2921,3 +2921,24 @@ body{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!imp
 .workspace-login-demo-users>strong{display:block;margin-bottom:7px;color:#176b58;font-size:11px}
 .workspace-login-demo-users p{margin:5px 0!important;color:#526b5b!important;font-size:10px!important;line-height:1.7!important;overflow-wrap:anywhere}
 .workspace-login-demo-users p span{font-weight:800;color:#294c37}
+
+
+/* Dedicated expandable workspace profile */
+.profile-page-hero{display:flex;align-items:center;gap:20px;padding:26px;background:#fff;border:1px solid #dce7df;border-radius:14px;margin:24px 0}
+.profile-page-avatar{width:68px;height:68px;flex:0 0 68px;display:grid;place-items:center;border-radius:50%;background:#e1f0e5;color:#176b58;font:800 28px Manrope}
+.profile-page-hero h2{margin:0;color:#203b30;font:800 21px Manrope}
+.profile-page-hero p{margin:6px 0 10px;color:#63786c;font-size:12px}
+.profile-role-chip{display:inline-flex;padding:5px 10px;border-radius:20px;background:#edf5ef;color:#176b58;font-size:10px;font-weight:750}
+.profile-page-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.profile-page-card{background:#fff;border:1px solid #dce7df;border-radius:14px;padding:23px}
+.profile-page-card h2{font:800 18px Manrope;color:#203b30;margin:4px 0 18px}
+.profile-page-card dl{margin:0}
+.profile-page-card dl>div{display:flex;justify-content:space-between;gap:18px;padding:13px 0;border-top:1px solid #e8eee9}
+.profile-page-card dt{font-size:11px;color:#718078}
+.profile-page-card dd{margin:0;text-align:right;font-size:12px;font-weight:700;color:#203b30;overflow-wrap:anywhere}
+.profile-feature-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-top:1px solid #e8eee9}
+.profile-feature-row strong{font-size:12px;color:#203b30}
+.profile-feature-row p{font-size:10px;color:#718078;margin:5px 0 0}
+.profile-feature-row>span{font-size:9px;font-weight:750;color:#176b58;background:#edf5ef;border-radius:20px;padding:5px 8px;white-space:nowrap}
+.profile-signout{margin-top:18px}
+@media(max-width:700px){.profile-page-grid{grid-template-columns:1fr}.profile-page-hero{align-items:flex-start;flex-wrap:wrap}.profile-page-card dl>div{align-items:flex-start;flex-direction:column}.profile-page-card dd{text-align:left}}
