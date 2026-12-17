@@ -21,7 +21,7 @@ export default function Sidebar({ active, onNavigate, user, onSignOut }) {
       </div>
       <nav className="side-nav" aria-label="Main navigation">
         {items.map(({ id, label, icon: Icon }) => (
-          <button key={id} className={`nav-item ${active === id ? "active" : ""}`} onClick={() => onNavigate(id)}>
+          <button key={id} className={`nav-item ${active === id ? "active" : ""}`} onClick={() => { setProfileOpen(false); onNavigate(id); }}>
             <Icon size={18} strokeWidth={1.9} /><span>{label}</span>
           </button>
         ))}
@@ -35,7 +35,7 @@ export default function Sidebar({ active, onNavigate, user, onSignOut }) {
             <span className="profile-account-details"><strong>{user?.full_name || "Workspace user"}</strong><span>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</span></span>
             <ChevronDown size={15} className="profile-chevron"/>
           </button>
-          {profileOpen && <div className="profile-popover"><div className="profile-popover-heading"><UserRound size={17}/><strong>Account information</strong></div><p><span>Name</span><strong>{user?.full_name || "—"}</strong></p><p><span>Email</span><strong>{user?.email || "—"}</strong></p><p><span>Role</span><strong>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</strong></p>{user?.venue_name && <p><span>Assigned venue</span><strong>{user.venue_name}</strong></p>}<button type="button" onClick={() => { setProfileOpen(false); onNavigate("settings"); }}><Settings size={15}/> Settings</button><button type="button" className="profile-popover-logout" onClick={onSignOut}><LogOut size={15}/> Sign out</button></div>}
+          {profileOpen && <div className="profile-popover"><div className="profile-popover-heading"><UserRound size={17}/><strong>Account</strong></div><p><span>Name</span><strong>{user?.full_name || "—"}</strong></p><p><span>Email</span><strong>{user?.email || "—"}</strong></p><p><span>Role</span><strong>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</strong></p>{user?.venue_name && <p><span>Assigned venue</span><strong>{user.venue_name}</strong></p>}<button type="button" onClick={() => { setProfileOpen(false); onNavigate("profile"); }}><UserRound size={15}/> View profile</button><button type="button" className="profile-popover-logout" onClick={() => { setProfileOpen(false); onSignOut(); }}><LogOut size={15}/> Sign out</button></div>}
         </div>
       </div>
     </aside>
