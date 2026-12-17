@@ -61,12 +61,16 @@ def _booking_availability_answer(
     ) and re.search(
         r"\b(?:golf|course|courses|venue|venues|club|clubs)\b", lowered
     ))
+    comparison_request = bool(re.search(
+        r"\b(?:cheapest|lowest(?: price)?|least expensive|most expensive|highest price|priciest)\b",
+        lowered,
+    ))
     mentions_search = bool(re.search(
         r"\b(?:booking|booked|availability|available|slot|tee[\s-]?time|reserve|courses?|venues?)\b",
         lowered,
-    ))
+    )) or comparison_request
     has_filter = bool(re.search(
-        r"\b(?:under|below|less than|up to|cheaper|in|at)\b|₹|rs\.?",
+        r"\b(?:under|below|less than|up to|cheaper|cheapest|lowest|priciest|most expensive|in|at)\b|₹|rs\.?",
         lowered,
     ))
     has_booking_context = bool(
@@ -219,8 +223,11 @@ def _booking_availability_answer(
         if slot and slot["available"] and (max_price is None or slot["price"] < max_price):
             available.append((candidate, slot))
 
-    # Sort by price, then rating and name for predictable, useful comparisons.
-    available.sort(key=lambda item: (item[1]["price"], -float(item[0].rating or 0), item[0].name.lower()))
+    # Sort by the comparison requested; otherwise show the lowest-priced matches first.
+    if re.search(r"\b(?:most expensive|highest price|priciest)\b", lowered):
+        available.sort(key=lambda item: (-item[1]["price"], -float(item[0].rating or 0), item[0].name.lower()))
+    else:
+        available.sort(key=lambda item: (item[1]["price"], -float(item[0].rating or 0), item[0].name.lower()))
 
     if available:
         filters = []
