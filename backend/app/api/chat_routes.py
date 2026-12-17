@@ -2,11 +2,14 @@ import logging
 import os
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from groq import APIConnectionError, APIStatusError, APITimeoutError
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
+from app.api.booking_routes import DemoVenue, available_slots
 from app.schemas.chat_schema import (
     WebsiteChatRequest, WebsiteChatResponse,
     WebsiteComparisonRequest, WebsiteComparisonResponse,
@@ -22,6 +25,55 @@ from app.services.conversation_memory import save_chat_exchange
 
 router = APIRouter(tags=["AI Assistant"])
 logger = logging.getLogger(__name__)
+
+
+def _booking_availability_answer(message: str, db: Session) -> str | None:
+    """Answer explicit demo-venue slot checks from the booking database."""
+    lowered = (message or "").lower()
+    if not re.search(r"\b(?:booking|booked|availability|available|slot|tee time|reserve)\b", lowered):
+        return None
+
+    venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
+    venue = next((item for item in venues if item.name.lower() in lowered), None)
+    if not venue:
+        return None
+
+    date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", message)
+    if not date_match:
+        return f"I found {venue.name} in the demo booking system. Which date would you like me to check? Please use YYYY-MM-DD."
+    try:
+        requested_date = date.fromisoformat(date_match.group(1))
+    except ValueError:
+        return "That date doesn't look valid. Please provide it as YYYY-MM-DD."
+
+    time_match = re.search(r"\b(0?\d|1[0-2]):([0-5]\d)\s*(AM|PM)\b", message, re.IGNORECASE)
+    if not time_match:
+        return f"I can check {venue.name} for {requested_date.isoformat()}. What time should I check?"
+    hour, minute, meridiem = int(time_match.group(1)), time_match.group(2), time_match.group(3).upper()
+    requested_time = f"{hour:02d}:{minute} {meridiem}"
+
+    if requested_date < date.today():
+        return f"{requested_date.isoformat()} is in the past, so I can't check or create a new booking for that date."
+
+    slots = available_slots(venue, requested_date, db)
+    selected = next((slot for slot in slots if slot["time"].upper() == requested_time), None)
+    if selected is None:
+        offered = ", ".join(slot["time"] for slot in slots) or "No slots are configured"
+        return (
+            f"{venue.name} has no slot listed at {requested_time} on {requested_date.isoformat()}. "
+            f"The configured times are: {offered}."
+        )
+    if selected["available"]:
+        return (
+            f"Yes — {venue.name} has an available slot at {selected['time']} on "
+            f"{requested_date.isoformat()}. The listed demo price is ₹{selected['price']:,}. "
+            "This is an availability check only; the slot is not reserved until a customer completes booking."
+        )
+    status_text = "disabled by the venue manager" if not selected["enabled"] else "already booked"
+    return (
+        f"No — {venue.name} at {selected['time']} on {requested_date.isoformat()} is "
+        f"{status_text}. Please choose another available time."
+    )
 
 # General chat has no live browsing or selected-website evidence. Route requests
 # for concrete local/current business facts to a source-backed workflow instead
@@ -40,9 +92,28 @@ UNVERIFIED_BUSINESS_FACTS_PATTERN = (
 @router.post("/chat/general")
 def general_chat_endpoint(
     request: WebsiteChatRequest,
+    authorization: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
-    """General assistant chat that does not require a selected website."""
+    """General assistant chat, with authoritative demo-booking availability lookup."""
+    booking_answer = _booking_availability_answer(request.message, db)
+    if booking_answer:
+        conversation_id = save_chat_exchange(
+            db=db,
+            conversation_id=request.conversation_id,
+            chat_type="general",
+            website_ids=[],
+            question=request.message,
+            answer=booking_answer,
+            sources=[],
+        )
+        return {
+            "conversation_id": conversation_id,
+            "answer": booking_answer,
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
     if re.search(UNVERIFIED_BUSINESS_FACTS_PATTERN, request.message or "", re.IGNORECASE):
         answer = (
             "I can help with general questions, but I can't verify current real-world "
