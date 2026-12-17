@@ -17,10 +17,12 @@ const managerItems = [
   { id: "manager-analytics", label: "Analytics", icon: Activity },
   { id: "manager-about", label: "About the venue", icon: Home },
   { id: "manager-calendar", label: "Calendar & availability", icon: CalendarDays },
+  { id: "manager-tours", label: "Tours", icon: Ticket },
 ];
 const customerItems = [
   { id: "booking", label: "Explore & Book", icon: Compass },
   { id: "my-bookings", label: "My Bookings", icon: Ticket },
+  { id: "tours", label: "Tours", icon: CalendarDays },
   { id: "profile", label: "My Profile", icon: UserRound },
 ];
 
