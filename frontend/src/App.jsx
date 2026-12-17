@@ -1266,6 +1266,7 @@ export default function App() {
   useEffect(() => { setWebsitePage(1); }, [category, search]);
 
   function navigate(next) {
+    if (next === "booking" && active === "booking") window.dispatchEvent(new CustomEvent("booking:navigate-home"));
     setActive(next); setSelected(null);
     window.history.pushState({}, "", pathForRoute(next, null));
     if (next === "add") setNotice("");
