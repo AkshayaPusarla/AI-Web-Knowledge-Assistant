@@ -1102,8 +1102,18 @@ export default function App() {
           images: values(images, "images"),
         };
       }));
-      setWebsites(enriched);
-      if (selected) setSelected(enriched.find((item) => item.id === selected.id) || null);
+      const managerSites = workspaceUser?.role === "venue_manager"
+        ? enriched.filter((site) => {
+            const venueName = String(workspaceUser.venue_name || "").trim().toLowerCase();
+            const managerSlug = String(workspaceUser.username || "").replace(/^manager_/, "").replaceAll("_", "-").toLowerCase();
+            const displayName = websiteDisplayName(site).trim().toLowerCase();
+            let pathSlug = "";
+            try { pathSlug = new URL(site.url).pathname.match(/^\\/demo-golf\\/([^/]+)/i)?.[1]?.toLowerCase() || ""; } catch {}
+            return (venueName && displayName === venueName) || (managerSlug && pathSlug === managerSlug);
+          })
+        : enriched;
+      setWebsites(managerSites);
+      if (selected) setSelected(managerSites.find((item) => item.id === selected.id) || null);
     } catch (err) {
       setError(`${err.message}. Make sure the FastAPI backend is running at http://127.0.0.1:8000.`);
     } finally { if (showLoading) setLoading(false); }
@@ -1135,13 +1145,17 @@ export default function App() {
       localStorage.setItem("venue-demo-token", data.token);
       localStorage.setItem("venue-demo-user", JSON.stringify(data.user));
       setWorkspaceUser(data.user);
+      setSelected(null);
+      setActive(data.user.role === "venue_manager" ? "websites" : data.user.role === "owner" ? "websites" : "booking");
+      const landingPath = data.user.role === "customer" ? "/booking" : "/websites";
+      window.history.replaceState({}, "", landingPath);
     } catch (error) { setLoginError(error.message); }
     finally { setLoginBusy(false); }
   }
 
   async function signOutWorkspace() {
     try { await fetch("/api/booking/logout", { method: "POST", headers: { Authorization: "Bearer " + localStorage.getItem("venue-demo-token") } }); } catch {}
-    localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); setWorkspaceUser(null);
+    localStorage.removeItem("venue-demo-token"); localStorage.removeItem("venue-demo-user"); setWorkspaceUser(null); setActive("websites"); setSelected(null); window.history.replaceState({}, "", "/");
   }
 
   function toggleWebsiteCompare(site) {
@@ -1267,6 +1281,8 @@ export default function App() {
   useEffect(() => { setWebsitePage(1); }, [category, search]);
 
   function navigate(next) {
+    if (workspaceUser?.role === "venue_manager" && !["websites", "booking", "profile"].includes(next)) return;
+    if (workspaceUser?.role === "customer" && !["booking", "profile"].includes(next)) return;
     if (next === "booking" && active === "booking") window.dispatchEvent(new CustomEvent("booking:navigate-home"));
     setActive(next); setSelected(null);
     window.history.pushState({}, "", pathForRoute(next, null));
@@ -1345,10 +1361,10 @@ export default function App() {
   </section></div>
 
   return <div className="app-shell">
-    <Sidebar active={active} onNavigate={navigate} user={workspaceUser} onSignOut={signOutWorkspace}/>
+    <Sidebar active={active} onNavigate={navigate} user={workspaceUser} onSignOut={signOutWorkspace} assignedWebsiteName={websites[0] ? websiteDisplayName(websites[0]) : workspaceUser?.venue_name}/>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "booking" ? "Venue Booking" : active === "settings" ? "Settings" : active === "profile" ? "Profile" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions"><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button> </div></header>
-      {active === "booking" ? <BookingPlatform onLogout={signOutWorkspace}/> : selected ? <WebsiteDetails site={selected} onBack={() => navigate("websites")} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
+      <header className="topbar"><div className="breadcrumbs"><span>{workspaceUser?.role === "venue_manager" ? "Venue Workspace" : workspaceUser?.role === "customer" ? "Customer" : "Owner Workspace"}</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "booking" ? (workspaceUser?.role === "venue_manager" ? "Venue Operations" : workspaceUser?.role === "owner" ? "Venue Operations" : "Explore & Book") : active === "settings" ? "Settings" : active === "profile" ? "Profile" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions">{workspaceUser?.role === "owner" && <><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button></>}</div></header>
+      {active === "booking" ? <BookingPlatform onLogout={signOutWorkspace}/> : active === "profile" ? <WorkspaceProfile user={workspaceUser} onSignOut={signOutWorkspace}/> : selected ? <WebsiteDetails site={selected} onBack={() => navigate("websites")} onRefresh={() => refreshWebsite(selected.id)} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div></div>
         <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
             <button type="button" className={`other-category-trigger ${otherCategoriesOpen ? "open" : ""}`} aria-haspopup="menu" aria-expanded={otherCategoriesOpen} onClick={() => setOtherCategoriesOpen((open) => !open)}>
