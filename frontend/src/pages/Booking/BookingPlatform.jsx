@@ -1,4 +1,5 @@
 import "./booking-platform.css";
+import { CustomerTours, ManagerTours } from "./ToursWorkspace";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, MapPin, Star, Search, Scale, Bot, UserRound, LayoutDashboard, Ticket, LogOut, ChevronRight, Clock3, Users, Sparkles, X, CheckCircle2, Building2 } from "lucide-react";
 
@@ -25,7 +26,7 @@ async function request(path, options = {}) {
   return data;
 }
 
-export default function App({ onLogout }) {
+export default function App({ onLogout, activeSection }) {
   const [user, setUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem("venue-demo-user") || "null"); } catch { return null; }
   });
@@ -37,7 +38,7 @@ export default function App({ onLogout }) {
     const parts = window.location.pathname.split("/").filter(Boolean);
     if (parts[0] !== "booking") return { page: "discover", venueId: null };
     if (parts[1] === "venues" && parts[2]) return { page: "venue", venueId: parts[2] };
-    const routePages = { bookings: "tickets", dashboard: "dashboard", profile: "profile", login: "login" };
+    const routePages = { bookings: "tickets", tours: "tours", dashboard: "dashboard", profile: "profile", login: "login" };
     return { page: routePages[parts[1]] || "discover", venueId: null };
   })();
   const [page, setPageState] = useState(initialBookingRoute.page);
@@ -52,6 +53,7 @@ export default function App({ onLogout }) {
       tickets: "/booking/bookings",
       dashboard: "/booking/dashboard",
       profile: "/booking/profile",
+      tours: "/booking/tours",
       login: "/booking/login",
     })[nextPage] || "/booking";
   }
@@ -129,6 +131,12 @@ export default function App({ onLogout }) {
 
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
   useEffect(() => {
+    if (activeSection === "tours") setPageState("tours");
+    else if (activeSection === "my-bookings") setPageState("tickets");
+    else if (activeSection === "booking" && user?.role === "customer") setPageState("discover");
+    else if (activeSection === "manager-tours") setPageState("dashboard");
+  }, [activeSection, user?.role]);
+  useEffect(() => {
     if ((user?.role === "venue_manager" || user?.role === "owner") && page === "discover") {
       setPageState("dashboard");
       if (window.location.pathname === "/booking") window.history.replaceState({ booking: true }, "", "/booking/dashboard");
@@ -152,7 +160,7 @@ export default function App({ onLogout }) {
   useEffect(() => {
     function navigateBookingPage(event) {
       const nextPage = event.detail?.page;
-      if (nextPage === "tickets" || nextPage === "discover") {
+      if (nextPage === "tickets" || nextPage === "discover" || nextPage === "tours") {
         setSelectedVenue(null);
         setSelectedSlot("");
         setPageState(nextPage);
@@ -284,6 +292,8 @@ export default function App({ onLogout }) {
       <div className="booking-subnav-title"><Building2 size={17}/><span>Explore Experiences</span></div>
       <div className="booking-subnav-links">
         <button className={page === "discover" || page === "venue" ? "active" : ""} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
+        <button className={page === "tours" ? "active" : ""} onClick={() => setPage("tours")}>Tours</button>
+        <button className={page === "tickets" ? "active" : ""} onClick={() => setPage("tickets")}>My bookings</button>
       </div>
       <span className="booking-subnav-context">Customer experience</span>
     </nav>}
@@ -307,15 +317,17 @@ export default function App({ onLogout }) {
         else { setSelectedVenue(null); setPage("discover"); }
       }}>← Back to explore</button><button className="button button-outline" onClick={() => setPage(user?.role === "customer" ? "tickets" : "discover")}>{user?.role === "customer" ? "My bookings" : "Explore all venues"} <ChevronRight size={15}/></button></div>
       <div className={"detail-banner " + selectedVenue.category}><span>{selectedVenue.category === "golf" ? "⛳ GOLF CLUB" : "🍽 RESTAURANT"}</span><h1>{selectedVenue.name}</h1><p><MapPin size={15}/>{selectedVenue.city}, {selectedVenue.region} <span>•</span> <Star size={15} fill="currentColor"/>{selectedVenue.rating.toFixed(1)}</p></div>
-      <div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>Everything you need to plan your visit.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div><div className="venue-help-panel"><b>What can I do here?</b><p>Explore the venue details, check available dates and times, and return to Explore venues whenever you want to compare other places.</p><button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Browse other venues <ChevronRight size={14}/></button></div></section>
+      <div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>Everything you need to plan your visit.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div><div className="venue-help-panel"><b>What can I do here?</b><p>Explore the venue details, check available dates and times, and return to Explore venues whenever you want to compare other places.</p><button className="text-button" onClick={() => { setAssistantVenue(String(selectedVenue.id)); setAssistantReply("Hi! I’m Cookie. I can help you understand " + selectedVenue.name + ", its facilities and available booking times."); setAssistantOpen(true); }}>Ask Cookie about this venue <ChevronRight size={14}/></button><button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Browse other venues <ChevronRight size={14}/></button></div></section>
       {user?.role === "customer" ? <section className="booking-card"><span className="eyebrow">RESERVE YOUR SLOT</span><label>Date<input type="date" min={today} value={bookingDate} onChange={e => loadSlots(e.target.value)}/></label><label>{selectedVenue.category === "golf" ? "Players" : "Guests"}<select value={partySize} onChange={e => setPartySize(e.target.value)}>{[1,2,3,4,5,6,8,10,12].map(n => <option key={n} value={n}>{n}</option>)}</select></label><div className="slot-list"><b>Available times</b>{slots.map(s => <button key={s.time} disabled={!s.available} className={selectedSlot === s.time ? "slot selected" : "slot"} onClick={() => setSelectedSlot(s.time)}><span>{s.time}</span><b>{money(s.price)}</b><small>{s.available ? "Available" : "Booked"}</small></button>)}</div><button className="button button-dark full" disabled={!selectedSlot} onClick={bookNow}>Confirm booking <ChevronRight size={17}/></button><small className="muted">Demo booking only. No payment is collected.</small></section> :
       <section className="booking-card booking-access-card"><span className="eyebrow">BOOKING ACCESS</span><h3>{user ? "Customer account required" : "Sign in to make a booking"}</h3><p>{user ? "You are signed in as a " + user.role.replace("_", " ") + ". Venue managers and platform owners can explore venues, but only customer accounts can place reservations." : "You can explore this venue and check its details. Sign in with a customer account when you're ready to reserve a slot."}</p>{!user && <button className="button button-dark full" onClick={() => setPage("login")}>Sign in to book <ChevronRight size={16}/></button>}{user && <button className="button button-outline full" onClick={() => setPage("dashboard")}>Go to my dashboard <ChevronRight size={16}/></button>}<button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Continue exploring venues</button></section>}</div></main>}
+
+    {page === "tours" && <CustomerTours user={user} venues={venues}/>}
 
     {page === "tickets" && <main className="content-section"><div className="section-head"><div><span className="eyebrow">YOUR PLANS</span><h2>My bookings</h2><p>All your confirmed reservations in one place.</p></div></div>{bookings.length ? <div className="ticket-list">{bookings.map(b => <TicketCard key={b.id} booking={b} onCancel={cancelBooking}/>)}</div> : <div className="empty"><Ticket size={30}/><h3>No bookings yet</h3><p>Your confirmed golf and dining reservations will appear here.</p><button className="button button-dark" onClick={() => setPage("discover")}>Explore venues</button></div>}</main>}
 
     {page === "profile" && user && <main className="content-section"><span className="eyebrow">YOUR ACCOUNT</span><h2>Profile details</h2><div className="profile-card"><div className="profile-avatar">{user.full_name.slice(0,1)}</div><div><h3>{user.full_name}</h3><p>{user.email}</p><span className="role-chip">Customer account</span></div><div className="profile-stats"><b>{bookings.length}</b><small>Total bookings</small></div></div></main>}
 
-    {page === "dashboard" && user && (user.role === "venue_manager" ? <ManagerVenueWorkspace user={user} bookings={managerBookings} venues={venues}/> : <Dashboard user={user} bookings={managerBookings} venues={venues}/>)}
+    {page === "dashboard" && user && (user.role === "venue_manager" ? <ManagerVenueWorkspace user={user} bookings={managerBookings} venues={venues} onOpenAssistant={() => { setAssistantVenue(String(user.venue_id)); setAssistantReply("Hi! I’m Cookie, your venue assistant. Ask me about your venue’s bookings, performance or availability."); setAssistantOpen(true); }}/> : <Dashboard user={user} bookings={managerBookings} venues={venues}/>)}
 
     {compare.length > 0 && <button className="booking-compare-floating" onClick={() => setCompareOpen(true)}><Scale size={17}/> Compare selected ({compare.length})</button>}
 
@@ -340,7 +352,7 @@ export default function App({ onLogout }) {
       <div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div>
     </form></aside>}
 
-    {user?.role !== "venue_manager" && <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>}
+    {user && <button className="assistant-fab" onClick={() => { if (user.role === "venue_manager" && user.venue_id) setAssistantVenue(String(user.venue_id)); else if (page === "venue" && selectedVenue) setAssistantVenue(String(selectedVenue.id)); setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask Cookie</span></button>}
   </div>;
 }
 
@@ -348,13 +360,13 @@ function TicketCard({ booking, onCancel }) {
   return <article className="ticket-card"><div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">CONFIRMED RESERVATION</span><h3>{booking.venue_name}</h3><p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p><small>Confirmation: {booking.confirmation_code}</small></div><div className="ticket-price"><b>{money(booking.amount)}</b><span>{booking.status}</span>{onCancel && booking.status === "confirmed" && booking.booking_date >= today && <button className="text-button" onClick={() => onCancel(booking)}>Cancel booking</button>}</div></article>;
 }
 
-function ManagerVenueWorkspace({ user, bookings, venues }) {
+function ManagerVenueWorkspace({ user, bookings, venues, onOpenAssistant }) {
   const sectionFromUrl = new URLSearchParams(window.location.search).get("section");
-  const [activeTab, setActiveTab] = useState(["bookings", "analytics", "about", "calendar"].includes(sectionFromUrl) ? sectionFromUrl : "bookings");
+  const [activeTab, setActiveTab] = useState(["bookings", "analytics", "about", "calendar", "tours"].includes(sectionFromUrl) ? sectionFromUrl : "bookings");
   useEffect(() => {
     function selectSection(event) {
       const section = event.detail?.section;
-      if (["bookings", "analytics", "about", "calendar"].includes(section)) setActiveTab(section);
+      if (["bookings", "analytics", "about", "calendar", "tours"].includes(section)) setActiveTab(section);
     }
     window.addEventListener("booking:navigate-section", selectSection);
     return () => window.removeEventListener("booking:navigate-section", selectSection);
@@ -410,7 +422,7 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
 
   const tabs = [
     ["bookings", "Bookings"], ["analytics", "Analytics"],
-    ["about", "About the venue"], ["calendar", "Calendar & availability"]
+    ["about", "About the venue"], ["calendar", "Calendar & availability"], ["tours", "Tours"]
   ];
 
   return <main className="content-section manager-venue-workspace">
@@ -419,7 +431,7 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
         <h1>{venue?.name || user.venue_name || "Your assigned venue"}</h1>
         <p>{venue ? venue.city + ", " + venue.region + " · " + (venue.category === "golf" ? "Golf course" : "Restaurant") : "Manage your venue's bookings, performance and availability."}</p>
       </div>
-      <span className="manager-role-label">Venue manager</span>
+      <div className="manager-header-actions"><span className="manager-role-label">Venue manager</span><button className="button button-outline" onClick={onOpenAssistant}><Bot size={15}/> Ask Cookie</button></div>
     </header>
 
     {activeTab === "bookings" && <section className="manager-venue-section">
@@ -463,6 +475,8 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
         <dl><div><dt>Location</dt><dd>{venue.city}, {venue.region}</dd></div><div><dt>Category</dt><dd>{venue.category === "golf" ? "Golf" : "Restaurant"}</dd></div><div><dt>Customer rating</dt><dd>★ {Number(venue.rating || 0).toFixed(1)}</dd></div><div><dt>Starting price</dt><dd>{money(venue.price_from)}</dd></div></dl>
       </div> : <div className="empty"><Building2/><h3>Venue information unavailable</h3><p>We couldn't load the details for this manager account.</p></div>}
     </section>}
+
+    {activeTab === "tours" && <ManagerTours user={user} venue={venue}/>}
 
     {activeTab === "calendar" && <section className="manager-venue-section">
       <div className="section-head"><div><span className="eyebrow">SCHEDULE MANAGEMENT</span><h2>Calendar & availability</h2><p>Update the slots and prices customers can book for your venue.</p></div></div>
