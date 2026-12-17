@@ -50,10 +50,16 @@ export const api = {
   getConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`),
   deleteConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),
   clearConversations: () => request("/chat/conversations/", { method: "DELETE" }),
-  generalChat: (message, history = [], conversation_id = null) => request("/chat/general", {
-    method: "POST",
-    body: JSON.stringify({ message, history, conversation_id }),
-  }),
+  generalChat: (message, history = [], conversation_id = null) => {
+    let bookingUser = null;
+    try { bookingUser = JSON.parse(localStorage.getItem("venue-demo-user") || "null"); } catch { bookingUser = null; }
+    const token = localStorage.getItem("venue-demo-token");
+    return request("/chat/general", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify({ message, history, conversation_id, booking_user_id: bookingUser?.id || null }),
+    });
+  },
   chatWebsite: (id, message, history = [], conversation_id = null) => request(`/websites/${id}/chat`, {
     method: "POST",
     body: JSON.stringify({ message, history, conversation_id }),
