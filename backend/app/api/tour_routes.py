@@ -217,7 +217,8 @@ def manager_tours(user_id: int, authorization: Optional[str] = Header(default=No
     user = _manager(db, user_id, authorization)
     _seed_tours(db)
     return [_tour_dict(item, db) for item in db.query(DemoTour).filter(
-        DemoTour.venue_id == user.venue_id
+        DemoTour.venue_id == user.venue_id,
+        DemoTour.active.is_(True),
     ).order_by(DemoTour.created_at.desc()).all()]
 
 
