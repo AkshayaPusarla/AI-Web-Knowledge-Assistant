@@ -2942,3 +2942,19 @@ body{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!imp
 .profile-feature-row>span{font-size:9px;font-weight:750;color:#176b58;background:#edf5ef;border-radius:20px;padding:5px 8px;white-space:nowrap}
 .profile-signout{margin-top:18px}
 @media(max-width:700px){.profile-page-grid{grid-template-columns:1fr}.profile-page-hero{align-items:flex-start;flex-wrap:wrap}.profile-page-card dl>div{align-items:flex-start;flex-direction:column}.profile-page-card dd{text-align:left}}
+
+
+/* Keep the workspace sidebar visually consistent with the dark website cards. */
+:root { --sidebar: #172c37 !important; }
+.sidebar { background: #172c37 !important; }
+.sidebar .nav-item.active {
+  background: #258b8c !important;
+  color: #ffffff !important;
+}
+.sidebar .nav-item:hover:not(.active) {
+  background: #203b47 !important;
+  color: #ffffff !important;
+}
+.sidebar .brand-mark {
+  background: linear-gradient(145deg,#36b9ad,#176d72) !important;
+}
