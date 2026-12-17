@@ -10,7 +10,7 @@ const items = [
   { id: "analytics", label: "Analytics", icon: Activity },
 ];
 
-export default function Sidebar({ active, onNavigate }) {
+export default function Sidebar({ active, onNavigate, user, onSignOut }) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -27,7 +27,7 @@ export default function Sidebar({ active, onNavigate }) {
       <div className="sidebar-bottom">
         <button className="nav-item" onClick={() => onNavigate("settings")}><Settings size={18}/><span>Settings</span></button>
         <button className="nav-item" onClick={() => onNavigate("help")}><HelpCircle size={18}/><span>Help & Support</span></button>
-        <div className="profile"><div className="avatar">A</div><div><strong>Workspace</strong><span>Local environment</span></div><SlidersHorizontal size={16}/></div>
+        <div className="profile profile-account"><div className="avatar">{user?.full_name?.slice(0,1)?.toUpperCase() || "U"}</div><div className="profile-account-details"><strong>{user?.full_name || "Workspace user"}</strong><span>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</span><small>{user?.email || "Signed-in account"}</small>{user?.venue_name && <small className="profile-venue-name">{user.venue_name}</small>}</div><button className="profile-settings" title="Open settings" onClick={() => onNavigate("settings")}><SlidersHorizontal size={16}/></button><button className="profile-signout" title="Sign out" onClick={onSignOut}>↗</button></div>
       </div>
     </aside>
   );
