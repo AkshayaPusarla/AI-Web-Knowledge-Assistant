@@ -359,7 +359,7 @@ export default function App({ onLogout, activeSection }) {
 
     {page === "profile" && user && <main className="content-section"><span className="eyebrow">YOUR ACCOUNT</span><h2>Profile details</h2><div className="profile-card"><div className="profile-avatar">{user.full_name.slice(0,1)}</div><div><h3>{user.full_name}</h3><p>{user.email}</p><span className="role-chip">Customer account</span></div><div className="profile-stats"><b>{bookings.length}</b><small>Total bookings</small></div></div></main>}
 
-    {page === "dashboard" && user && (user.role === "venue_manager" ? <ManagerVenueWorkspace user={user} bookings={managerBookings} venues={venues} onOpenAssistant={() => { setAssistantVenue(String(user.venue_id)); setAssistantReply("Hi! I’m Cookie, your venue assistant. Ask me about your venue’s bookings, performance or availability."); setAssistantOpen(true); }}/> : <Dashboard user={user} bookings={managerBookings} venues={venues}/>)}
+    {page === "dashboard" && user && (user.role === "venue_manager" ? <ManagerVenueWorkspace user={user} bookings={managerBookings} venues={venues} onOpenAssistant={() => { setAssistantVenue(String(user.venue_id)); setAssistantReply("Hi! I’m Cookie, your venue assistant. Ask me about your venue’s bookings, performance or availability."); setAssistantHistory([]); setAssistantConversationId(null); setAssistantSources([]); setAssistantOpen(true); }}/> : <Dashboard user={user} bookings={managerBookings} venues={venues}/>)}
 
     {compare.length > 0 && <button className="booking-compare-floating" onClick={() => setCompareOpen(true)}><Scale size={17}/> Compare selected ({compare.length})</button>}
 
