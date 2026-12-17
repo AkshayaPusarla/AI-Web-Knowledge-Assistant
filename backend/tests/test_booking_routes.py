@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database.database import Base
+from app.api.chat_routes import _booking_availability_answer
 from app.api.booking_routes import (
     AssistantRequest,
     BookingRequest,
@@ -114,6 +115,33 @@ class BookingPlatformRouteTests(unittest.TestCase):
         availability = get_availability(self.venue.id, self.visit_date, self.db)
         slot = next(item for item in availability["slots"] if item["time"] == "06:30 AM")
         self.assertTrue(slot["available"])
+
+    def test_cookie_general_chat_reads_booking_status_and_cancelled_slot_reopens(self):
+        message = (
+            f"Is there booking for {self.venue.name} on "
+            f"{self.visit_date.isoformat()} at 06:30 AM"
+        )
+        self.assertIn("available slot", _booking_availability_answer(message, self.db))
+
+        booking = create_booking(
+            BookingRequest(
+                user_id=self.customer.id,
+                venue_id=self.venue.id,
+                booking_date=self.visit_date,
+                slot="06:30 AM",
+                party_size=2,
+            ),
+            self.tokens[self.customer.id],
+            self.db,
+        )
+        booked_answer = _booking_availability_answer(message, self.db)
+        self.assertIn("already booked", booked_answer)
+
+        cancel_booking(
+            booking["id"], self.customer.id, self.tokens[self.customer.id], self.db
+        )
+        cancelled_answer = _booking_availability_answer(message, self.db)
+        self.assertIn("available slot", cancelled_answer)
 
     def test_manager_analytics_only_counts_assigned_venue(self):
         create_booking(
