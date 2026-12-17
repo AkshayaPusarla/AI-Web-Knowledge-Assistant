@@ -228,3 +228,9 @@
 .booking-platform-root .peak-slot-list b{font-size:11px;color:#203b30}
 .booking-platform-root .venue-card-clickable:hover .venue-title h3{color:#203b30!important}
 @media(max-width:800px){.booking-platform-root .category-analytics-layout{grid-template-columns:1fr}.booking-platform-root .category-insights-grid{grid-template-columns:1fr}}
+
+
+.booking-platform-root .category-back-link{display:block;border:0;background:transparent;color:#176b58;font-size:11px;font-weight:750;padding:0;margin:0 0 12px}
+.booking-platform-root .category-venue-row{width:100%;text-align:left;background:transparent;border:0;cursor:pointer}
+.booking-platform-root .category-venue-row:hover{background:#f4f8f4}
+.booking-platform-root .category-venue-row>span{font-size:10px;color:#176b58;font-weight:750;white-space:nowrap}
