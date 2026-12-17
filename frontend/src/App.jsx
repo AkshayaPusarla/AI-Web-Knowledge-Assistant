@@ -1306,11 +1306,12 @@ export default function App() {
   function navigate(next) {
     if (workspaceUser?.role === "venue_manager" && !["websites", "booking", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar", "profile"].includes(next)) return;
     if (workspaceUser?.role === "customer" && !["booking", "my-bookings", "profile"].includes(next)) return;
-    if (next === "booking" && active === "booking") window.dispatchEvent(new CustomEvent("booking:navigate-home"));
+    if (next === "booking") window.dispatchEvent(new CustomEvent("booking:navigate-home"));
     setActive(next); setSelected(null);
     window.history.pushState({}, "", pathForRoute(next, null));
     const managerSection = { "manager-bookings": "bookings", "manager-analytics": "analytics", "manager-about": "about", "manager-calendar": "calendar" }[next];
     if (managerSection) window.dispatchEvent(new CustomEvent("booking:navigate-section", { detail: { section: managerSection } }));
+    if (next === "my-bookings") window.dispatchEvent(new CustomEvent("booking:navigate-page", { detail: { page: "tickets" } }));
     if (next === "add") setNotice("");
   }
   function openSite(site) {
