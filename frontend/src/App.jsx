@@ -1041,6 +1041,9 @@ export default function App() {
   const [demoAccounts, setDemoAccounts] = useState([]);
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
+  const [loginRole, setLoginRole] = useState("customer");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [compareWebsiteIds, setCompareWebsiteIds] = useState([]);
   const [websiteCompareOpen, setWebsiteCompareOpen] = useState(false);
 
@@ -1102,12 +1105,18 @@ export default function App() {
     }
   }, []);
 
-  async function signInToWorkspace(username) {
+  async function signInToWorkspace(event) {
+    event.preventDefault();
     setLoginBusy(true); setLoginError("");
     try {
-      const response = await fetch("/api/booking/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password: "demo123" }) });
+      const response = await fetch("/api/booking/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }) });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || "Sign in failed. Please try again.");
+      if (!response.ok) throw new Error(data.detail || "Sign in failed. Check your username and password.");
+      const expectedRole = loginRole === "manager" ? "venue_manager" : loginRole;
+      if (data.user?.role !== expectedRole) {
+        try { await fetch("/api/booking/logout", { method: "POST", headers: { Authorization: "Bearer " + data.token } }); } catch {}
+        throw new Error("This account does not belong to the selected login type. Choose the correct tab and try again.");
+      }
       localStorage.setItem("venue-demo-token", data.token);
       localStorage.setItem("venue-demo-user", JSON.stringify(data.user));
       setWorkspaceUser(data.user);
@@ -1297,7 +1306,27 @@ export default function App() {
     }
   }
 
-  if (!workspaceUser) return <div className="workspace-entry-login"><section className="workspace-entry-card"><div className="workspace-entry-brand"><span>V</span><div><strong>VenueInsight AI</strong><small>Web Knowledge Assistant</small></div></div><span className="eyebrow">SECURE WORKSPACE ACCESS</span><h1>Welcome to your workspace</h1><p>Sign in to access your websites, AI assistant, venue booking and dashboards. Choose a demo role to continue.</p><div className="workspace-login-group"><div className="workspace-login-group-heading"><span className="workspace-login-icon">👥</span><div><strong>Customer & Venue Team</strong><small>Choose a customer account to book, or a manager account to manage a venue.</small></div></div><div className="workspace-login-options">{demoAccounts.filter((account) => account.role === "customer" || account.role === "venue_manager").map((account) => <button key={account.username} disabled={loginBusy} onClick={() => signInToWorkspace(account.username)}><span className="workspace-login-account"><strong>{account.label}</strong><small>{account.role === "customer" ? "Customer · Browse and book venues" : "Venue manager · " + (account.venue_name || account.label.replace(/ Manager$/,""))}</small><small className="workspace-login-credentials">Username: {account.username} · Password: demo123</small></span><b>Sign in →</b></button>)}</div></div><div className="workspace-login-group owner-login-group"><div className="workspace-login-group-heading"><span className="workspace-login-icon">▦</span><div><strong>Platform Owner</strong><small>Access platform-wide analytics and all venue operations.</small></div></div><div className="workspace-login-options">{demoAccounts.filter((account) => account.role === "owner").map((account) => <button key={account.username} disabled={loginBusy} onClick={() => signInToWorkspace(account.username)}><span className="workspace-login-account"><strong>{account.label}</strong><small>Owner · All venues and platform analytics</small><small className="workspace-login-credentials">Username: {account.username} · Password: demo123</small></span><b>Sign in →</b></button>)}</div></div>{loginBusy && <p className="workspace-login-error">Signing in…</p>}{loginError && <p className="workspace-login-error">{loginError}</p>}</section></div>;
+  if (!workspaceUser) return <div className="workspace-entry-login"><section className="workspace-entry-card">
+    <div className="workspace-entry-brand"><span>V</span><div><strong>VenueInsight AI</strong><small>Web Knowledge Assistant</small></div></div>
+    <span className="eyebrow">SECURE WORKSPACE ACCESS</span>
+    <h1>Welcome to your workspace</h1>
+    <p>Choose your account type, then sign in with your own credentials.</p>
+    <div className="workspace-role-tabs" role="tablist" aria-label="Account type">
+      <button type="button" role="tab" aria-selected={loginRole === "customer"} className={loginRole === "customer" ? "active" : ""} onClick={() => { setLoginRole("customer"); setLoginError(""); }}>Customer</button>
+      <button type="button" role="tab" aria-selected={loginRole === "manager"} className={loginRole === "manager" ? "active" : ""} onClick={() => { setLoginRole("manager"); setLoginError(""); }}>Venue Manager</button>
+      <button type="button" role="tab" aria-selected={loginRole === "owner"} className={loginRole === "owner" ? "active" : ""} onClick={() => { setLoginRole("owner"); setLoginError(""); }}>Owner</button>
+    </div>
+    <form className="workspace-login-form" onSubmit={signInToWorkspace}>
+      <label htmlFor="workspace-login-username">Username</label>
+      <input id="workspace-login-username" autoComplete="username" value={loginUsername} onChange={(event) => setLoginUsername(event.target.value)} placeholder={loginRole === "customer" ? "Enter your customer username" : loginRole === "manager" ? "Enter your manager username" : "Enter owner username"} required/>
+      <label htmlFor="workspace-login-password">Password</label>
+      <input id="workspace-login-password" type="password" autoComplete="current-password" value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} placeholder="Enter your password" required/>
+      <p className="workspace-login-hint">{loginRole === "customer" ? "Customer demo: customer / demo123" : loginRole === "manager" ? "Use your assigned manager username and password." : "Owner demo: owner / demo123"}</p>
+      <button className="workspace-login-submit" type="submit" disabled={loginBusy}>{loginBusy ? "Signing in…" : "Sign in to VenueInsight AI"} <span>→</span></button>
+    </form>
+    {loginError && <p className="workspace-login-error" role="alert">{loginError}</p>}
+    <div className="workspace-login-security">Your account type controls which workspace features you can access.</div>
+  </section></div>
 
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate} user={workspaceUser} onSignOut={signOutWorkspace}/>
