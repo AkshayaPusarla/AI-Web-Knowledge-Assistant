@@ -190,6 +190,35 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.assertIn("₹1,800", answer)
         self.assertNotIn("₹2,400", answer)
 
+    def test_cookie_cheapest_followup_sorts_matching_courses_by_price(self):
+        low = self.db.query(DemoVenue).filter_by(slug="sunrise-links").one()
+        high = self.db.query(DemoVenue).filter_by(slug="eagle-ridge").one()
+        self.db.add_all([
+            DemoVenueSchedule(
+                venue_id=low.id, schedule_date=self.visit_date,
+                slot="06:30 AM", price=1700, enabled=True,
+            ),
+            DemoVenueSchedule(
+                venue_id=high.id, schedule_date=self.visit_date,
+                slot="06:30 AM", price=2900, enabled=True,
+            ),
+        ])
+        self.db.commit()
+        history = [{
+            "role": "user",
+            "content": (
+                f"Is there booking for {self.venue.name} on "
+                f"{self.visit_date.isoformat()} at 06:30 AM"
+            ),
+        }, {
+            "role": "user",
+            "content": "Any other golf courses at that time slot",
+        }]
+        answer = _booking_availability_answer("Which one is cheapest?", self.db, history)
+        self.assertLess(answer.index("Sunrise Links Club"), answer.index("Eagle Ridge Golf"))
+        self.assertIn("₹1,700", answer)
+        self.assertIn("₹2,900", answer)
+
     def test_cookie_city_followup_understands_hyd_and_filters_city(self):
         history = [{
             "role": "user",
