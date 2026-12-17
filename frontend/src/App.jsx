@@ -431,7 +431,7 @@ function ProductTour({ step, onNext, onPrevious, onClose }) {
   const Icon = item.icon;
   return <div className="tour-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
     <section className="tour-dialog" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      <div className="tour-topline"><span>VENUEINSIGHT AI · PRODUCT TOUR</span><button className="icon-button" onClick={onClose} aria-label="Close tour"><X size={17}/></button></div>
+      <div className="tour-topline"><span>VENU VIA · PRODUCT TOUR</span><button className="icon-button" onClick={onClose} aria-label="Close tour"><X size={17}/></button></div>
       <div className="tour-progress">{tourSteps.map((_, index) => <span key={index} className={index <= step ? "active" : ""}/>)}</div>
       <div className="tour-icon"><Icon size={25}/></div>
       <span className="eyebrow">STEP {step + 1} OF {tourSteps.length}</span>
@@ -1304,7 +1304,7 @@ export default function App() {
   }
 
   if (!workspaceUser) return <div className="workspace-entry-login"><section className="workspace-entry-card">
-    <div className="workspace-entry-brand"><span>V</span><div><strong>VenueInsight AI</strong><small>Web Knowledge Assistant</small></div></div>
+    <div className="workspace-entry-brand"><span>V</span><div><strong>Venuvia</strong><small>Experiences, bookings & insights</small></div></div>
     <span className="eyebrow">SECURE WORKSPACE ACCESS</span>
     <h1>Welcome to your workspace</h1>
     <p>Choose your account type, then sign in with your own credentials.</p>
@@ -1319,7 +1319,7 @@ export default function App() {
       <label htmlFor="workspace-login-password">Password</label>
       <input id="workspace-login-password" type="password" autoComplete="current-password" value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} placeholder="Enter your password" required/>
       <p className="workspace-login-hint">Demo password for testing: <strong>demo123</strong></p>
-      <button className="workspace-login-submit" type="submit" disabled={loginBusy}>{loginBusy ? "Signing in…" : "Sign in to VenueInsight AI"} <span>→</span></button>
+      <button className="workspace-login-submit" type="submit" disabled={loginBusy}>{loginBusy ? "Signing in…" : "Sign in to Venuvia"} <span>→</span></button>
     </form>
     {loginError && <p className="workspace-login-error" role="alert">{loginError}</p>}
     <div className="workspace-login-demo-users"><strong>Demo usernames for testing</strong><p><span>Customer:</span> customer</p><p><span>Venue managers:</span> manager_fairway · manager_green · manager_blue · manager_royal · manager_eagle · manager_sunrise · manager_birdie · manager_pinecrest · manager_olive · manager_coastal · manager_terrace · manager_spice</p><p><span>Owner:</span> owner</p></div><div className="workspace-login-security">Your selected account type controls which workspace features you can access.</div>
