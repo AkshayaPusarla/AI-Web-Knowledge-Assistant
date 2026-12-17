@@ -1124,7 +1124,7 @@ export default function App() {
             const displayName = websiteDisplayName(site).trim().toLowerCase();
             let pathSlug = "";
             try { pathSlug = new URL(site.url).pathname.match(/^\\/demo-golf\\/([^/]+)/i)?.[1]?.toLowerCase() || ""; } catch {}
-            return (venueName && displayName === venueName) || (managerSlug && pathSlug === managerSlug);
+            return (venueName && (displayName === venueName || displayName.startsWith(venueName))) || (managerSlug && pathSlug.startsWith(managerSlug));
           })
         : enriched;
       setWebsites(managerSites);
