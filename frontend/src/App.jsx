@@ -1006,6 +1006,7 @@ function SettingsPage({ websites, onDeleted, onNavigate }) {
 }
 function routeFromPath(pathname) {
   const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] === "booking") return { active: "booking" };
   if (parts[0] === "websites" && parts[1] === "add") return { active: "add" };
   if (parts[0] === "websites" && parts[1]) return { active: "websites", websiteId: parts[1] };
   const map = { "": "websites", websites: "websites", dashboard: "websites", categories: "categories", chat: "assistant", assistant: "assistant", jobs: "jobs", analytics: "analytics", settings: "settings", help: "help" };
@@ -1013,7 +1014,7 @@ function routeFromPath(pathname) {
 }
 function pathForRoute(active, site) {
   if (site && site.id != null) return "/websites/" + site.id;
-  return ({ websites: "/websites", add: "/websites/add", categories: "/categories", assistant: "/chat", jobs: "/jobs", analytics: "/analytics", settings: "/settings", help: "/help" })[active] || "/websites";
+  return ({ websites: "/websites", add: "/websites/add", categories: "/categories", assistant: "/chat", jobs: "/jobs", analytics: "/analytics", settings: "/settings", help: "/help", booking: "/booking" })[active] || "/websites";
 }
 export default function App() {
   const [initialRoute] = useState(() => routeFromPath(window.location.pathname));
