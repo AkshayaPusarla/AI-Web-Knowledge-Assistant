@@ -150,6 +150,19 @@ export default function App({ onLogout }) {
 
 
   useEffect(() => {
+    function navigateBookingPage(event) {
+      const nextPage = event.detail?.page;
+      if (nextPage === "tickets" || nextPage === "discover") {
+        setSelectedVenue(null);
+        setSelectedSlot("");
+        setPageState(nextPage);
+      }
+    }
+    window.addEventListener("booking:navigate-page", navigateBookingPage);
+    return () => window.removeEventListener("booking:navigate-page", navigateBookingPage);
+  }, []);
+
+  useEffect(() => {
     function returnToBookingHome() {
       setSelectedVenue(null);
       setSelectedSlot("");
