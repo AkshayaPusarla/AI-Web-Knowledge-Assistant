@@ -40,7 +40,7 @@ function websiteDisplayName(site) {
   const url = site?.url || site?.domain || "";
   try {
     const parsed = new URL(url);
-            try { pathSlug = new URL(site.url).pathname.match(/^\/demo-golf\/([^/]+)/i)?.[1]?.toLowerCase() || ""; } catch {}
+            try { pathSlug = new URL(site.url).pathname.split("/").filter(Boolean)[1]?.toLowerCase() || ""; } catch {}
     if (demoMatch) {
       const demoNames = {
         "fairway-escape": "Fairway Escape Golf Club",
