@@ -125,3 +125,15 @@
 .booking-platform-root footer{background:#09161e!important;border-color:#31515a!important;color:#8ca8af!important}
 .booking-platform-root footer span:first-child{color:#65dace!important}
 @media(max-width:700px){.booking-platform-root .booking-subnav{align-items:flex-start;flex-wrap:wrap;gap:8px;padding:12px 16px}.booking-platform-root .booking-subnav-links{order:3;flex-basis:100%;overflow-x:auto}.booking-platform-root .booking-subnav-context{margin-left:auto}}
+
+
+/* Booking refinements requested: full-card navigation and persistent compare */
+.booking-platform-root .venue-card-clickable{cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.booking-platform-root .venue-card-clickable:hover{transform:translateY(-3px);border-color:#4b9692!important;box-shadow:0 18px 42px #0008!important}
+.booking-platform-root .venue-card-clickable:focus-visible{outline:2px solid #67ded1;outline-offset:3px}
+.booking-platform-root .venue-card-clickable .venue-title h3{transition:color .18s ease}
+.booking-platform-root .venue-card-clickable:hover .venue-title h3{color:#75e2d7!important}
+.booking-platform-root .booking-compare-floating{position:fixed;right:28px;bottom:92px;z-index:20;display:flex;align-items:center;gap:9px;padding:13px 18px;border:1px solid #58d7ca;border-radius:28px;background:#176c66;color:#f1fffd;font-size:12px;font-weight:800;box-shadow:0 12px 35px #0008;cursor:pointer;transition:transform .18s ease,background .18s ease}
+.booking-platform-root .booking-compare-floating:hover{transform:translateY(-2px);background:#21877e}
+.booking-platform-root .modal-backdrop{z-index:35}
+@media(max-width:650px){.booking-platform-root .booking-compare-floating{right:14px;bottom:82px;padding:11px 14px;font-size:11px}}
