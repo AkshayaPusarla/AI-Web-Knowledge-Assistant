@@ -17,6 +17,7 @@ class WebsiteChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = Field(default=None, max_length=36)
     history: list[ChatMessage] = Field(default_factory=list, max_length=12)
+    booking_user_id: int | None = Field(default=None, gt=0)
 
     @field_validator("message")
     @classmethod
