@@ -365,9 +365,6 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
       </div>
       <span className="manager-role-label">Venue manager</span>
     </header>
-    <nav className="manager-venue-tabs" aria-label="Venue workspace sections">
-      {tabs.map(([id, label]) => <button key={id} className={activeTab === id ? "active" : ""} onClick={() => setActiveTab(id)}>{label}</button>)}
-    </nav>
 
     {activeTab === "bookings" && <section className="manager-venue-section">
       <div className="section-head"><div><span className="eyebrow">RESERVATIONS</span><h2>Bookings for your venue</h2><p>Only reservations made for your assigned venue are shown here.</p></div></div>
