@@ -294,6 +294,7 @@ function Dashboard({ user, bookings, venues }) {
   const [scheduleMessage, setScheduleMessage] = useState("");
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [ownerCategory, setOwnerCategory] = useState("all");
+  const [selectedOwnerVenueId, setSelectedOwnerVenueId] = useState(null);
   const isOwner = user.role === "owner";
 
   useEffect(() => { setManagedBookings(bookings); }, [bookings]);
@@ -336,9 +337,10 @@ function Dashboard({ user, bookings, venues }) {
   const categoryVenues = isOwner
     ? venues.filter(v => ownerCategory === "all" || v.category === ownerCategory)
     : [];
+  const selectedOwnerVenue = categoryVenues.find(v => String(v.id) === String(selectedOwnerVenueId)) || null;
   const venueIds = new Set(categoryVenues.map(v => String(v.id)));
   const visibleBookings = isOwner
-    ? managedBookings.filter(b => ownerCategory === "all" || venueIds.has(String(b.venue_id)))
+    ? managedBookings.filter(b => selectedOwnerVenue ? String(b.venue_id) === String(selectedOwnerVenue.id) : ownerCategory === "all" || venueIds.has(String(b.venue_id)))
     : managedBookings;
   const confirmed = visibleBookings.filter(b => b.status === "confirmed");
   const cancelled = visibleBookings.filter(b => b.status === "cancelled");
@@ -360,9 +362,9 @@ function Dashboard({ user, bookings, venues }) {
     <p className="dashboard-intro">{isOwner ? "Explore platform-wide results or focus on a business category. Each view uses its own bookings and performance data." : "Bookings, availability and performance for your assigned venue only."}</p>
 
     {isOwner && <div className="category-dashboard-switch" role="tablist" aria-label="Business category dashboards">
-      <button className={ownerCategory === "all" ? "active" : ""} onClick={() => setOwnerCategory("all")}>All business</button>
-      <button className={ownerCategory === "golf" ? "active" : ""} onClick={() => setOwnerCategory("golf")}>Golf</button>
-      <button className={ownerCategory === "restaurant" ? "active" : ""} onClick={() => setOwnerCategory("restaurant")}>Restaurants</button>
+      <button className={ownerCategory === "all" ? "active" : ""} onClick={() => { setOwnerCategory("all"); setSelectedOwnerVenueId(null); }}>All business</button>
+      <button className={ownerCategory === "golf" ? "active" : ""} onClick={() => { setOwnerCategory("golf"); setSelectedOwnerVenueId(null); }}>Golf</button>
+      <button className={ownerCategory === "restaurant" ? "active" : ""} onClick={() => { setOwnerCategory("restaurant"); setSelectedOwnerVenueId(null); }}>Restaurants</button>
     </div>}
 
     {isOwner && <div className="category-dashboard-heading">
@@ -372,7 +374,7 @@ function Dashboard({ user, bookings, venues }) {
     </div>}
 
     <div className="stat-grid">
-      <Stat label={isOwner ? (ownerCategory === "all" ? "Total venues" : "Venues in category") : "Total bookings"} value={isOwner ? categoryVenues.length : summary?.booking_count ?? "—"}/>
+      <Stat label={isOwner ? (ownerCategory === "all" ? "Total venues" : "Venues in category") : "Total bookings"} value={isOwner ? (selectedOwnerVenue ? 1 : categoryVenues.length) : summary?.booking_count ?? "—"}/>
       <Stat label="Confirmed bookings" value={isOwner ? confirmed.length : summary?.confirmed_count ?? "—"}/>
       <Stat label="Demo revenue" value={money(isOwner ? revenue : summary?.revenue)}/>
       <Stat label="Cancelled bookings" value={isOwner ? cancelled.length : summary?.cancelled_count ?? "—"}/>
@@ -398,7 +400,7 @@ function Dashboard({ user, bookings, venues }) {
 
     {isOwner && <><div className="category-analytics-layout">
       <section className="category-analytics-panel"><div className="section-head"><div><span className="eyebrow">VENUE PERFORMANCE</span><h2>{ownerCategory === "golf" ? "Golf courses" : ownerCategory === "restaurant" ? "Restaurants" : "All venues"}</h2><p>Confirmed bookings and revenue for each venue.</p></div></div>
-        {venuePerformance.length ? <div className="category-venue-list">{venuePerformance.map(v => <div className="category-venue-row" key={v.id}><div><strong>{v.name}</strong><small>{v.city} · {v.category === "golf" ? "Golf" : "Restaurant"}</small></div><div><b>{v.booking_count} bookings</b><small>{money(v.revenue)} revenue</small></div></div>)}</div> : <div className="empty compact">No venues found for this category.</div>}
+        {venuePerformance.length ? <div className="category-venue-list">{venuePerformance.map(v => <button type="button" className="category-venue-row" key={v.id} onClick={() => setSelectedOwnerVenueId(v.id)}><div><strong>{v.name}</strong><small>{v.city} · {v.category === "golf" ? "Golf" : "Restaurant"}</small></div><div><b>{v.booking_count} bookings</b><small>{money(v.revenue)} revenue</small></div><span>View details →</span></button>)}</div> : <div className="empty compact">No venues found for this category.</div>}
       </section>
       <section className="category-analytics-panel"><div className="section-head"><div><span className="eyebrow">POPULAR TIMES</span><h2>{ownerCategory === "golf" ? "Peak tee times" : ownerCategory === "restaurant" ? "Peak dining times" : "Peak booking times"}</h2><p>Based on confirmed reservations.</p></div></div>
         {peakSlots.length ? <div className="peak-slot-list">{peakSlots.map(([slot, count]) => <div key={slot}><span>{slot}</span><div><i style={{width: Math.max(8, count / peakSlots[0][1] * 100) + "%"}}/></div><b>{count}</b></div>)}</div> : <p className="dashboard-intro">No confirmed bookings yet.</p>}
