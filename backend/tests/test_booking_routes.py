@@ -143,6 +143,27 @@ class BookingPlatformRouteTests(unittest.TestCase):
         cancelled_answer = _booking_availability_answer(message, self.db)
         self.assertIn("available slot", cancelled_answer)
 
+    def test_cookie_finds_other_golf_courses_using_followup_date_and_time(self):
+        other_course = self.db.query(DemoVenue).filter(
+            DemoVenue.category == "golf",
+            DemoVenue.id != self.venue.id,
+        ).first()
+        self.assertIsNotNone(other_course)
+        history = [{
+            "role": "user",
+            "content": (
+                f"Is there booking for {self.venue.name} on "
+                f"{self.visit_date.isoformat()} at 06:30 AM"
+            ),
+        }]
+        answer = _booking_availability_answer(
+            "Any other golf courses at that time slot",
+            self.db,
+            history,
+        )
+        self.assertIn("golf courses have 06:30 AM available", answer)
+        self.assertIn(other_course.name, answer)
+
     def test_manager_analytics_only_counts_assigned_venue(self):
         create_booking(
             BookingRequest(
