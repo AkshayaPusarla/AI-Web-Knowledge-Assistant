@@ -17,7 +17,7 @@ export default function Sidebar({ active, onNavigate, user, onSignOut }) {
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">V</div>
-        <div><strong>VenueInsight AI</strong><span>Web Knowledge Assistant</span></div>
+        <div><strong>Venuvia</strong><span>Experiences, bookings & insights</span></div>
       </div>
       <nav className="side-nav" aria-label="Main navigation">
         {items.map(({ id, label, icon: Icon }) => (
