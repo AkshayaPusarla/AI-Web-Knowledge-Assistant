@@ -295,3 +295,27 @@
 @media(max-width:650px){
  .booking-platform-root .assistant-panel{right:10px!important;bottom:72px!important;width:calc(100vw - 20px)!important;height: min(760px,calc(100vh - 90px))!important;max-height:calc(100vh - 90px)!important}
 }
+
+
+/* Final customer-facing polish: neutral availability action and clear assistant identity */
+.booking-platform-root .card-link{
+  background:#f3f1e9!important;
+  border:1px solid #e3dfd3!important;
+  border-radius:8px!important;
+  color:#40564e!important;
+  padding:11px 12px!important;
+  margin-top:13px!important;
+}
+.booking-platform-root .card-link:hover{
+  background:#e9eee8!important;
+  border-color:#cbd8cd!important;
+  color:#294b40!important;
+}
+.booking-platform-root .assistant-head b{
+  color:#203b30!important;
+  font-size:17px!important;
+  letter-spacing:.1px;
+}
+.booking-platform-root .assistant-head small{
+  color:#64766b!important;
+}
