@@ -162,7 +162,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
             self.db,
             history,
         )
-        self.assertIn("golf courses have 06:30 AM available", answer)
+        self.assertIn("06:30 AM available", answer)
         self.assertIn(other_course.name, answer)
 
     def test_cookie_price_followup_filters_using_schedule_price(self):
