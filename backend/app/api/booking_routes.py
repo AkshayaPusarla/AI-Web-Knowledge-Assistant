@@ -421,15 +421,16 @@ def booking_assistant(payload: AssistantRequest, authorization: Optional[str] = 
 def demo_accounts(db: Session = Depends(get_db)):
     seed_demo_data(db)
     accounts = db.query(DemoUser).order_by(DemoUser.role, DemoUser.username).all()
+    venue_ids = {user.venue_id for user in accounts if user.venue_id}
+    venue_names = {
+        venue.id: venue.name
+        for venue in db.query(DemoVenue).filter(DemoVenue.id.in_(venue_ids)).all()
+    } if venue_ids else {}
     return {"password": "demo123", "accounts": [
         {"username": user.username, "role": user.role, "label": user.full_name,
-         "venue_id": user.venue_id,
-         "venue_name": (db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first().name
-                        if user.venue_id and db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
-                        else None)}
+         "venue_id": user.venue_id, "venue_name": venue_names.get(user.venue_id)}
         for user in accounts
     ]}
-
 
 # ---------------------------------------------------------------------------
 # Booking lifecycle and operations endpoints
