@@ -293,7 +293,16 @@ function TicketCard({ booking, onCancel }) {
 }
 
 function ManagerVenueWorkspace({ user, bookings, venues }) {
-  const [activeTab, setActiveTab] = useState("bookings");
+  const sectionFromUrl = new URLSearchParams(window.location.search).get("section");
+  const [activeTab, setActiveTab] = useState(["bookings", "analytics", "about", "calendar"].includes(sectionFromUrl) ? sectionFromUrl : "bookings");
+  useEffect(() => {
+    function selectSection(event) {
+      const section = event.detail?.section;
+      if (["bookings", "analytics", "about", "calendar"].includes(section)) setActiveTab(section);
+    }
+    window.addEventListener("booking:navigate-section", selectSection);
+    return () => window.removeEventListener("booking:navigate-section", selectSection);
+  }, []);
   const [scheduleDate, setScheduleDate] = useState(today);
   const [scheduleSlots, setScheduleSlots] = useState([]);
   const [message, setMessage] = useState("");
