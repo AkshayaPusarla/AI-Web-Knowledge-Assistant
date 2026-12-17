@@ -1024,6 +1024,7 @@ function WorkspaceProfile({ user, onSignOut }) {
 function routeFromPath(pathname) {
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] === "booking") {
+    if (parts[1] === "bookings") return { active: "my-bookings" };
     const section = new URLSearchParams(window.location.search).get("section");
     const sectionRoutes = { bookings: "manager-bookings", analytics: "manager-analytics", about: "manager-about", calendar: "manager-calendar" };
     return { active: sectionRoutes[section] || "booking" };
@@ -1037,6 +1038,7 @@ function pathForRoute(active, site) {
   if (site && site.id != null) return "/websites/" + site.id;
   const managerSections = { "manager-bookings": "bookings", "manager-analytics": "analytics", "manager-about": "about", "manager-calendar": "calendar" };
   if (managerSections[active]) return "/booking/dashboard?section=" + managerSections[active];
+  if (active === "my-bookings") return "/booking/bookings";
   return ({ websites: "/websites", add: "/websites/add", categories: "/categories", assistant: "/chat", jobs: "/jobs", analytics: "/analytics", settings: "/settings", profile: "/profile", help: "/help", booking: "/booking" })[active] || "/websites";
 }
 export default function App() {
@@ -1076,7 +1078,7 @@ export default function App() {
       ? ["websites", "add", "categories", "assistant", "jobs", "analytics", "booking", "settings", "profile", "help"]
       : workspaceUser.role === "venue_manager"
         ? ["websites", "booking", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar", "profile"]
-        : ["booking", "profile"];
+        : ["booking", "my-bookings", "profile"];
     if (!allowed.includes(active)) {
       const destination = workspaceUser.role === "customer" ? "booking" : "websites";
       setActive(destination);
@@ -1303,7 +1305,7 @@ export default function App() {
 
   function navigate(next) {
     if (workspaceUser?.role === "venue_manager" && !["websites", "booking", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar", "profile"].includes(next)) return;
-    if (workspaceUser?.role === "customer" && !["booking", "profile"].includes(next)) return;
+    if (workspaceUser?.role === "customer" && !["booking", "my-bookings", "profile"].includes(next)) return;
     if (next === "booking" && active === "booking") window.dispatchEvent(new CustomEvent("booking:navigate-home"));
     setActive(next); setSelected(null);
     window.history.pushState({}, "", pathForRoute(next, null));
@@ -1386,8 +1388,8 @@ export default function App() {
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={navigate} user={workspaceUser} onSignOut={signOutWorkspace} assignedWebsiteName={websites[0] ? websiteDisplayName(websites[0]) : workspaceUser?.venue_name}/>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>{workspaceUser?.role === "venue_manager" ? "Venue Workspace" : workspaceUser?.role === "customer" ? "Customer" : "Owner Workspace"}</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "manager-bookings" ? "Bookings" : active === "manager-analytics" ? "Analytics" : active === "manager-about" ? "About the venue" : active === "manager-calendar" ? "Calendar & availability" : active === "booking" ? (workspaceUser?.role === "venue_manager" ? "Venue Operations" : workspaceUser?.role === "owner" ? "Venue Operations" : "Explore & Book") : active === "settings" ? "Settings" : active === "profile" ? "Profile" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions">{workspaceUser?.role === "owner" && <><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button></>}</div></header>
-      {(["booking", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar"].includes(active)) ? <BookingPlatform onLogout={signOutWorkspace}/> : active === "profile" ? <WorkspaceProfile user={workspaceUser} onSignOut={signOutWorkspace}/> : selected ? <WebsiteDetails site={selected} onBack={() => navigate("websites")} onRefresh={() => refreshWebsite(selected.id)} readOnly={workspaceUser?.role === "venue_manager"} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
+      <header className="topbar"><div className="breadcrumbs"><span>{workspaceUser?.role === "venue_manager" ? "Venue Workspace" : workspaceUser?.role === "customer" ? "Customer" : "Owner Workspace"}</span><ChevronRight size={14}/><strong>{selected ? websiteDisplayName(selected) : active === "add" ? "Add Website" : active === "assistant" ? "AI Chatbot" : active === "analytics" ? "Analytics" : active === "jobs" ? "Ingestion Jobs" : active === "categories" ? "Categories" : active === "manager-bookings" ? "Bookings" : active === "manager-analytics" ? "Analytics" : active === "manager-about" ? "About the venue" : active === "manager-calendar" ? "Calendar & availability" : active === "my-bookings" ? "My Bookings" : active === "booking" ? (workspaceUser?.role === "venue_manager" ? "Venue Operations" : workspaceUser?.role === "owner" ? "Venue Operations" : "Explore & Book") : active === "settings" ? "Settings" : active === "profile" ? "Profile" : active === "help" ? "Help & Support" : "Websites"}</strong></div><div className="top-actions">{workspaceUser?.role === "owner" && <><button className="button button-secondary start-tour-button" onClick={() => { setTourStep(0); setTourOpen(true); }}><Sparkles size={15}/> Start tour</button><button className="icon-button" aria-label="Help — open AI Chatbot" data-tooltip="Open AI Chatbot" onClick={() => navigate("assistant")}><CircleHelp size={19}/></button><button className="icon-button notification" aria-label="Notifications"><Bell size={19}/><i/></button></>}</div></header>
+      {(["booking", "my-bookings", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar"].includes(active)) ? <BookingPlatform onLogout={signOutWorkspace}/> : active === "profile" ? <WorkspaceProfile user={workspaceUser} onSignOut={signOutWorkspace}/> : selected ? <WebsiteDetails site={selected} onBack={() => navigate("websites")} onRefresh={() => refreshWebsite(selected.id)} readOnly={workspaceUser?.role === "venue_manager"} refreshing={refreshingWebsiteId === selected.id || jobs.some((job) => String(job.website_id) === String(selected.id) && ["pending","queued","running","processing","in_progress"].includes(String(job.status || "").toLowerCase()))}/> : active === "add" ? <AddWebsite onCreated={created} onCancel={() => navigate("websites")}/> : active === "websites" ? <section className="dashboard">
         <div className="page-heading dashboard-heading"><div><span className="eyebrow">YOUR KNOWLEDGE BASE</span><h1>Websites</h1><p>Discover and explore scraped websites with AI-powered insights.</p></div>{workspaceUser?.role === "owner" && <div className="heading-actions"><button className="button button-secondary" onClick={classifyExistingWebsites} disabled={classifyingExisting || !websites.length}><Sparkles size={16} className={classifyingExisting ? "spin" : ""}/>{classifyingExisting ? "Classifying…" : "Classify existing"}</button><button className="button button-primary" onClick={() => navigate("add")}><Plus size={17}/> Add Website</button></div>}</div>
         {workspaceUser?.role === "owner" && <div className="toolbar"><div className="category-tabs">{categoryOptions.filter((item) => ["all", "golf", "restaurants", "badminton", "cricket"].includes(item.value)).map((item) => <button key={item.value} className={category === item.value ? "selected" : ""} onClick={() => setCategory(item.value)}>{item.label}{item.value === "all" && <span className="count">{websites.length}</span>}</button>)}<div className="other-category-select">
             <button type="button" className={`other-category-trigger ${otherCategoriesOpen ? "open" : ""}`} aria-haspopup="menu" aria-expanded={otherCategoriesOpen} onClick={() => setOtherCategoriesOpen((open) => !open)}>
