@@ -282,9 +282,9 @@ export default function App({ onLogout, activeSection }) {
     const matchedWebsite = contextVenue
       ? scrapedWebsites.find(site => String(site.url || "").toLowerCase().includes(String(contextVenue.slug || "").toLowerCase()))
       : null;
-    const bookingQuestion = /\\b(book|reserve|availability|available|slot|tee time)\\b/i.test(message);
+    const bookingQuestion = /\b(book|reserve|availability|available|slot|tee time)\b/i.test(message);
     const managerOperationsQuestion = user.role === "venue_manager" &&
-      /\\b(booking|bookings|revenue|analytics|performance|schedule|calendar|availability)\\b/i.test(message);
+      /\b(booking|bookings|revenue|analytics|performance|schedule|calendar|availability)\b/i.test(message);
     try {
       if (matchedWebsite && !bookingQuestion && !managerOperationsQuestion) {
         const response = await fetch("/api/websites/" + matchedWebsite.id + "/chat", {
