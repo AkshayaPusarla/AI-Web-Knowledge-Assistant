@@ -56,7 +56,7 @@ export const api = {
     const token = localStorage.getItem("venue-demo-token");
     return request("/chat/general", {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ message, history, conversation_id, booking_user_id: bookingUser?.id || null }),
     });
   },
