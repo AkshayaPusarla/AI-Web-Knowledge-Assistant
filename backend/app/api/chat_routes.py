@@ -27,31 +27,94 @@ router = APIRouter(tags=["AI Assistant"])
 logger = logging.getLogger(__name__)
 
 
-def _booking_availability_answer(message: str, db: Session) -> str | None:
-    """Answer explicit demo-venue slot checks from the booking database."""
+def _booking_availability_answer(
+    message: str,
+    db: Session,
+    history: list | None = None,
+) -> str | None:
+    """Answer venue slot checks and alternatives from the shared booking database."""
     lowered = (message or "").lower()
-    if not re.search(r"\b(?:booking|booked|availability|available|slot|tee time|reserve)\b", lowered):
+    booking_terms = r"\b(?:booking|booked|availability|available|slot|tee time|reserve)\b"
+    alternative_request = bool(re.search(
+        r"\b(?:other|another|alternative|alternatives)\b", lowered
+    ) and re.search(r"\b(?:golf|course|courses|venue|venues)\b", lowered))
+
+    if not re.search(booking_terms, lowered) and not alternative_request:
         return None
 
     venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
+    context_messages = [
+        item.content if hasattr(item, "content") else str(item.get("content", ""))
+        for item in (history or [])[-10:]
+        if (getattr(item, "role", None) == "user" or
+            (isinstance(item, dict) and item.get("role") == "user"))
+    ]
+    context = " ".join(context_messages)
+    combined = f"{context} {message}"
+
+    date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", combined)
+    time_match = re.search(r"\b(0?\d|1[0-2]):([0-5]\d)\s*(AM|PM)\b", combined, re.IGNORECASE)
+    requested_date = None
+    if date_match:
+        try:
+            requested_date = date.fromisoformat(date_match.group(1))
+        except ValueError:
+            return "That date doesn't look valid. Please provide it as YYYY-MM-DD."
+
+    requested_time = None
+    if time_match:
+        requested_time = (
+            f"{int(time_match.group(1)):02d}:{time_match.group(2)} "
+            f"{time_match.group(3).upper()}"
+        )
+
+    is_alternative = alternative_request
     venue = next((item for item in venues if item.name.lower() in lowered), None)
+
+    if is_alternative or (not venue and requested_date and requested_time):
+        if not requested_date or not requested_time:
+            return "I can find other golf courses, but I need the date and tee time. Please provide both."
+        if requested_date < date.today():
+            return f"{requested_date.isoformat()} is in the past, so I can't check availability for that date."
+        category_golf = bool(re.search(r"\b(?:golf|course|courses|tee time)\b", combined, re.IGNORECASE))
+        candidates = [
+            item for item in venues
+            if (item.category == "golf" if category_golf else True)
+            and (not venue or item.id != venue.id)
+        ]
+        available = []
+        unavailable = []
+        for candidate in candidates:
+            slot = next(
+                (item for item in available_slots(candidate, requested_date, db)
+                 if item["time"].upper() == requested_time),
+                None,
+            )
+            if slot and slot["available"]:
+                available.append((candidate, slot))
+            elif slot:
+                unavailable.append(candidate.name)
+        if available:
+            lines = [
+                f"- {candidate.name} ({candidate.city}) — ₹{slot['price']:,}"
+                for candidate, slot in available
+            ]
+            return (
+                f"Yes. These golf courses have {requested_time} available on "
+                f"{requested_date.isoformat()}:\n" + "\n".join(lines)
+            )
+        return (
+            f"I checked the demo booking schedules for {requested_time} on "
+            f"{requested_date.isoformat()}, but no other matching golf courses have "
+            "that slot available. Try a different time or date."
+        )
+
     if not venue:
         return None
-
-    date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", message)
-    if not date_match:
+    if not requested_date:
         return f"I found {venue.name} in the demo booking system. Which date would you like me to check? Please use YYYY-MM-DD."
-    try:
-        requested_date = date.fromisoformat(date_match.group(1))
-    except ValueError:
-        return "That date doesn't look valid. Please provide it as YYYY-MM-DD."
-
-    time_match = re.search(r"\b(0?\d|1[0-2]):([0-5]\d)\s*(AM|PM)\b", message, re.IGNORECASE)
-    if not time_match:
+    if not requested_time:
         return f"I can check {venue.name} for {requested_date.isoformat()}. What time should I check?"
-    hour, minute, meridiem = int(time_match.group(1)), time_match.group(2), time_match.group(3).upper()
-    requested_time = f"{hour:02d}:{minute} {meridiem}"
-
     if requested_date < date.today():
         return f"{requested_date.isoformat()} is in the past, so I can't check or create a new booking for that date."
 
@@ -97,7 +160,7 @@ def general_chat_endpoint(
 ):
     """General assistant chat, with authoritative demo-booking availability lookup."""
     explicit_booking = bool(re.search(
-        r"\\b(?:book|make\\s+a\\s+booking|reserve)\\b",
+        r"\b(?:book|make\s+a\s+booking|reserve)\b",
         request.message or "",
         re.IGNORECASE,
     ))
@@ -105,8 +168,8 @@ def general_chat_endpoint(
         if not request.booking_user_id or not authorization:
             answer = "Please sign in with a customer account before I create a booking. I can still check slot availability without signing in."
         else:
-            date_match = re.search(r"\\b(20\\d{2}-\\d{2}-\\d{2})\\b", request.message)
-            time_match = re.search(r"\\b(0?\\d|1[0-2]):([0-5]\\d)\\s*(AM|PM)\\b", request.message, re.IGNORECASE)
+            date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", request.message)
+            time_match = re.search(r"\b(0?\d|1[0-2]):([0-5]\d)\s*(AM|PM)\b", request.message, re.IGNORECASE)
             booking_date = date.fromisoformat(date_match.group(1)) if date_match else None
             slot = (
                 f"{int(time_match.group(1)):02d}:{time_match.group(2)} {time_match.group(3).upper()}"
@@ -139,7 +202,7 @@ def general_chat_endpoint(
             "retrieved_items": 0,
         }
 
-    booking_answer = _booking_availability_answer(request.message, db)
+    booking_answer = _booking_availability_answer(request.message, db, request.history)
     if booking_answer:
         conversation_id = save_chat_exchange(
             db=db,
