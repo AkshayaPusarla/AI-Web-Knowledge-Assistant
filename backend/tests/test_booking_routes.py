@@ -64,6 +64,10 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.assertIn("manager_fairway", usernames)
         self.assertIn("manager_spice", usernames)
         self.assertEqual(len(usernames), 14)
+        manager_account = next(item for item in result["accounts"] if item["username"] == "manager_fairway")
+        self.assertEqual(manager_account["venue_name"], self.venue.name)
+        owner_account = next(item for item in result["accounts"] if item["username"] == "owner")
+        self.assertIsNone(owner_account["venue_name"])
 
     def test_seed_adds_new_demo_golf_venues_and_is_idempotent(self):
         seed_demo_data(self.db)
