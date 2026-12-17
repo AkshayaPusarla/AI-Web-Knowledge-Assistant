@@ -97,7 +97,7 @@ def general_chat_endpoint(
 ):
     """General assistant chat, with authoritative demo-booking availability lookup."""
     explicit_booking = bool(re.search(
-        r"\\b(?:book\\s+(?:me|a|the|this|that)|make\\s+a\\s+booking|reserve\\s+(?:me|a|the|this|that))\\b",
+        r"\\b(?:book|make\\s+a\\s+booking|reserve)\\b",
         request.message or "",
         re.IGNORECASE,
     ))
