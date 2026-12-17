@@ -1307,8 +1307,8 @@ export default function App() {
   useEffect(() => { setWebsitePage(1); }, [category, search]);
 
   function navigate(next) {
-    if (workspaceUser?.role === "venue_manager" && !["websites", "booking", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar", "profile"].includes(next)) return;
-    if (workspaceUser?.role === "customer" && !["booking", "my-bookings", "profile"].includes(next)) return;
+    if (workspaceUser?.role === "venue_manager" && !["websites", "booking", "manager-bookings", "manager-analytics", "manager-about", "manager-calendar", "manager-tours", "profile"].includes(next)) return;
+    if (workspaceUser?.role === "customer" && !["booking", "my-bookings", "tours", "profile"].includes(next)) return;
     if (next === "booking") window.dispatchEvent(new CustomEvent("booking:navigate-home"));
     setActive(next); setSelected(null);
     window.history.pushState({}, "", pathForRoute(next, null));
