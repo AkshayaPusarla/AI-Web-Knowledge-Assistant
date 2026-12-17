@@ -264,3 +264,34 @@
 .booking-platform-root .manager-workspace-nav .booking-subnav-context{max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:800px){.booking-platform-root .manager-venue-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.booking-platform-root .manager-analytics-grid,.booking-platform-root .manager-about-card{grid-template-columns:1fr}}
 @media(max-width:520px){.booking-platform-root .manager-venue-header{flex-direction:column;padding:20px}.booking-platform-root .manager-venue-metrics{grid-template-columns:1fr 1fr}.booking-platform-root .manager-about-card dl{grid-template-columns:1fr 1fr}}
+
+
+/* Booking assistant: larger, readable panel and live availability controls */
+.booking-platform-root .assistant-panel{
+  width:min(540px,calc(100vw - 36px))!important;
+  height:min(760px,calc(100vh - 110px))!important;
+  max-height:calc(100vh - 110px)!important;
+  right:28px!important;
+  bottom:88px!important;
+  border-radius:18px!important;
+}
+.booking-platform-root .assistant-head{padding:18px 20px!important;gap:13px!important}
+.booking-platform-root .assistant-icon{width:44px!important;height:44px!important}
+.booking-platform-root .assistant-head b{font-size:16px!important}
+.booking-platform-root .assistant-head small{font-size:12px!important}
+.booking-platform-root .assistant-chat{padding:22px!important}
+.booking-platform-root .assistant-bubble{font-size:14px!important;line-height:1.75!important;padding:16px 18px!important}
+.booking-platform-root .assistant-venue-options button{padding:14px!important;font-size:13px!important}
+.booking-platform-root .assistant-venue-options small,
+.booking-platform-root .assistant-venue-options span{font-size:12px!important}
+.booking-platform-root .assistant-slots button{font-size:13px!important;padding:12px!important}
+.booking-platform-root .assistant-form{padding:16px 18px!important;gap:11px!important}
+.booking-platform-root .assistant-field-label{display:grid;gap:6px;color:#536b5b;font-size:12px;font-weight:700}
+.booking-platform-root .assistant-form select,
+.booking-platform-root .assistant-form input{height:44px!important;padding:0 12px!important;font-size:13px!important;border-radius:9px!important;width:100%}
+.booking-platform-root .assistant-availability-note{font-size:11px;color:#60786a;min-height:15px}
+.booking-platform-root .assistant-send button{width:46px!important;min-width:46px!important}
+.booking-platform-root .assistant-fab{font-size:13px!important;padding:15px 20px!important}
+@media(max-width:650px){
+ .booking-platform-root .assistant-panel{right:10px!important;bottom:72px!important;width:calc(100vw - 20px)!important;height: min(760px,calc(100vh - 90px))!important;max-height:calc(100vh - 90px)!important}
+}
