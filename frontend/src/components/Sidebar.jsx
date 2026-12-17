@@ -1,4 +1,5 @@
-import { Activity, Bot, Compass, FolderKanban, HelpCircle, Home, Layers3, Plus, Settings, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+import { Activity, Bot, ChevronDown, Compass, FolderKanban, HelpCircle, Home, Layers3, LogOut, Plus, Settings, SlidersHorizontal, UserRound } from "lucide-react";
 
 const items = [
   { id: "websites", label: "Websites", icon: Home },
@@ -11,6 +12,7 @@ const items = [
 ];
 
 export default function Sidebar({ active, onNavigate, user, onSignOut }) {
+  const [profileOpen, setProfileOpen] = useState(false);
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -27,7 +29,14 @@ export default function Sidebar({ active, onNavigate, user, onSignOut }) {
       <div className="sidebar-bottom">
         <button className="nav-item" onClick={() => onNavigate("settings")}><Settings size={18}/><span>Settings</span></button>
         <button className="nav-item" onClick={() => onNavigate("help")}><HelpCircle size={18}/><span>Help & Support</span></button>
-        <div className="profile profile-account"><div className="avatar">{user?.full_name?.slice(0,1)?.toUpperCase() || "U"}</div><div className="profile-account-details"><strong>{user?.full_name || "Workspace user"}</strong><span>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</span><small>{user?.email || "Signed-in account"}</small>{user?.venue_name && <small className="profile-venue-name">{user.venue_name}</small>}</div><button className="profile-settings" title="Open settings" onClick={() => onNavigate("settings")}><SlidersHorizontal size={16}/></button><button className="profile-signout" title="Sign out" onClick={onSignOut}>↗</button></div>
+        <div className={`profile profile-account ${profileOpen ? "profile-open" : ""}`}>
+          <button type="button" className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>
+            <span className="avatar">{user?.full_name?.slice(0,1)?.toUpperCase() || "U"}</span>
+            <span className="profile-account-details"><strong>{user?.full_name || "Workspace user"}</strong><span>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</span></span>
+            <ChevronDown size={15} className="profile-chevron"/>
+          </button>
+          {profileOpen && <div className="profile-popover"><div className="profile-popover-heading"><UserRound size={17}/><strong>Account information</strong></div><p><span>Name</span><strong>{user?.full_name || "—"}</strong></p><p><span>Email</span><strong>{user?.email || "—"}</strong></p><p><span>Role</span><strong>{user?.role === "venue_manager" ? "Venue Manager" : user?.role === "owner" ? "Platform Owner" : "Customer"}</strong></p>{user?.venue_name && <p><span>Assigned venue</span><strong>{user.venue_name}</strong></p>}<button type="button" onClick={() => { setProfileOpen(false); onNavigate("settings"); }}><Settings size={15}/> Settings</button><button type="button" className="profile-popover-logout" onClick={onSignOut}><LogOut size={15}/> Sign out</button></div>}
+        </div>
       </div>
     </aside>
   );
