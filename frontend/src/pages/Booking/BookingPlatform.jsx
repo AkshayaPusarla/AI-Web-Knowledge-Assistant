@@ -102,7 +102,7 @@ export default function App({ onLogout }) {
   }, [user?.id]);
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
   useEffect(() => {
-    if (user?.role === "venue_manager" && page === "discover") {
+    if ((user?.role === "venue_manager" || user?.role === "owner") && page === "discover") {
       setPageState("dashboard");
       if (window.location.pathname === "/booking") window.history.replaceState({ booking: true }, "", "/booking/dashboard");
     }
