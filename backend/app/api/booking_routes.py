@@ -306,6 +306,34 @@ def owner_summary(user_id: int, authorization: Optional[str] = Header(default=No
             "venues": [venue_dict(v) for v in venues]}
 
 
+def _grounded_cookie_answer(message: str, context: dict, fallback: str) -> str:
+    """Generate a concise answer using only verified venue/booking context."""
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return fallback
+    try:
+        from groq import Groq
+        client = Groq(api_key=api_key, timeout=12.0, max_retries=0)
+        completion = client.chat.completions.create(
+            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+            messages=[
+                {"role": "system", "content": (
+                    "You are Cookie, a helpful venue concierge. Answer using only the supplied "
+                    "JSON context. Never invent amenities, menus, opening hours, policies, prices, "
+                    "availability or booking status. If a detail is absent, say it is not listed. "
+                    "Do not claim a booking is complete unless the system confirms it. Be warm and concise."
+                )},
+                {"role": "user", "content": "Question: " + message[:1200] + "\nVerified context: " + json.dumps(context, ensure_ascii=False)[:7000]},
+            ],
+            temperature=0.2,
+            max_completion_tokens=320,
+        )
+        answer = (completion.choices[0].message.content or "").strip()
+        return answer or fallback
+    except Exception:
+        return fallback
+
+
 def _interpret_booking_message(message: str) -> dict:
     """Use the configured Groq model to extract booking search intent.
 
@@ -367,10 +395,27 @@ def booking_assistant(payload: AssistantRequest, authorization: Optional[str] = 
             open_slots = [item for item in slots if item["available"]]
             details = ", ".join(item["time"] for item in open_slots) if open_slots else "No slots are currently available."
             return {"status": "info", "reply": f"{manager_venue.name} has {len(open_slots)} available slot(s) on {requested_date.isoformat()}. {details}", "venue": venue_dict(manager_venue), "slots": slots}
-        if any(word in text for word in ("revenue", "performance", "analytics", "booking", "reservation", "guest", "popular")):
-            cancelled = sum(item.status == "cancelled" for item in own_bookings)
-            return {"status": "info", "reply": f"For {manager_venue.name}: {len(own_bookings)} total bookings, {len(confirmed)} confirmed bookings, {cancelled} cancelled bookings and {revenue:,} in confirmed demo revenue. These figures include only your assigned venue."}
-        return {"status": "info", "reply": f"I'm Cookie, your assistant for {manager_venue.name}. I can help explain your booking performance, reservations and date-specific availability. Try asking: 'How many confirmed bookings do we have?' or 'What times are available?'.", "venue": venue_dict(manager_venue)}
+        cancelled = sum(item.status == "cancelled" for item in own_bookings)
+        manager_context = {
+            "venue": venue_dict(manager_venue),
+            "booking_summary": {
+                "total": len(own_bookings), "confirmed": len(confirmed),
+                "cancelled": cancelled, "confirmed_demo_revenue": revenue,
+            },
+            "upcoming_confirmed_bookings": [
+                {"date": item.booking_date.isoformat(), "time": item.slot,
+                 "party_size": item.party_size, "amount": item.amount}
+                for item in own_bookings
+                if item.status == "confirmed" and item.booking_date >= date.today()
+            ][:10],
+        }
+        fallback = (
+            f"For {manager_venue.name}: {len(own_bookings)} total bookings, "
+            f"{len(confirmed)} confirmed bookings, {cancelled} cancelled bookings "
+            f"and {revenue:,} in confirmed demo revenue. These figures include only your assigned venue."
+        )
+        reply = _grounded_cookie_answer(payload.message, manager_context, fallback)
+        return {"status": "info", "reply": reply, "venue": venue_dict(manager_venue)}
     plan = _interpret_booking_message(payload.message)
     venue = db.query(DemoVenue).filter(DemoVenue.id == payload.venue_id).first() if payload.venue_id else None
     if not venue and plan.get("venue_name"):
@@ -384,6 +429,17 @@ def booking_assistant(payload: AssistantRequest, authorization: Optional[str] = 
         matches = db.query(DemoVenue).filter(DemoVenue.category == ("restaurant" if "restaurant" in text or "table" in text or "dinner" in text else "golf")).all()
         if any(word in text for word in ("book", "reserve", "tee time", "table")) and len(matches) == 1:
             venue = matches[0]
+    booking_intent = plan.get("action") in ("availability", "book") or any(
+        word in text for word in ("book", "reserve", "availability", "available", "slot", "tee time")
+    )
+    if venue and not booking_intent and "compare" not in text:
+        context = {"venue": venue_dict(venue)}
+        fallback = (
+            f"{venue.name} is a {venue.category} venue in {venue.city}, {venue.region}. "
+            f"{venue.description} The listed starting price is {venue.price_from:,} and its demo rating is {venue.rating}/5. "
+            "More detailed facilities, opening hours and policies are not included in the booking record."
+        )
+        return {"status": "info", "reply": _grounded_cookie_answer(payload.message, context, fallback), "venue": venue_dict(venue)}
     if plan.get("action") in ("availability", "book") or any(word in text for word in ("book", "reserve", "availability", "available", "slot", "tee time")):
         if not venue:
             return {"status": "needs_input", "reply": "Which venue would you like to book? Tell me the venue name or choose one from the venue list."}
