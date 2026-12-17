@@ -13,7 +13,6 @@ const ownerItems = [
 const managerItems = [
   { id: "websites", label: "My Website", icon: Home },
   { id: "booking", label: "Venue Operations", icon: CalendarDays },
-  { id: "manager-analytics", label: "Venue Analytics", icon: BarChart3 },
 ];
 const customerItems = [
   { id: "booking", label: "Explore & Book", icon: Compass },
