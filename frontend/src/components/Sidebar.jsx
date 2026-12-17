@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, Bot, ChevronDown, Compass, FolderKanban, HelpCircle, Home, Layers3, LogOut, Plus, Settings, UserRound, CalendarDays, BarChart3 } from "lucide-react";
+import { Activity, Bot, ChevronDown, Compass, FolderKanban, HelpCircle, Home, Layers3, LogOut, Plus, Settings, UserRound, CalendarDays, BarChart3, Ticket } from "lucide-react";
 
 const ownerItems = [
   { id: "websites", label: "All Websites", icon: Home },
@@ -19,6 +19,7 @@ const managerItems = [
 ];
 const customerItems = [
   { id: "booking", label: "Explore & Book", icon: Compass },
+  { id: "my-bookings", label: "My Bookings", icon: Ticket },
   { id: "profile", label: "My Profile", icon: UserRound },
 ];
 
