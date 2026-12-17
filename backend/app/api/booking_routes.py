@@ -354,6 +354,23 @@ def booking_assistant(payload: AssistantRequest, authorization: Optional[str] = 
     if not user:
         raise HTTPException(status_code=404, detail="Please sign in before using the booking assistant.")
     text = payload.message.lower()
+    if user.role == "venue_manager":
+        manager_venue = db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
+        if not manager_venue:
+            raise HTTPException(status_code=404, detail="Your assigned venue could not be found.")
+        own_bookings = db.query(DemoBooking).filter(DemoBooking.venue_id == user.venue_id).all()
+        confirmed = [item for item in own_bookings if item.status == "confirmed"]
+        revenue = sum(item.amount for item in confirmed)
+        if any(word in text for word in ("availability", "available", "schedule", "slots", "calendar")):
+            requested_date = payload.booking_date or date.today()
+            slots = available_slots(manager_venue, requested_date, db)
+            open_slots = [item for item in slots if item["available"]]
+            details = ", ".join(item["time"] for item in open_slots) if open_slots else "No slots are currently available."
+            return {"status": "info", "reply": f"{manager_venue.name} has {len(open_slots)} available slot(s) on {requested_date.isoformat()}. {details}", "venue": venue_dict(manager_venue), "slots": slots}
+        if any(word in text for word in ("revenue", "performance", "analytics", "booking", "reservation", "guest", "popular")):
+            cancelled = sum(item.status == "cancelled" for item in own_bookings)
+            return {"status": "info", "reply": f"For {manager_venue.name}: {len(own_bookings)} total bookings, {len(confirmed)} confirmed bookings, {cancelled} cancelled bookings and {revenue:,} in confirmed demo revenue. These figures include only your assigned venue."}
+        return {"status": "info", "reply": f"I'm Cookie, your assistant for {manager_venue.name}. I can help explain your booking performance, reservations and date-specific availability. Try asking: 'How many confirmed bookings do we have?' or 'What times are available?'.", "venue": venue_dict(manager_venue)}
     plan = _interpret_booking_message(payload.message)
     venue = db.query(DemoVenue).filter(DemoVenue.id == payload.venue_id).first() if payload.venue_id else None
     if not venue and plan.get("venue_name"):
