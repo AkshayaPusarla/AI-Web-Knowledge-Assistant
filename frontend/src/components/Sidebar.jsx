@@ -17,6 +17,7 @@ const managerItems = [
 ];
 const customerItems = [
   { id: "booking", label: "Explore & Book", icon: Compass },
+  { id: "profile", label: "My Profile", icon: UserRound },
 ];
 
 export default function Sidebar({ active, onNavigate, user, onSignOut, assignedWebsiteName }) {
@@ -38,7 +39,7 @@ export default function Sidebar({ active, onNavigate, user, onSignOut, assignedW
         ))}
       </nav>
       <div className="sidebar-bottom">
-        {user?.role !== "customer" && <button className="nav-item" onClick={() => onNavigate("profile")}><UserRound size={18}/><span>My Profile</span></button>}
+        
         <div className={`profile profile-account ${profileOpen ? "profile-open" : ""}`}>
           <button type="button" className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>
             <span className="avatar">{user?.full_name?.slice(0,1)?.toUpperCase() || "U"}</span>
