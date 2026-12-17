@@ -1065,6 +1065,21 @@ export default function App() {
   const [websiteCompareOpen, setWebsiteCompareOpen] = useState(false);
 
   useEffect(() => {
+    if (!workspaceUser) return;
+    const allowed = workspaceUser.role === "owner"
+      ? ["websites", "add", "categories", "assistant", "jobs", "analytics", "booking", "settings", "profile", "help"]
+      : workspaceUser.role === "venue_manager"
+        ? ["websites", "booking", "profile"]
+        : ["booking", "profile"];
+    if (!allowed.includes(active)) {
+      const destination = workspaceUser.role === "customer" ? "booking" : "websites";
+      setActive(destination);
+      setSelected(null);
+      window.history.replaceState({}, "", pathForRoute(destination, null));
+    }
+  }, [workspaceUser?.role, active]);
+
+  useEffect(() => {
     function onPopState() {
       const route = routeFromPath(window.location.pathname);
       setActive(route.active);
