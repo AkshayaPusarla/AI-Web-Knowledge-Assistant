@@ -31,7 +31,7 @@ jobs:
       - name: Run booking platform regression tests
         env:
           PYTHONPATH: .
-        run: python -m unittest tests.test_booking_routes -v
+        run: python -m unittest tests.test_booking_routes tests.test_tour_routes -v
 
   frontend-build:
     runs-on: ubuntu-latest
