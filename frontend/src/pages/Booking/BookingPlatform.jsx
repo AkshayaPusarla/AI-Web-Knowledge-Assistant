@@ -116,6 +116,17 @@ export default function App({ onLogout }) {
 
 
   useEffect(() => {
+    function returnToBookingHome() {
+      setSelectedVenue(null);
+      setSelectedSlot("");
+      setPageState("discover");
+      if (window.location.pathname !== "/booking") window.history.pushState({ booking: true }, "", "/booking");
+    }
+    window.addEventListener("booking:navigate-home", returnToBookingHome);
+    return () => window.removeEventListener("booking:navigate-home", returnToBookingHome);
+  }, []);
+
+  useEffect(() => {
     function syncBookingRoute() {
       const parts = window.location.pathname.split("/").filter(Boolean);
       if (parts[0] !== "booking") return;
