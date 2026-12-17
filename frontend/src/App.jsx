@@ -457,7 +457,7 @@ function ProductTour({ step, steps, role, onNext, onPrevious, onClose }) {
       <h2 id="tour-title">{item.title}</h2>
       <p>{item.description}</p>
       <div className="tour-tip"><strong>What you can do</strong><span>{item.action}</span></div>
-      <div className="tour-controls"><button className="button button-secondary" onClick={onPrevious} disabled={step === 0}>Previous</button><span>{step + 1} / {tourSteps.length}</span>{step === steps.length - 1 ? <button className="button button-primary" onClick={onClose}>Finish tour <Check size={15}/></button> : <button className="button button-primary" onClick={onNext}>Next <ChevronRight size={15}/></button>}</div>
+      <div className="tour-controls"><button className="button button-secondary" onClick={onPrevious} disabled={step === 0}>Previous</button><span>{step + 1} / {steps.length}</span>{step === steps.length - 1 ? <button className="button button-primary" onClick={onClose}>Finish tour <Check size={15}/></button> : <button className="button button-primary" onClick={onNext}>Next <ChevronRight size={15}/></button>}</div>
     </section>
   </div>;
 }
