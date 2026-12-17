@@ -201,10 +201,7 @@ def _booking_availability_answer(
     if requested_date < date.today():
         return f"{requested_date.isoformat()} is in the past, so I can't check availability for that date."
 
-    excluded_ids = {
-        venue.id for venue in mentioned_venues
-        if is_alternative or venue.id != (current_venue.id if current_venue else None)
-    }
+    excluded_ids = {venue.id for venue in mentioned_venues} if is_alternative else set()
     candidates = [
         venue for venue in venues
         if (category is None or venue.category == category)
