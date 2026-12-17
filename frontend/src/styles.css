@@ -2895,3 +2895,29 @@ body{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!imp
 .workspace-login-error{color:#9c343c!important;background:#fff0f0!important;border:1px solid #e7bfc1!important}
 .workspace-login-security{margin-top:20px;padding-top:14px;border-top:1px solid #e1e9e8;color:#71868b;font-size:10px;text-align:center}
 @media(max-width:520px){.workspace-role-tabs button{font-size:10px;padding:8px 4px}}
+
+
+/* Final profile menu and compact demo credential guidance */
+.sidebar .profile-account{position:relative;display:block;margin-top:12px;padding:0;border-top:1px solid #dce7df}
+.sidebar .profile-trigger{width:100%;display:flex;align-items:center;gap:10px;padding:12px 5px 4px;border:0;background:transparent;color:inherit;text-align:left;border-radius:9px}
+.sidebar .profile-trigger:hover{background:#ffffff12}
+.sidebar .profile-trigger .avatar{flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#2c9b85;color:#fff;font-weight:800}
+.sidebar .profile-trigger .profile-account-details{display:grid;gap:3px;flex:1;min-width:0}
+.sidebar .profile-trigger .profile-account-details strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f3fbf7;font-size:11px}
+.sidebar .profile-trigger .profile-account-details span{color:#b6d0c6;font-size:10px}
+.sidebar .profile-chevron{color:#a9c9bd;transition:transform .18s ease}
+.sidebar .profile-open .profile-chevron{transform:rotate(180deg)}
+.sidebar .profile-popover{position:absolute;left:0;right:0;bottom:calc(100% + 10px);z-index:50;padding:14px;background:#ffffff;border:1px solid #d5e4d9;border-radius:12px;box-shadow:0 14px 38px #0b2c1f35;color:#203b30}
+.sidebar .profile-popover-heading{display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid #e5eee7;color:#176b58;font-size:12px}
+.sidebar .profile-popover p{display:grid;gap:3px;margin:10px 0;font-size:10px}
+.sidebar .profile-popover p span{color:#718379}
+.sidebar .profile-popover p strong{color:#263d31;overflow-wrap:anywhere;font-weight:650}
+.sidebar .profile-popover>button{width:100%;display:flex;align-items:center;gap:9px;margin-top:7px;padding:9px 10px;border:1px solid #dce8df;border-radius:8px;background:#f4f8f4;color:#28523b;text-align:left;font-size:11px;font-weight:700}
+.sidebar .profile-popover>button:hover{background:#e7f2e9}
+.sidebar .profile-popover>button.profile-popover-logout{background:#fff5f3;border-color:#f0d5d0;color:#a13f35}
+.workspace-login-hint{margin:8px 0 12px!important;color:#536e60!important;font-size:11px!important}
+.workspace-login-hint strong{color:#176b58}
+.workspace-login-demo-users{margin-top:18px;padding:14px 16px;background:#f1f7f2;border:1px solid #d7e6da;border-radius:10px;color:#425d4b;font-size:10px;line-height:1.7}
+.workspace-login-demo-users>strong{display:block;margin-bottom:7px;color:#176b58;font-size:11px}
+.workspace-login-demo-users p{margin:5px 0!important;color:#526b5b!important;font-size:10px!important;line-height:1.7!important;overflow-wrap:anywhere}
+.workspace-login-demo-users p span{font-weight:800;color:#294c37}
