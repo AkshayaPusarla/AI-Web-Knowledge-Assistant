@@ -77,6 +77,7 @@ export default function App({ onLogout }) {
   const [assistantSlot, setAssistantSlot] = useState("");
   const [assistantReply, setAssistantReply] = useState("Hi! I can find venues, check availability and place a booking using the same booking system as this website. What would you like to do?");
   const [assistantOptions, setAssistantOptions] = useState([]);
+  const [assistantAvailabilityLoading, setAssistantAvailabilityLoading] = useState(false);
   const [assistantVenues, setAssistantVenues] = useState([]);
   const [demoAccounts, setDemoAccounts] = useState([]);
 
@@ -100,6 +101,32 @@ export default function App({ onLogout }) {
     });
     request("/demo-accounts").then(result => setDemoAccounts(result.accounts || [])).catch(() => {});
   }, [user?.id]);
+  useEffect(() => {
+    if (!assistantOpen || !assistantVenue || !assistantDate) {
+      setAssistantOptions([]);
+      setAssistantSlot("");
+      return;
+    }
+    let cancelled = false;
+    setAssistantAvailabilityLoading(true);
+    setAssistantOptions([]);
+    setAssistantSlot("");
+    request("/venues/" + assistantVenue + "/availability?booking_date=" + assistantDate)
+      .then(result => {
+        if (!cancelled) setAssistantOptions(result.slots || []);
+      })
+      .catch(error => {
+        if (!cancelled) {
+          setAssistantOptions([]);
+          setAssistantReply("I couldn't load availability: " + error.message);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAssistantAvailabilityLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [assistantOpen, assistantVenue, assistantDate]);
+
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
   useEffect(() => {
     if ((user?.role === "venue_manager" || user?.role === "owner") && page === "discover") {
@@ -282,7 +309,24 @@ export default function App({ onLogout }) {
 
     {compareOpen && <div className="modal-backdrop" onClick={() => setCompareOpen(false)}><section className="compare-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">SIDE BY SIDE</span><h2>Compare venues</h2></div><button className="icon-btn" onClick={() => setCompareOpen(false)}><X/></button></div><div className="table-scroll"><table><thead><tr><th>Venue</th>{selectedCompare.map(v => <th key={v.id}>{v.name}</th>)}</tr></thead><tbody>{[["Type",v=>v.category],["Location",v=>v.city+", "+v.region],["Rating",v=>"★ "+v.rating.toFixed(1)],["Starting price",v=>money(v.price_from)],["Description",v=>v.description]].map(([label,fn])=><tr key={label}><th>{label}</th>{selectedCompare.map(v=><td key={v.id}>{fn(v)}</td>)}</tr>)}</tbody></table></div><button className="button button-dark" onClick={() => setCompareOpen(false)}>Done</button></section></div>}
 
-    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}><select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}><option value="">Choose a venue (optional)</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/><select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)}><option value="">Choose time if booking</option>{assistantOptions.filter(s=>s.available).map(s=><option key={s.time}>{s.time}</option>)}</select><div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div></form></aside>}
+    {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}>
+      <label className="assistant-field-label">Venue
+        <select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}>
+          <option value="">Choose a venue</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
+        </select>
+      </label>
+      <label className="assistant-field-label">Booking date
+        <input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/>
+      </label>
+      <label className="assistant-field-label">Available time
+        <select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)} disabled={!assistantVenue || assistantAvailabilityLoading || !assistantOptions.some(s => s.available)}>
+          <option value="">{!assistantVenue ? "Choose a venue first" : assistantAvailabilityLoading ? "Loading available times…" : assistantOptions.some(s => s.available) ? "Select an available time" : "No available times for this date"}</option>
+          {assistantOptions.filter(s=>s.available).map(s=><option key={s.time} value={s.time}>{s.time} · {money(s.price)}</option>)}
+        </select>
+      </label>
+      <div className="assistant-availability-note" aria-live="polite">{assistantAvailabilityLoading ? "Checking live availability…" : assistantVenue && assistantOptions.length ? assistantOptions.filter(s=>s.available).length + " available time(s) for this date" : assistantVenue ? "Select another date if no times are available." : "Select a venue and date to see available times."}</div>
+      <div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div>
+    </form></aside>}
 
     {user?.role !== "venue_manager" && <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>}
   </div>;
