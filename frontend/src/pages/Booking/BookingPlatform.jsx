@@ -308,9 +308,11 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [summary, setSummary] = useState(null);
+  const [venueBookings, setVenueBookings] = useState(bookings);
+  useEffect(() => { setVenueBookings(bookings); }, [bookings]);
   const venue = venues.find(item => String(item.id) === String(user.venue_id)) || summary?.venue || null;
-  const confirmed = bookings.filter(item => item.status === "confirmed");
-  const cancelled = bookings.filter(item => item.status === "cancelled");
+  const confirmed = venueBookings.filter(item => item.status === "confirmed");
+  const cancelled = venueBookings.filter(item => item.status === "cancelled");
   const revenue = confirmed.reduce((total, item) => total + Number(item.amount || 0), 0);
   const guests = confirmed.reduce((total, item) => total + Number(item.party_size || 0), 0);
   const peakTimes = Object.entries(confirmed.reduce((counts, item) => {
@@ -343,10 +345,10 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
 
   async function changeBookingStatus(booking, status) {
     try {
-      await request("/bookings/" + booking.id + "/status", {
+      const updated = await request("/bookings/" + booking.id + "/status", {
         method: "PATCH", body: JSON.stringify({ user_id: user.id, status })
       });
-      window.location.reload();
+      setVenueBookings(items => items.map(item => item.id === updated.id ? updated : item));
     } catch (error) { setMessage(error.message); }
   }
 
@@ -370,12 +372,12 @@ function ManagerVenueWorkspace({ user, bookings, venues }) {
     {activeTab === "bookings" && <section className="manager-venue-section">
       <div className="section-head"><div><span className="eyebrow">RESERVATIONS</span><h2>Bookings for your venue</h2><p>Only reservations made for your assigned venue are shown here.</p></div></div>
       <div className="manager-venue-metrics">
-        <Stat label="Total bookings" value={bookings.length}/>
+        <Stat label="Total bookings" value={venueBookings.length}/>
         <Stat label="Confirmed" value={confirmed.length}/>
         <Stat label="Cancelled" value={cancelled.length}/>
         <Stat label="Revenue" value={money(revenue)}/>
       </div>
-      {bookings.length ? <div className="ticket-list">{bookings.map(booking => <article className="ticket-card" key={booking.id}>
+      {venueBookings.length ? <div className="ticket-list">{venueBookings.map(booking => <article className="ticket-card" key={booking.id}>
         <div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">{booking.status.toUpperCase()}</span><h3>{booking.customer || "Customer"}</h3>
           <p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p>
           <small>{booking.customer_email || ""} · {booking.confirmation_code}</small></div>
