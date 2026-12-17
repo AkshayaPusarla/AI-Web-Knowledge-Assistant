@@ -9,7 +9,7 @@ from groq import APIConnectionError, APIStatusError, APITimeoutError
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
-from app.api.booking_routes import DemoVenue, available_slots
+from app.api.booking_routes import AssistantRequest, DemoVenue, available_slots, booking_assistant
 from app.schemas.chat_schema import (
     WebsiteChatRequest, WebsiteChatResponse,
     WebsiteComparisonRequest, WebsiteComparisonResponse,
@@ -96,6 +96,49 @@ def general_chat_endpoint(
     db: Session = Depends(get_db),
 ):
     """General assistant chat, with authoritative demo-booking availability lookup."""
+    explicit_booking = bool(re.search(
+        r"\\b(?:book\\s+(?:me|a|the|this|that)|make\\s+a\\s+booking|reserve\\s+(?:me|a|the|this|that))\\b",
+        request.message or "",
+        re.IGNORECASE,
+    ))
+    if explicit_booking:
+        if not request.booking_user_id or not authorization:
+            answer = "Please sign in with a customer account before I create a booking. I can still check slot availability without signing in."
+        else:
+            date_match = re.search(r"\\b(20\\d{2}-\\d{2}-\\d{2})\\b", request.message)
+            time_match = re.search(r"\\b(0?\\d|1[0-2]):([0-5]\\d)\\s*(AM|PM)\\b", request.message, re.IGNORECASE)
+            booking_date = date.fromisoformat(date_match.group(1)) if date_match else None
+            slot = (
+                f"{int(time_match.group(1)):02d}:{time_match.group(2)} {time_match.group(3).upper()}"
+                if time_match else None
+            )
+            booking_result = booking_assistant(
+                AssistantRequest(
+                    user_id=request.booking_user_id,
+                    message=request.message,
+                    booking_date=booking_date,
+                    slot=slot,
+                ),
+                authorization,
+                db,
+            )
+            answer = booking_result.get("reply") or "I couldn't complete that booking request."
+        conversation_id = save_chat_exchange(
+            db=db,
+            conversation_id=request.conversation_id,
+            chat_type="general",
+            website_ids=[],
+            question=request.message,
+            answer=answer,
+            sources=[],
+        )
+        return {
+            "conversation_id": conversation_id,
+            "answer": answer,
+            "sources": [],
+            "retrieved_items": 0,
+        }
+
     booking_answer = _booking_availability_answer(request.message, db)
     if booking_answer:
         conversation_id = save_chat_exchange(
