@@ -2758,3 +2758,74 @@ html, body, #root { min-height: 100%; width: 100%; }
 .website-card .card-actions{display:flex!important;align-items:center;gap:5px;opacity:1!important;visibility:visible!important}
 .website-card .card-actions .website-compare-toggle{display:inline-flex!important;align-items:center;justify-content:center;min-height:29px;padding:6px 9px;border:1px solid #37666b;border-radius:7px;background:#122f39;color:#72e0d3;font-size:10px;font-weight:800;white-space:nowrap}
 .website-card .card-actions .website-compare-toggle.selected{background:#1d615d;color:#eafffb;border-color:#45c5b9}
+
+
+/* Unified VenueInsight workspace theme: match the dark booking experience */
+:root{color-scheme:dark;--ink:#eaf3f4;--muted:#a9bdc2;--line:#31515a;--surface:#172c37;--sidebar:#103b45;background:#0d1b24;color:#eaf3f4}
+body{background:#0d1b24;color:#eaf3f4}
+.app-shell{background:#0d1b24;color:#eaf3f4}
+.sidebar{background:#103b45!important;color:#edf7f7}
+.brand-mark{background:linear-gradient(145deg,#36b9ad,#176d72)!important;box-shadow:0 7px 18px #061c2455}
+.nav-item{color:#c2d8dc}
+.nav-item:hover{background:#ffffff12;color:#fff}
+.nav-item.active{background:#258b8c!important;box-shadow:0 6px 16px #061c2444}
+.main-area{background:#0d1b24;color:#eaf3f4}
+.topbar{background:#122a35!important;border-bottom:1px solid #31515a!important;color:#eaf3f4}
+.breadcrumbs{color:#91abb1}.breadcrumbs strong{color:#edf6f7}
+.topbar .button-secondary,.topbar .icon-button{background:#173540!important;border-color:#365b64!important;color:#cce0e3!important}
+.dashboard,.main-area>section:not(.booking-platform-root),.main-area .page-content{background:#0d1b24!important;color:#eaf3f4}
+.page-heading h1,.page-heading h2,.dashboard h1,.dashboard h2,.dashboard h3,.detail-page h1,.detail-page h2,.detail-page h3{color:#eef7f7!important}
+.page-heading p,.section-meta,.section-meta span,.dashboard p,.detail-page p{color:#a9bdc2}
+.eyebrow{color:#65d7ca!important}
+.toolbar,.category-tabs{color:#eaf3f4}
+.category-tabs button,.other-category-trigger,.search-box,.toolbar input,.search-box input{background:#122a35!important;border:1px solid #365b64!important;color:#dcebed!important}
+.category-tabs button.selected,.category-tabs button:hover,.other-category-trigger.open{background:#1b5555!important;border-color:#43bdb2!important;color:#f1fffd!important}
+.search-box input::placeholder{color:#829da4}
+.website-grid{color:#eaf3f4}
+.website-card{background:#172c37!important;border:1px solid #31515a!important;border-radius:15px!important;color:#eaf3f4!important;box-shadow:0 8px 24px #0003!important}
+.website-card:hover{border-color:#4a8c8c!important;box-shadow:0 15px 36px #0007!important;transform:translateY(-2px)}
+.card-content{background:#172c37!important;color:#eaf3f4!important}
+.card-title-row h3,.website-card h3{color:#f0f7f7!important}
+.website-url{color:#67d9ce!important}
+.card-description,.venue-facts,.rating-line,.card-stats,.card-stats small,.venue-location-preview{color:#adc2c7!important}
+.card-stats{border-top:1px solid #31515a!important}
+.category-pill{background:#102b35!important;color:#d9eeee!important;border:1px solid #3a626b}
+.status-pill.ingested{background:#17483f!important;color:#8be7d1!important}
+.image-placeholder{background:#12323b!important;color:#8cb8bd!important}
+.website-compare-toggle{background:#0d2a33!important;border-color:#3e7777!important;color:#75e3d6!important}
+.website-compare-toggle.selected{background:#1d615d!important;color:#f1fffd!important}
+.button-primary{background:#197c79!important;border-color:#197c79!important;color:#f3fffe!important}
+.button-primary:hover{background:#22958e!important}
+.button-secondary{background:#142f39!important;border-color:#3a5e68!important;color:#dcebed!important}
+.button-secondary:hover{background:#1b414b!important}
+.other-category-menu{background:#142b36!important;border:1px solid #365b64!important;box-shadow:0 18px 40px #0008!important}
+.other-category-menu button{color:#d7e8ea!important}
+.other-category-menu button:hover,.other-category-menu button.selected{background:#1c4a50!important;color:#79e1d5!important}
+.activity-toast,.error-banner,.settings-card,.detail-panel,.info-panel,.scraped-content-card,.venue-list-card,.settings-website-row{background:#172c37!important;border-color:#31515a!important;color:#eaf3f4!important}
+.activity-toast span,.settings-card p,.settings-website-row small,.detail-panel p{color:#b1c6ca!important}
+.profile{border-top:1px solid #ffffff25!important;padding:14px 4px 4px!important;gap:8px!important;align-items:flex-start!important}
+.profile .avatar{flex:0 0 34px;background:#258b8c!important;color:#f3ffff!important}
+.profile-account-details{min-width:0;flex:1}
+.profile-account-details strong{color:#f0f8f8!important;font-size:11px!important;line-height:1.35}
+.profile-account-details span{color:#71ded2!important;font-size:10px!important;text-transform:capitalize}
+.profile-account-details small{display:block;max-width:145px;overflow-wrap:anywhere;color:#a8c0c5!important;font-size:9px!important;line-height:1.4;margin-top:3px}
+.profile-account-details .profile-venue-name{color:#d3e7e8!important}
+.profile-settings,.profile-signout{border:0;background:transparent;color:#83aaaF;padding:5px;border-radius:6px;cursor:pointer}
+.profile-settings:hover,.profile-signout:hover{background:#ffffff14;color:#fff}
+.workspace-login-group{margin-top:18px}
+.workspace-login-group-heading{display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:12px 14px;border:1px solid #31545e;border-radius:12px;background:#102630}
+.workspace-login-group-heading>div{min-width:0}
+.workspace-login-group-heading strong,.workspace-login-group-heading small{display:block}
+.workspace-login-group-heading strong{color:#eff8f8;font-size:13px}
+.workspace-login-group-heading small{margin-top:4px;color:#a8c0c5;font-size:10px;line-height:1.5}
+.workspace-login-options{display:grid;gap:8px;max-height:290px;overflow:auto;padding:2px 3px 5px}
+.workspace-login-options button{min-width:0}
+.workspace-login-account{min-width:0;flex:1}
+.workspace-login-account strong,.workspace-login-account small{display:block;overflow-wrap:anywhere}
+.workspace-login-account small{margin-top:4px}
+.workspace-login-account .workspace-login-credentials{color:#70d9cc!important;font-size:9px}
+.workspace-login-options button>b{white-space:nowrap;font-size:10px}
+.owner-login-group{padding-top:15px;border-top:1px solid #31515a}
+.workspace-entry-card{max-height:92vh;overflow:auto}
+.workspace-entry-card>p{margin-bottom:12px}
+@media(max-width:900px){.profile-account-details small{max-width:120px}}
