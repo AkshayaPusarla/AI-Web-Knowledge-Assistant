@@ -1322,7 +1322,7 @@ export default function App() {
       <button className="workspace-login-submit" type="submit" disabled={loginBusy}>{loginBusy ? "Signing in…" : "Sign in to VenueInsight AI"} <span>→</span></button>
     </form>
     {loginError && <p className="workspace-login-error" role="alert">{loginError}</p>}
-    <div className="workspace-login-demo-users"><strong>Demo usernames for testing</strong><p><span>Customer:</span> customer</p><p><span>Venue managers:</span> manager_fairway, manager_blue, manager_royal, manager_eagle, manager_sunrise, manager_birdie, manager_pinecrest and other seeded manager accounts</p><p><span>Owner:</span> owner</p></div><div className="workspace-login-security">Your selected account type controls which workspace features you can access.</div>
+    <div className="workspace-login-demo-users"><strong>Demo usernames for testing</strong><p><span>Customer:</span> customer</p><p><span>Venue managers:</span> manager_fairway · manager_green · manager_blue · manager_royal · manager_eagle · manager_sunrise · manager_birdie · manager_pinecrest · manager_olive · manager_coastal · manager_terrace · manager_spice</p><p><span>Owner:</span> owner</p></div><div className="workspace-login-security">Your selected account type controls which workspace features you can access.</div>
   </section></div>
 
   return <div className="app-shell">
