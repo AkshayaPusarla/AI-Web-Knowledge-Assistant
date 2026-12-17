@@ -1020,7 +1020,8 @@ function WorkspaceProfile({ user, onSignOut }) {
     {onSignOut && <button className="button button-secondary profile-signout" onClick={onSignOut}>Sign out</button>}
   </section>;
 }
-\nfunction routeFromPath(pathname) {
+
+function routeFromPath(pathname) {
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] === "booking") return { active: "booking" };
   if (parts[0] === "websites" && parts[1] === "add") return { active: "add" };
