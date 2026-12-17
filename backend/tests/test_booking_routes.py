@@ -194,7 +194,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
         history = [{
             "role": "user",
             "content": (
-                f"Is there booking for {self.venue.name} on "
+                f"Is there booking for {self.db.query(DemoVenue).filter_by(slug="blue-heron").one().name} on "
                 f"{self.visit_date.isoformat()} at 06:30 AM"
             ),
         }]
