@@ -102,6 +102,13 @@ export default function App({ onLogout }) {
   }, [user?.id]);
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
   useEffect(() => {
+    if (user?.role === "venue_manager" && page === "discover") {
+      setPageState("dashboard");
+      if (window.location.pathname === "/booking") window.history.replaceState({ booking: true }, "", "/booking/dashboard");
+    }
+  }, [user?.role, page]);
+
+  useEffect(() => {
     if (!venues.length) return;
     const parts = window.location.pathname.split("/").filter(Boolean);
     if (parts[0] !== "booking" || parts[1] !== "venues" || !parts[2]) return;
@@ -233,15 +240,23 @@ export default function App({ onLogout }) {
   const isCustomer = user?.role === "customer";
 
   return <div className="booking-platform-root">
-    <nav className="booking-subnav" aria-label="Venue booking navigation">
-      <div className="booking-subnav-title"><Building2 size={17}/><span>Venue Booking</span></div>
-      <div className="booking-subnav-links">
-        <button className={page === "discover" || page === "venue" ? "active" : ""} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
-        {user?.role === "customer" && <><button className={page === "tickets" ? "active" : ""} onClick={() => setPage("tickets")}>My bookings</button> </>}
-        {user && user.role !== "customer" && <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>My dashboard</button>}
-      </div>
-      <span className="booking-subnav-context">{user?.role === "customer" ? "Customer experience" : user?.role === "owner" ? "Platform owner" : "Venue manager"}</span>
-    </nav>
+    {user?.role === "venue_manager" ? (
+      <nav className="booking-subnav manager-workspace-nav" aria-label="Venue management navigation">
+        <div className="booking-subnav-title"><Building2 size={17}/><span>Venue Management</span></div>
+        <div className="booking-subnav-links"><button className="active" onClick={() => setPage("dashboard")}>My venue workspace</button></div>
+        <span className="booking-subnav-context">{user.venue_name || "Assigned venue"}</span>
+      </nav>
+    ) : (
+      <nav className="booking-subnav" aria-label="Venue booking navigation">
+        <div className="booking-subnav-title"><Building2 size={17}/><span>Venue Booking</span></div>
+        <div className="booking-subnav-links">
+          <button className={page === "discover" || page === "venue" ? "active" : ""} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
+          {user?.role === "customer" && <button className={page === "tickets" ? "active" : ""} onClick={() => setPage("tickets")}>My bookings</button>}
+          {user?.role === "owner" && <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>Business overview</button>}
+        </div>
+        <span className="booking-subnav-context">{user?.role === "customer" ? "Customer experience" : user?.role === "owner" ? "Platform owner" : "Guest experience"}</span>
+      </nav>
+    )}
 
     {(notice || error) && <div className="booking-feedback-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setNotice(""); setError(""); } }}><section className={`booking-feedback-dialog ${error ? "is-error" : "is-success"}`} role="alertdialog" aria-modal="true"><div className="booking-feedback-symbol">{error ? "!" : "✓"}</div><h2>{error ? "Action couldn't be completed" : "All set!"}</h2><p>{error || notice}</p><button className="button button-dark" onClick={() => { setNotice(""); setError(""); }}>Got it</button></section></div>}
 
@@ -270,7 +285,7 @@ export default function App({ onLogout }) {
 
     {page === "profile" && user && <main className="content-section"><span className="eyebrow">YOUR ACCOUNT</span><h2>Profile details</h2><div className="profile-card"><div className="profile-avatar">{user.full_name.slice(0,1)}</div><div><h3>{user.full_name}</h3><p>{user.email}</p><span className="role-chip">Customer account</span></div><div className="profile-stats"><b>{bookings.length}</b><small>Total bookings</small></div></div></main>}
 
-    {page === "dashboard" && user && <Dashboard user={user} bookings={managerBookings} venues={venues}/>}
+    {page === "dashboard" && user && (user.role === "venue_manager" ? <ManagerVenueWorkspace user={user} bookings={managerBookings} venues={venues}/> : <Dashboard user={user} bookings={managerBookings} venues={venues}/>)}
 
     {compare.length > 0 && <button className="booking-compare-floating" onClick={() => setCompareOpen(true)}><Scale size={17}/> Compare selected ({compare.length})</button>}
 
@@ -278,12 +293,135 @@ export default function App({ onLogout }) {
 
     {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Booking assistant</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}><select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value)}><option value="">Choose a venue (optional)</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input type="date" min={today} value={assistantDate} onChange={e => setAssistantDate(e.target.value)}/><select value={assistantSlot} onChange={e => setAssistantSlot(e.target.value)}><option value="">Choose time if booking</option>{assistantOptions.filter(s=>s.available).map(s=><option key={s.time}>{s.time}</option>)}</select><div className="assistant-send"><input value={assistantMessage} onChange={e => setAssistantMessage(e.target.value)} placeholder="Ask me to find or book a venue…"/><button aria-label="Send"><ChevronRight/></button></div></form></aside>}
 
-    <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>
+    {user?.role !== "venue_manager" && <button className="assistant-fab" onClick={() => { if (!user) setPage("login"); else setAssistantOpen(v => !v); }}><Bot size={19}/><span>Ask the assistant</span></button>}
   </div>;
 }
 
 function TicketCard({ booking, onCancel }) {
   return <article className="ticket-card"><div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">CONFIRMED RESERVATION</span><h3>{booking.venue_name}</h3><p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p><small>Confirmation: {booking.confirmation_code}</small></div><div className="ticket-price"><b>{money(booking.amount)}</b><span>{booking.status}</span>{onCancel && booking.status === "confirmed" && booking.booking_date >= today && <button className="text-button" onClick={() => onCancel(booking)}>Cancel booking</button>}</div></article>;
+}
+
+function ManagerVenueWorkspace({ user, bookings, venues }) {
+  const [activeTab, setActiveTab] = useState("bookings");
+  const [scheduleDate, setScheduleDate] = useState(today);
+  const [scheduleSlots, setScheduleSlots] = useState([]);
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [summary, setSummary] = useState(null);
+  const venue = venues.find(item => String(item.id) === String(user.venue_id)) || summary?.venue || null;
+  const confirmed = bookings.filter(item => item.status === "confirmed");
+  const cancelled = bookings.filter(item => item.status === "cancelled");
+  const revenue = confirmed.reduce((total, item) => total + Number(item.amount || 0), 0);
+  const guests = confirmed.reduce((total, item) => total + Number(item.party_size || 0), 0);
+  const peakTimes = Object.entries(confirmed.reduce((counts, item) => {
+    counts[item.slot] = (counts[item.slot] || 0) + 1;
+    return counts;
+  }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  useEffect(() => {
+    request("/manager/summary?user_id=" + user.id).then(setSummary).catch(error => setMessage(error.message));
+  }, [user.id]);
+
+  useEffect(() => {
+    request("/manager/schedule?user_id=" + user.id + "&schedule_date=" + scheduleDate)
+      .then(result => setScheduleSlots(result.slots || []))
+      .catch(error => setMessage(error.message));
+  }, [user.id, scheduleDate]);
+
+  async function saveSchedule() {
+    setSaving(true); setMessage("");
+    try {
+      const result = await request("/manager/schedule", {
+        method: "PUT",
+        body: JSON.stringify({ user_id: user.id, schedule_date: scheduleDate, slots: scheduleSlots })
+      });
+      setScheduleSlots(result.slots || []);
+      setMessage("Calendar availability saved for " + scheduleDate + ".");
+    } catch (error) { setMessage(error.message); }
+    finally { setSaving(false); }
+  }
+
+  async function changeBookingStatus(booking, status) {
+    try {
+      await request("/bookings/" + booking.id + "/status", {
+        method: "PATCH", body: JSON.stringify({ user_id: user.id, status })
+      });
+      window.location.reload();
+    } catch (error) { setMessage(error.message); }
+  }
+
+  const tabs = [
+    ["bookings", "Bookings"], ["analytics", "Analytics"],
+    ["about", "About the venue"], ["calendar", "Calendar & availability"]
+  ];
+
+  return <main className="content-section manager-venue-workspace">
+    <header className="manager-venue-header">
+      <div><span className="eyebrow">VENUE MANAGER WORKSPACE</span>
+        <h1>{venue?.name || user.venue_name || "Your assigned venue"}</h1>
+        <p>{venue ? venue.city + ", " + venue.region + " · " + (venue.category === "golf" ? "Golf course" : "Restaurant") : "Manage your venue's bookings, performance and availability."}</p>
+      </div>
+      <span className="manager-role-label">Venue manager</span>
+    </header>
+    <nav className="manager-venue-tabs" aria-label="Venue workspace sections">
+      {tabs.map(([id, label]) => <button key={id} className={activeTab === id ? "active" : ""} onClick={() => setActiveTab(id)}>{label}</button>)}
+    </nav>
+
+    {activeTab === "bookings" && <section className="manager-venue-section">
+      <div className="section-head"><div><span className="eyebrow">RESERVATIONS</span><h2>Bookings for your venue</h2><p>Only reservations made for your assigned venue are shown here.</p></div></div>
+      <div className="manager-venue-metrics">
+        <Stat label="Total bookings" value={bookings.length}/>
+        <Stat label="Confirmed" value={confirmed.length}/>
+        <Stat label="Cancelled" value={cancelled.length}/>
+        <Stat label="Revenue" value={money(revenue)}/>
+      </div>
+      {bookings.length ? <div className="ticket-list">{bookings.map(booking => <article className="ticket-card" key={booking.id}>
+        <div className="ticket-symbol"><Ticket/></div><div className="ticket-main"><span className="eyebrow">{booking.status.toUpperCase()}</span><h3>{booking.customer || "Customer"}</h3>
+          <p><CalendarDays size={14}/>{booking.booking_date} <Clock3 size={14}/>{booking.slot} <Users size={14}/>{booking.party_size}</p>
+          <small>{booking.customer_email || ""} · {booking.confirmation_code}</small></div>
+        <div className="ticket-price"><b>{money(booking.amount)}</b>{booking.status === "confirmed" && booking.booking_date >= today && <button className="text-button" onClick={() => changeBookingStatus(booking, "cancelled")}>Cancel booking</button>}</div>
+      </article>)}</div> : <div className="empty"><Ticket/><h3>No bookings yet</h3><p>New reservations for this venue will appear here.</p></div>}
+    </section>}
+
+    {activeTab === "analytics" && <section className="manager-venue-section">
+      <div className="section-head"><div><span className="eyebrow">VENUE PERFORMANCE</span><h2>Booking analytics</h2><p>Performance calculated from this venue's booking records.</p></div></div>
+      <div className="manager-venue-metrics">
+        <Stat label="Total bookings" value={summary?.total_bookings ?? bookings.length}/>
+        <Stat label="Confirmed bookings" value={summary?.confirmed_bookings ?? confirmed.length}/>
+        <Stat label="Revenue" value={money(summary?.revenue ?? revenue)}/>
+        <Stat label="Guests / players" value={guests}/>
+      </div>
+      <div className="manager-analytics-grid">
+        <article className="category-analytics-panel"><h3>Popular booking times</h3><p>Based on confirmed reservations.</p>
+          {peakTimes.length ? <div className="peak-slot-list">{peakTimes.map(([time, count]) => <div key={time}><span>{time}</span><div><i style={{width: Math.max(8, count / peakTimes[0][1] * 100) + "%"}}/></div><b>{count}</b></div>)}</div> : <p>No confirmed bookings yet.</p>}
+        </article>
+        <article className="category-analytics-panel"><h3>Booking status</h3><p>{confirmed.length} confirmed · {cancelled.length} cancelled</p>
+          <strong className="manager-cancellation-rate">{bookings.length ? Math.round(cancelled.length / bookings.length * 100) : 0}%</strong><small>Cancellation rate</small>
+          <p>Average booking value: {money(confirmed.length ? revenue / confirmed.length : 0)}</p>
+        </article>
+      </div>
+    </section>}
+
+    {activeTab === "about" && <section className="manager-venue-section">
+      <div className="section-head"><div><span className="eyebrow">VENUE INFORMATION</span><h2>About the venue</h2><p>Public-facing information associated with your assigned venue.</p></div></div>
+      {venue ? <div className="manager-about-card"><div><span className="eyebrow">{venue.category === "golf" ? "GOLF COURSE" : "RESTAURANT"}</span><h2>{venue.name}</h2><p>{venue.description}</p></div>
+        <dl><div><dt>Location</dt><dd>{venue.city}, {venue.region}</dd></div><div><dt>Category</dt><dd>{venue.category === "golf" ? "Golf" : "Restaurant"}</dd></div><div><dt>Customer rating</dt><dd>★ {Number(venue.rating || 0).toFixed(1)}</dd></div><div><dt>Starting price</dt><dd>{money(venue.price_from)}</dd></div></dl>
+      </div> : <div className="empty"><Building2/><h3>Venue information unavailable</h3><p>We couldn't load the details for this manager account.</p></div>}
+    </section>}
+
+    {activeTab === "calendar" && <section className="manager-venue-section">
+      <div className="section-head"><div><span className="eyebrow">SCHEDULE MANAGEMENT</span><h2>Calendar & availability</h2><p>Update the slots and prices customers can book for your venue.</p></div></div>
+      <label className="schedule-date">Choose date<input type="date" min={today} value={scheduleDate} onChange={event => setScheduleDate(event.target.value)}/></label>
+      <div className="schedule-slot-grid">{scheduleSlots.map((slot, index) => <div className="schedule-slot" key={slot.time}>
+        <label><input type="checkbox" checked={slot.enabled !== false} onChange={event => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, enabled:event.target.checked} : item))}/><b>{slot.time}</b></label>
+        <label>Price<input type="number" min="0" value={slot.price} onChange={event => setScheduleSlots(items => items.map((item, i) => i === index ? {...item, price:Number(event.target.value)} : item))}/></label>
+        {!slot.enabled ? <small>Disabled</small> : !slot.available ? <small>Booked</small> : <small>Available</small>}
+      </div>)}</div>
+      <button className="button button-dark" onClick={saveSchedule} disabled={saving || !scheduleSlots.length}>{saving ? "Saving…" : "Save calendar updates"}</button>
+      {!scheduleSlots.length && <p className="dashboard-intro">Loading schedule or no slots are configured for this date.</p>}
+    </section>}
+    {message && <p className="schedule-message">{message}</p>}
+  </main>;
 }
 
 function Dashboard({ user, bookings, venues }) {
