@@ -12,6 +12,7 @@ from app.api.booking_routes import (
     BookingRequest,
     DemoBooking,
     DemoSession,
+    DemoVenueSchedule,
     DemoUser,
     DemoVenue,
     ScheduleSlotInput,
@@ -163,6 +164,90 @@ class BookingPlatformRouteTests(unittest.TestCase):
         )
         self.assertIn("golf courses have 06:30 AM available", answer)
         self.assertIn(other_course.name, answer)
+
+    def test_cookie_price_followup_filters_using_schedule_price(self):
+        cheaper_course = self.db.query(DemoVenue).filter_by(slug="sunrise-links").one()
+        self.db.add(DemoVenueSchedule(
+            venue_id=cheaper_course.id,
+            schedule_date=self.visit_date,
+            slot="06:30 AM",
+            price=1800,
+            enabled=True,
+        ))
+        self.db.commit()
+        history = [{
+            "role": "user",
+            "content": (
+                f"Is there booking for {self.venue.name} on "
+                f"{self.visit_date.isoformat()} at 06:30 AM"
+            ),
+        }, {
+            "role": "user",
+            "content": "Any other golf courses at that time slot",
+        }]
+        answer = _booking_availability_answer("Any under 2000/-", self.db, history)
+        self.assertIn("Sunrise Links Club", answer)
+        self.assertIn("₹1,800", answer)
+        self.assertNotIn("₹2,400", answer)
+
+    def test_cookie_city_followup_understands_hyd_and_filters_city(self):
+        history = [{
+            "role": "user",
+            "content": (
+                f"Is there booking for {self.venue.name} on "
+                f"{self.visit_date.isoformat()} at 06:30 AM"
+            ),
+        }]
+        answer = _booking_availability_answer(
+            "What are other golf courses available in hyd",
+            self.db,
+            history,
+        )
+        self.assertIn("Fairway Escape Golf Club", answer)
+        self.assertIn("(Hyderabad)", answer)
+        self.assertNotIn("Bengaluru", answer)
+        self.assertNotIn("Chennai", answer)
+
+    def test_cookie_combines_city_and_price_followup_filters(self):
+        cheaper_course = self.db.query(DemoVenue).filter_by(slug="fairway-escape").one()
+        self.db.add(DemoVenueSchedule(
+            venue_id=cheaper_course.id,
+            schedule_date=self.visit_date,
+            slot="06:30 AM",
+            price=1900,
+            enabled=True,
+        ))
+        self.db.commit()
+        history = [{
+            "role": "user",
+            "content": (
+                f"Is there booking for {self.venue.name} on "
+                f"{self.visit_date.isoformat()} at 06:30 AM"
+            ),
+        }]
+        answer = _booking_availability_answer(
+            "Any golf courses in Hyderabad under 2000?",
+            self.db,
+            history,
+        )
+        self.assertIn("Fairway Escape Golf Club", answer)
+        self.assertIn("₹1,900", answer)
+        self.assertNotIn("Green Valley Golf Resort", answer)
+
+    def test_cookie_alternative_search_excludes_original_venue(self):
+        history = [{
+            "role": "user",
+            "content": (
+                f"Is there booking for {self.venue.name} on "
+                f"{self.visit_date.isoformat()} at 06:30 AM"
+            ),
+        }]
+        answer = _booking_availability_answer(
+            "Any other golf courses at that time slot",
+            self.db,
+            history,
+        )
+        self.assertNotIn(self.venue.name, answer)
 
     def test_manager_analytics_only_counts_assigned_venue(self):
         create_booking(
