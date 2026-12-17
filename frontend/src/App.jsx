@@ -1038,7 +1038,6 @@ export default function App() {
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const [workspaceUser, setWorkspaceUser] = useState(() => { if (!localStorage.getItem("venue-demo-token")) return null; try { return JSON.parse(localStorage.getItem("venue-demo-user") || "null"); } catch { return null; } });
-  const [demoAccounts, setDemoAccounts] = useState([]);
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginRole, setLoginRole] = useState("customer");
@@ -1095,8 +1094,6 @@ export default function App() {
   useEffect(() => { loadWebsites(); }, []);
 
   useEffect(() => {
-    fetch("/api/booking/demo-accounts").then((response) => response.ok ? response.json() : Promise.reject(new Error("Could not load demo accounts.")))
-      .then((data) => setDemoAccounts(data.accounts || [])).catch(() => setLoginError("Could not load demo accounts. Check that the backend is running."));
     const token = localStorage.getItem("venue-demo-token");
     if (token && workspaceUser?.id) {
       fetch("/api/booking/bookings?user_id=" + workspaceUser.id, { headers: { Authorization: "Bearer " + token } })
