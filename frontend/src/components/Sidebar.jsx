@@ -9,6 +9,7 @@ const ownerItems = [
   { id: "jobs", label: "Ingestion Jobs", icon: Layers3 },
   { id: "analytics", label: "Platform Analytics", icon: Activity },
   { id: "booking", label: "Venue Operations", icon: Compass },
+  { id: "settings", label: "Settings", icon: Settings },
 ];
 const managerItems = [
   { id: "websites", label: "My Website", icon: Home },
