@@ -32,110 +32,225 @@ def _booking_availability_answer(
     db: Session,
     history: list | None = None,
 ) -> str | None:
-    """Answer venue slot checks and alternatives from the shared booking database."""
-    lowered = (message or "").lower()
-    booking_terms = r"\b(?:booking|booked|availability|available|slot|tee time|reserve)\b"
-    alternative_request = bool(re.search(
-        r"\b(?:other|another|alternative|alternatives)\b", lowered
-    ) and re.search(r"\b(?:golf|course|courses|venue|venues)\b", lowered))
+    """Answer demo-venue discovery and availability follow-ups from the booking DB.
 
-    if not re.search(booking_terms, lowered) and not alternative_request:
+    Conversation history is used only to resolve search constraints (date, time,
+    category, previous venue). Venue names, cities, prices and availability always
+    come from the database.
+    """
+    current = (message or "").strip()
+    lowered = current.lower()
+    history_items = list(history or [])[-12:]
+
+    user_turns = []
+    for item in history_items:
+        role = getattr(item, "role", None)
+        content = getattr(item, "content", None)
+        if isinstance(item, dict):
+            role = item.get("role")
+            content = item.get("content")
+        if role == "user" and isinstance(content, str) and content.strip():
+            user_turns.append(content.strip())
+
+    combined_text = " ".join(user_turns + [current])
+    combined_lower = combined_text.lower()
+    venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
+
+    alternative_request = bool(re.search(
+        r"\b(?:other|another|alternative|alternatives|different)\b", lowered
+    ) and re.search(
+        r"\b(?:golf|course|courses|venue|venues|club|clubs)\b", lowered
+    ))
+    mentions_search = bool(re.search(
+        r"\b(?:booking|booked|availability|available|slot|tee[\s-]?time|reserve|courses?|venues?)\b",
+        lowered,
+    ))
+    has_filter = bool(re.search(
+        r"\b(?:under|below|less than|up to|cheaper|in|at)\b|₹|rs\.?",
+        lowered,
+    ))
+    has_booking_context = bool(
+        re.search(r"\b20\d{2}-\d{2}-\d{2}\b", combined_text)
+        or re.search(r"\b(?:AM|PM)\b", combined_text, re.IGNORECASE)
+        or any(v.name.lower() in combined_lower for v in venues)
+    )
+    if not (mentions_search or alternative_request or (has_filter and has_booking_context)):
         return None
 
-    venues = db.query(DemoVenue).filter(DemoVenue.active.is_(True)).all()
-    context_messages = [
-        item.content if hasattr(item, "content") else str(item.get("content", ""))
-        for item in (history or [])[-10:]
-        if (getattr(item, "role", None) == "user" or
-            (isinstance(item, dict) and item.get("role") == "user"))
-    ]
-    context = " ".join(context_messages)
-    combined = f"{context} {message}"
-
-    date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", combined)
-    time_match = re.search(r"\b(0?\d|1[0-2]):([0-5]\d)\s*(AM|PM)\b", combined, re.IGNORECASE)
+    # Resolve the most recently stated date and time, so a follow-up can change
+    # either value without losing the other one.
+    date_matches = list(re.finditer(r"\b(20\d{2}-\d{2}-\d{2})\b", combined_text))
     requested_date = None
-    if date_match:
+    if date_matches:
         try:
-            requested_date = date.fromisoformat(date_match.group(1))
+            requested_date = date.fromisoformat(date_matches[-1].group(1))
         except ValueError:
             return "That date doesn't look valid. Please provide it as YYYY-MM-DD."
 
+    time_matches = list(re.finditer(
+        r"\b(0?\d|1[0-2]):([0-5]\d)\s*(AM|PM)\b",
+        combined_text,
+        re.IGNORECASE,
+    ))
     requested_time = None
-    if time_match:
+    if time_matches:
+        match = time_matches[-1]
         requested_time = (
-            f"{int(time_match.group(1)):02d}:{time_match.group(2)} "
-            f"{time_match.group(3).upper()}"
+            f"{int(match.group(1)):02d}:{match.group(2)} {match.group(3).upper()}"
         )
 
-    is_alternative = alternative_request
-    venue = next((item for item in venues if item.name.lower() in lowered), None)
+    # Category is a conversation constraint. A newly mentioned category in the
+    # current message takes precedence; otherwise retain the previous one.
+    category = None
+    if re.search(r"\b(?:golf|course|courses|tee[\s-]?time)\b", lowered):
+        category = "golf"
+    elif re.search(r"\b(?:restaurant|restaurants|dining|table|food)\b", lowered):
+        category = "restaurant"
+    elif re.search(r"\b(?:golf|course|courses|tee[\s-]?time)\b", combined_lower):
+        category = "golf"
+    elif re.search(r"\b(?:restaurant|restaurants|dining|table|food)\b", combined_lower):
+        category = "restaurant"
 
-    if is_alternative or (not venue and requested_date and requested_time):
-        if not requested_date or not requested_time:
-            return "I can find other golf courses, but I need the date and tee time. Please provide both."
+    # Match city names and common short forms against cities actually present in
+    # the demo venue database. Prefer the latest city mention in the conversation.
+    city_aliases = {
+        "Hyderabad": ("hyderabad", "hyd"),
+        "Bengaluru": ("bengaluru", "bangalore", "blr"),
+        "Visakhapatnam": ("visakhapatnam", "vizag"),
+        "Mysuru": ("mysuru", "mysore"),
+        "Pune": ("pune",),
+        "Chennai": ("chennai", "madras"),
+        "Goa": ("goa",),
+        "Ooty": ("ooty",),
+    }
+    city_mentions = []
+    for canonical, aliases in city_aliases.items():
+        for alias in aliases:
+            for match in re.finditer(
+                rf"(?<![a-z]){re.escape(alias)}(?![a-z])",
+                combined_text,
+                re.IGNORECASE,
+            ):
+                city_mentions.append((match.start(), canonical))
+    requested_city = max(city_mentions, default=(0, None), key=lambda item: item[0])[1]
+
+    # Apply an explicit price ceiling. A later price constraint supersedes an
+    # earlier one; otherwise a follow-up retains the prior ceiling.
+    price_matches = list(re.finditer(
+        r"\b(?:under|below|less than|cheaper than|up to|maximum(?: of)?|max(?:imum)?(?: of)?)\s*(?:₹|rs\.?\s*)?([\d,]+)\s*/?-?",
+        combined_text,
+        re.IGNORECASE,
+    ))
+    max_price = int(price_matches[-1].group(1).replace(",", "")) if price_matches else None
+
+    # Identify venues explicitly discussed by the user. "Other courses" must
+    # exclude the original venue even when the current follow-up omits its name.
+    mentioned_venues = [
+        venue for venue in venues
+        if re.search(rf"(?<![a-z0-9]){re.escape(venue.name.lower())}(?![a-z0-9])", combined_lower)
+    ]
+    current_venue = next(
+        (venue for venue in venues if venue.name.lower() in lowered),
+        None,
+    )
+    is_alternative = alternative_request or bool(
+        re.search(r"\b(?:other|another|different)\b", lowered)
+        and category == "golf"
+    )
+
+    # A venue-specific availability question keeps its original behaviour.
+    if current_venue and not is_alternative:
+        venue = current_venue
+        if not requested_date:
+            return f"I found {venue.name} in the demo booking system. Which date would you like me to check? Please use YYYY-MM-DD."
+        if not requested_time:
+            return f"I can check {venue.name} for {requested_date.isoformat()}. What time should I check?"
         if requested_date < date.today():
-            return f"{requested_date.isoformat()} is in the past, so I can't check availability for that date."
-        category_golf = bool(re.search(r"\b(?:golf|course|courses|tee time)\b", combined, re.IGNORECASE))
-        candidates = [
-            item for item in venues
-            if (item.category == "golf" if category_golf else True)
-            and (not venue or item.id != venue.id)
-        ]
-        available = []
-        unavailable = []
-        for candidate in candidates:
-            slot = next(
-                (item for item in available_slots(candidate, requested_date, db)
-                 if item["time"].upper() == requested_time),
-                None,
-            )
-            if slot and slot["available"]:
-                available.append((candidate, slot))
-            elif slot:
-                unavailable.append(candidate.name)
-        if available:
-            lines = [
-                f"- {candidate.name} ({candidate.city}) — ₹{slot['price']:,}"
-                for candidate, slot in available
-            ]
+            return f"{requested_date.isoformat()} is in the past, so I can't check or create a new booking for that date."
+        slots = available_slots(venue, requested_date, db)
+        selected = next((slot for slot in slots if slot["time"].upper() == requested_time), None)
+        if selected is None:
+            offered = ", ".join(slot["time"] for slot in slots) or "No slots are configured"
             return (
-                f"Yes. These golf courses have {requested_time} available on "
-                f"{requested_date.isoformat()}:\n" + "\n".join(lines)
+                f"{venue.name} has no slot listed at {requested_time} on {requested_date.isoformat()}. "
+                f"The configured times are: {offered}."
             )
+        if selected["available"]:
+            return (
+                f"Yes — {venue.name} has an available slot at {selected['time']} on "
+                f"{requested_date.isoformat()}. The listed demo price is ₹{selected['price']:,}. "
+                "This is an availability check only; the slot is not reserved until a customer completes booking."
+            )
+        status_text = "disabled by the venue manager" if not selected["enabled"] else "already booked"
         return (
-            f"I checked the demo booking schedules for {requested_time} on "
-            f"{requested_date.isoformat()}, but no other matching golf courses have "
-            "that slot available. Try a different time or date."
+            f"No — {venue.name} at {selected['time']} on {requested_date.isoformat()} is "
+            f"{status_text}. Please choose another available time."
         )
 
-    if not venue:
+    # Venue discovery and follow-up filters require a date/time before we can
+    # claim a venue has an available tee time.
+    if not requested_date or not requested_time:
+        if requested_city or max_price is not None or alternative_request:
+            missing = []
+            if not requested_date:
+                missing.append("date (YYYY-MM-DD)")
+            if not requested_time:
+                missing.append("tee time (for example, 06:30 AM)")
+            return "I can filter the demo venues, but I need the " + " and ".join(missing) + "."
         return None
-    if not requested_date:
-        return f"I found {venue.name} in the demo booking system. Which date would you like me to check? Please use YYYY-MM-DD."
-    if not requested_time:
-        return f"I can check {venue.name} for {requested_date.isoformat()}. What time should I check?"
     if requested_date < date.today():
-        return f"{requested_date.isoformat()} is in the past, so I can't check or create a new booking for that date."
+        return f"{requested_date.isoformat()} is in the past, so I can't check availability for that date."
 
-    slots = available_slots(venue, requested_date, db)
-    selected = next((slot for slot in slots if slot["time"].upper() == requested_time), None)
-    if selected is None:
-        offered = ", ".join(slot["time"] for slot in slots) or "No slots are configured"
-        return (
-            f"{venue.name} has no slot listed at {requested_time} on {requested_date.isoformat()}. "
-            f"The configured times are: {offered}."
+    excluded_ids = {
+        venue.id for venue in mentioned_venues
+        if is_alternative or venue.id != (current_venue.id if current_venue else None)
+    }
+    candidates = [
+        venue for venue in venues
+        if (category is None or venue.category == category)
+        and (requested_city is None or venue.city.lower() == requested_city.lower())
+        and (not is_alternative or venue.id not in excluded_ids)
+    ]
+
+    available = []
+    for candidate in candidates:
+        slot = next(
+            (item for item in available_slots(candidate, requested_date, db)
+             if item["time"].upper() == requested_time),
+            None,
         )
-    if selected["available"]:
+        if slot and slot["available"] and (max_price is None or slot["price"] < max_price):
+            available.append((candidate, slot))
+
+    # Sort by price, then rating and name for predictable, useful comparisons.
+    available.sort(key=lambda item: (item[1]["price"], -float(item[0].rating or 0), item[0].name.lower()))
+
+    if available:
+        filters = []
+        if requested_city:
+            filters.append(f"in {requested_city}")
+        if max_price is not None:
+            filters.append(f"under ₹{max_price:,}")
+        scope = (" " + " ".join(filters)) if filters else ""
+        lines = [
+            f"- {venue.name} ({venue.city}) — ₹{slot['price']:,}"
+            for venue, slot in available
+        ]
         return (
-            f"Yes — {venue.name} has an available slot at {selected['time']} on "
-            f"{requested_date.isoformat()}. The listed demo price is ₹{selected['price']:,}. "
-            "This is an availability check only; the slot is not reserved until a customer completes booking."
+            f"These demo {category or 'venue'} options have {requested_time} available "
+            f"on {requested_date.isoformat()}{scope}:\\n" + "\\n".join(lines)
         )
-    status_text = "disabled by the venue manager" if not selected["enabled"] else "already booked"
+
+    scope = []
+    if requested_city:
+        scope.append(f"in {requested_city}")
+    if max_price is not None:
+        scope.append(f"under ₹{max_price:,}")
+    scope_text = (" " + " ".join(scope)) if scope else ""
     return (
-        f"No — {venue.name} at {selected['time']} on {requested_date.isoformat()} is "
-        f"{status_text}. Please choose another available time."
+        f"I checked the demo booking schedules for {requested_time} on "
+        f"{requested_date.isoformat()}{scope_text}, but found no matching available "
+        "venues. You can try a different time, date, city or price range."
     )
 
 # General chat has no live browsing or selected-website evidence. Route requests
