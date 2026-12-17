@@ -101,6 +101,19 @@ export default function App({ onLogout }) {
     request("/demo-accounts").then(result => setDemoAccounts(result.accounts || [])).catch(() => {});
   }, [user?.id]);
   useEffect(() => { localStorage.setItem("venue-demo-user", JSON.stringify(user)); }, [user]);
+  useEffect(() => {
+    if (!venues.length) return;
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts[0] !== "booking" || parts[1] !== "venues" || !parts[2]) return;
+    const venue = venues.find((item) => String(item.id) === String(parts[2]));
+    if (!venue) return;
+    setSelectedVenue(venue);
+    setPageState("venue");
+    request("/venues/" + venue.id + "/availability?booking_date=" + bookingDate)
+      .then((result) => setSlots(result.slots || []))
+      .catch((error) => { setError(error.message); setSlots([]); });
+  }, [venues]);
+
 
   useEffect(() => {
     function syncBookingRoute() {
@@ -233,7 +246,10 @@ export default function App({ onLogout }) {
     </main>}
 
     {page === "venue" && selectedVenue && <main className="content-section venue-detail">
-      <div className="venue-detail-nav"><button className="back-link" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>← Back to explore</button><button className="button button-outline" onClick={() => setPage(user?.role === "customer" ? "tickets" : "discover")}>{user?.role === "customer" ? "My bookings" : "Explore all venues"} <ChevronRight size={15}/></button></div>
+      <div className="venue-detail-nav"><button className="back-link" onClick={() => {
+        if (window.history.state?.booking) window.history.back();
+        else { setSelectedVenue(null); setPage("discover"); }
+      }}>← Back to explore</button><button className="button button-outline" onClick={() => setPage(user?.role === "customer" ? "tickets" : "discover")}>{user?.role === "customer" ? "My bookings" : "Explore all venues"} <ChevronRight size={15}/></button></div>
       <div className={"detail-banner " + selectedVenue.category}><span>{selectedVenue.category === "golf" ? "⛳ GOLF CLUB" : "🍽 RESTAURANT"}</span><h1>{selectedVenue.name}</h1><p><MapPin size={15}/>{selectedVenue.city}, {selectedVenue.region} <span>•</span> <Star size={15} fill="currentColor"/>{selectedVenue.rating.toFixed(1)}</p></div>
       <div className="booking-layout"><section className="detail-copy"><span className="eyebrow">ABOUT THIS PLACE</span><h2>Everything you need to plan your visit.</h2><p>{selectedVenue.description}</p><div className="detail-facts"><span><Clock3/> Flexible time slots</span><span><Users/> Easy group booking</span><span><CalendarDays/> Instant confirmation</span></div><div className="venue-help-panel"><b>What can I do here?</b><p>Explore the venue details, check available dates and times, and return to Explore venues whenever you want to compare other places.</p><button className="text-button" onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Browse other venues <ChevronRight size={14}/></button></div></section>
       {user?.role === "customer" ? <section className="booking-card"><span className="eyebrow">RESERVE YOUR SLOT</span><label>Date<input type="date" min={today} value={bookingDate} onChange={e => loadSlots(e.target.value)}/></label><label>{selectedVenue.category === "golf" ? "Players" : "Guests"}<select value={partySize} onChange={e => setPartySize(e.target.value)}>{[1,2,3,4,5,6,8,10,12].map(n => <option key={n} value={n}>{n}</option>)}</select></label><div className="slot-list"><b>Available times</b>{slots.map(s => <button key={s.time} disabled={!s.available} className={selectedSlot === s.time ? "slot selected" : "slot"} onClick={() => setSelectedSlot(s.time)}><span>{s.time}</span><b>{money(s.price)}</b><small>{s.available ? "Available" : "Booked"}</small></button>)}</div><button className="button button-dark full" disabled={!selectedSlot} onClick={bookNow}>Confirm booking <ChevronRight size={17}/></button><small className="muted">Demo booking only. No payment is collected.</small></section> :
