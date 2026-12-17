@@ -200,3 +200,31 @@
 .booking-platform-root .booking-compare-floating:hover{background:#0f5948!important}
 .booking-platform-root .role-chip{background:#e3f2e7!important;color:#176b58!important}
 @media(max-width:650px){.booking-platform-root .booking-subnav{background:#fff!important}}
+
+
+/* Category-specific owner analytics */
+.booking-platform-root .category-dashboard-switch{display:flex;gap:8px;flex-wrap:wrap;margin:25px 0 20px}
+.booking-platform-root .category-dashboard-switch button{border:1px solid #cbdccf;background:#fff;color:#53685b;border-radius:9px;padding:10px 17px;font-size:12px;font-weight:750}
+.booking-platform-root .category-dashboard-switch button.active{background:#176b58;border-color:#176b58;color:#fff}
+.booking-platform-root .category-dashboard-heading{margin:8px 0 18px}
+.booking-platform-root .category-dashboard-heading h3{font:800 22px Manrope;color:#203b30;margin:0}
+.booking-platform-root .category-dashboard-heading p{font-size:12px;color:#63786c;margin:6px 0 0}
+.booking-platform-root .category-insights-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0 26px}
+.booking-platform-root .category-insight-card,.booking-platform-root .category-analytics-panel{background:#fff;border:1px solid #dce7df;border-radius:12px;padding:20px;box-shadow:0 7px 22px #183d2810}
+.booking-platform-root .category-insight-card>strong{display:block;font:800 25px Manrope;color:#176b58;margin:8px 0}
+.booking-platform-root .category-insight-card p{font-size:11px;line-height:1.6;color:#63786c;margin:0}
+.booking-platform-root .category-analytics-layout{display:grid;grid-template-columns:1.2fr .8fr;gap:15px;margin:22px 0 28px}
+.booking-platform-root .category-analytics-panel .section-head{margin-bottom:16px}
+.booking-platform-root .category-analytics-panel .section-head h2{font-size:18px}
+.booking-platform-root .category-venue-list{display:grid;gap:0}
+.booking-platform-root .category-venue-row{display:flex;justify-content:space-between;gap:15px;padding:13px 0;border-top:1px solid #e8eee9}
+.booking-platform-root .category-venue-row>div:last-child{text-align:right}
+.booking-platform-root .category-venue-row strong,.booking-platform-root .category-venue-row b{display:block;font-size:12px;color:#203b30}
+.booking-platform-root .category-venue-row small{display:block;font-size:10px;color:#63786c;margin-top:5px}
+.booking-platform-root .peak-slot-list{display:grid;gap:15px}
+.booking-platform-root .peak-slot-list>div{display:grid;grid-template-columns:80px 1fr 22px;gap:10px;align-items:center;font-size:11px;color:#53685b}
+.booking-platform-root .peak-slot-list>div>div{height:9px;border-radius:20px;background:#edf3ee;overflow:hidden}
+.booking-platform-root .peak-slot-list i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#5eaa7b,#176b58)}
+.booking-platform-root .peak-slot-list b{font-size:11px;color:#203b30}
+.booking-platform-root .venue-card-clickable:hover .venue-title h3{color:#203b30!important}
+@media(max-width:800px){.booking-platform-root .category-analytics-layout{grid-template-columns:1fr}.booking-platform-root .category-insights-grid{grid-template-columns:1fr}}
