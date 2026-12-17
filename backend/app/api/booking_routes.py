@@ -423,7 +423,10 @@ def demo_accounts(db: Session = Depends(get_db)):
     accounts = db.query(DemoUser).order_by(DemoUser.role, DemoUser.username).all()
     return {"password": "demo123", "accounts": [
         {"username": user.username, "role": user.role, "label": user.full_name,
-         "venue_id": user.venue_id}
+         "venue_id": user.venue_id,
+         "venue_name": (db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first().name
+                        if user.venue_id and db.query(DemoVenue).filter(DemoVenue.id == user.venue_id).first()
+                        else None)}
         for user in accounts
     ]}
 
