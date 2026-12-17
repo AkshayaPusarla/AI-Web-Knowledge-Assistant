@@ -1318,11 +1318,11 @@ export default function App() {
       <input id="workspace-login-username" autoComplete="username" value={loginUsername} onChange={(event) => setLoginUsername(event.target.value)} placeholder={loginRole === "customer" ? "Enter your customer username" : loginRole === "manager" ? "Enter your manager username" : "Enter owner username"} required/>
       <label htmlFor="workspace-login-password">Password</label>
       <input id="workspace-login-password" type="password" autoComplete="current-password" value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} placeholder="Enter your password" required/>
-      <p className="workspace-login-hint">{loginRole === "customer" ? "Customer demo: customer / demo123" : loginRole === "manager" ? "Use your assigned manager username and password." : "Owner demo: owner / demo123"}</p>
+      <p className="workspace-login-hint">Demo password for testing: <strong>demo123</strong></p>
       <button className="workspace-login-submit" type="submit" disabled={loginBusy}>{loginBusy ? "Signing in…" : "Sign in to VenueInsight AI"} <span>→</span></button>
     </form>
     {loginError && <p className="workspace-login-error" role="alert">{loginError}</p>}
-    <div className="workspace-login-security">Your account type controls which workspace features you can access.</div>
+    <div className="workspace-login-demo-users"><strong>Demo usernames for testing</strong><p><span>Customer:</span> customer</p><p><span>Venue managers:</span> manager_fairway, manager_blue, manager_royal, manager_eagle, manager_sunrise, manager_birdie, manager_pinecrest and other seeded manager accounts</p><p><span>Owner:</span> owner</p></div><div className="workspace-login-security">Your selected account type controls which workspace features you can access.</div>
   </section></div>
 
   return <div className="app-shell">
