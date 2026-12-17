@@ -351,7 +351,7 @@ function Dashboard({ user, bookings, venues }) {
     counts[slot] = (counts[slot] || 0) + 1;
     return counts;
   }, {})).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const venuePerformance = categoryVenues.map(v => {
+  const venuePerformance = (selectedOwnerVenue ? [selectedOwnerVenue] : categoryVenues).map(v => {
     const rows = confirmed.filter(b => String(b.venue_id) === String(v.id));
     return { ...v, booking_count: rows.length, revenue: rows.reduce((sum, b) => sum + Number(b.amount || 0), 0) };
   }).sort((a, b) => b.booking_count - a.booking_count);
@@ -368,9 +368,10 @@ function Dashboard({ user, bookings, venues }) {
     </div>}
 
     {isOwner && <div className="category-dashboard-heading">
-      <div><span className="eyebrow">{ownerCategory === "all" ? "ALL CATEGORIES" : ownerCategory === "golf" ? "GOLF BUSINESS" : "RESTAURANT BUSINESS"}</span>
-      <h3>{ownerCategory === "all" ? "Platform overview" : ownerCategory === "golf" ? "Golf operations" : "Restaurant operations"}</h3>
-      <p>{ownerCategory === "golf" ? "Tee-time demand, player bookings and golf venue performance." : ownerCategory === "restaurant" ? "Dining reservations, guest demand and restaurant performance." : "A consolidated view of every demo venue and reservation."}</p></div>
+      <div>{selectedOwnerVenue && <button className="category-back-link" onClick={() => setSelectedOwnerVenueId(null)}>← Back to venues</button>}
+      <span className="eyebrow">{selectedOwnerVenue ? "INDIVIDUAL VENUE" : ownerCategory === "all" ? "ALL CATEGORIES" : ownerCategory === "golf" ? "GOLF BUSINESS" : "RESTAURANT BUSINESS"}</span>
+      <h3>{selectedOwnerVenue?.name || (ownerCategory === "all" ? "Platform overview" : ownerCategory === "golf" ? "Golf operations" : "Restaurant operations")}</h3>
+      <p>{selectedOwnerVenue ? selectedOwnerVenue.city + " · " + (selectedOwnerVenue.category === "golf" ? "Golf course" : "Restaurant") + " · Venue-specific bookings and performance." : ownerCategory === "golf" ? "Tee-time demand, player bookings and golf venue performance." : ownerCategory === "restaurant" ? "Dining reservations, guest demand and restaurant performance." : "A consolidated view of every demo venue and reservation."}</p></div>
     </div>}
 
     <div className="stat-grid">
