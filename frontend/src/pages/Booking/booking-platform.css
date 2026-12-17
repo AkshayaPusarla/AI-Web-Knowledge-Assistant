@@ -348,3 +348,7 @@
 .booking-platform-root .manager-header-actions{display:flex;align-items:center;gap:10px}
 @media(max-width:950px){.booking-platform-root .tour-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.booking-platform-root .tour-grid,.booking-platform-root .tour-form-grid{grid-template-columns:1fr}.booking-platform-root .tour-reservation-row,.booking-platform-root .tour-manager-row{align-items:flex-start;flex-direction:column}.booking-platform-root .manager-header-actions{align-items:flex-start;flex-direction:column}}
+
+.booking-platform-root .assistant-sources{display:grid;gap:6px;margin:10px 0;padding:10px 12px;border:1px solid #d5e5d9;border-radius:9px;background:#f4faf5}
+.booking-platform-root .assistant-sources b{font-size:10px;color:#426353}
+.booking-platform-root .assistant-sources a{font-size:10px;color:#176b58;text-decoration:underline;overflow-wrap:anywhere}
