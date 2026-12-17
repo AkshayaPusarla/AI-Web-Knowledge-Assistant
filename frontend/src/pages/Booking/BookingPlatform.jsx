@@ -296,6 +296,7 @@ export default function App({ onLogout, activeSection }) {
         if (!response.ok) throw new Error(result.detail || "Cookie couldn't retrieve the venue's collected website information.");
         setAssistantReply(result.answer || "I couldn't find a relevant answer in the collected venue information.");
         setAssistantSources(result.sources || []);
+        setAssistantConversationId(result.conversation_id || assistantConversationId);
         setAssistantHistory(items => [...items, { role: "user", content: message }, { role: "assistant", content: result.answer || "" }].slice(-12));
         setAssistantOptions([]);
         setAssistantVenues([]);
@@ -366,7 +367,7 @@ export default function App({ onLogout, activeSection }) {
 
     {assistantOpen && <aside className="assistant-panel"><div className="assistant-head"><div className="assistant-icon"><Sparkles size={18}/></div><div><b>Cookie</b><small>Connected to live demo availability</small></div><button className="icon-btn" onClick={() => setAssistantOpen(false)}><X size={17}/></button></div><div className="assistant-chat"><div className="assistant-bubble">{assistantReply}</div>{assistantSources.length > 0 && <div className="assistant-sources"><b>Sources from this venue</b>{assistantSources.slice(0,4).map((source,index) => <a key={source.url || source.source_url || index} href={source.url || source.source_url || "#"} target="_blank" rel="noreferrer">{source.title || source.page_title || source.url || source.source_url || "Collected venue page"}</a>)}</div>}{assistantVenues.length > 0 && <div className="assistant-venue-options">{assistantVenues.map(venue => <button key={venue.id} onClick={() => { setAssistantVenue(String(venue.id)); openVenue(venue); setAssistantOpen(false); }}><b>{venue.name}</b><small>{venue.category} · {venue.city} · From {money(venue.price_from)}</small><span>View availability →</span></button>)}</div>}{assistantOptions.length > 0 && <div className="assistant-slots">{assistantOptions.map(s=><button key={s.time} disabled={!s.available} onClick={() => setAssistantSlot(s.time)} className={assistantSlot === s.time ? "selected" : ""}>{s.time} · {money(s.price)} {s.available ? "" : "· Booked"}</button>)}</div>}</div><form className="assistant-form" onSubmit={sendAssistant}>
       <label className="assistant-field-label">Venue
-        <select value={assistantVenue} onChange={e => setAssistantVenue(e.target.value); setAssistantHistory([]); setAssistantConversationId(null); setAssistantSources([]);}>
+        <select value={assistantVenue} onChange={e => { setAssistantVenue(e.target.value); setAssistantHistory([]); setAssistantConversationId(null); setAssistantSources([]); }}>
           <option value="">Choose a venue</option>{venues.filter(v => user?.role !== "venue_manager" || String(v.id) === String(user.venue_id)).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
       </label>
