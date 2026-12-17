@@ -240,23 +240,14 @@ export default function App({ onLogout }) {
   const isCustomer = user?.role === "customer";
 
   return <div className="booking-platform-root">
-    {user?.role === "venue_manager" ? (
-      <nav className="booking-subnav manager-workspace-nav" aria-label="Venue management navigation">
-        <div className="booking-subnav-title"><Building2 size={17}/><span>Venue Management</span></div>
-        <div className="booking-subnav-links"><button className="active" onClick={() => setPage("dashboard")}>My venue workspace</button></div>
-        <span className="booking-subnav-context">{user.venue_name || "Assigned venue"}</span>
-      </nav>
-    ) : (
-      <nav className="booking-subnav" aria-label="Venue booking navigation">
-        <div className="booking-subnav-title"><Building2 size={17}/><span>Venue Booking</span></div>
-        <div className="booking-subnav-links">
-          <button className={page === "discover" || page === "venue" ? "active" : ""} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
-          {user?.role === "customer" && <button className={page === "tickets" ? "active" : ""} onClick={() => setPage("tickets")}>My bookings</button>}
-          {user?.role === "owner" && <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>Business overview</button>}
-        </div>
-        <span className="booking-subnav-context">{user?.role === "customer" ? "Customer experience" : user?.role === "owner" ? "Platform owner" : "Guest experience"}</span>
-      </nav>
-    )}
+    {user?.role === "customer" && <nav className="booking-subnav" aria-label="Customer booking navigation">
+      <div className="booking-subnav-title"><Building2 size={17}/><span>Explore Experiences</span></div>
+      <div className="booking-subnav-links">
+        <button className={page === "discover" || page === "venue" ? "active" : ""} onClick={() => { setPage("discover"); setSelectedVenue(null); }}>Explore venues</button>
+        <button className={page === "tickets" ? "active" : ""} onClick={() => setPage("tickets")}>My bookings</button>
+      </div>
+      <span className="booking-subnav-context">Customer experience</span>
+    </nav>}
 
     {(notice || error) && <div className="booking-feedback-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setNotice(""); setError(""); } }}><section className={`booking-feedback-dialog ${error ? "is-error" : "is-success"}`} role="alertdialog" aria-modal="true"><div className="booking-feedback-symbol">{error ? "!" : "✓"}</div><h2>{error ? "Action couldn't be completed" : "All set!"}</h2><p>{error || notice}</p><button className="button button-dark" onClick={() => { setNotice(""); setError(""); }}>Got it</button></section></div>}
 
