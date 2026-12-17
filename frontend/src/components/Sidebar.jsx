@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, Bot, ChevronDown, Compass, FolderKanban, HelpCircle, Home, Layers3, LogOut, Plus, Settings, SlidersHorizontal, UserRound } from "lucide-react";
 
 const items = [
@@ -13,6 +13,7 @@ const items = [
 
 export default function Sidebar({ active, onNavigate, user, onSignOut }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  useEffect(() => { setProfileOpen(false); }, [active]);
   return (
     <aside className="sidebar">
       <div className="brand">
