@@ -5,11 +5,13 @@ on:
     branches:
       - feature/demo-booking-platform
       - feature/booking-ux-unification
+      - integration/full-project
   pull_request:
     branches:
       - feature/review-persistence-api
       - main
       - feature/demo-booking-platform
+      - integration/full-project
 
 jobs:
   booking-platform-tests:
@@ -31,7 +33,7 @@ jobs:
       - name: Run booking platform regression tests
         env:
           PYTHONPATH: .
-        run: python -m unittest tests.test_booking_routes tests.test_tour_routes -v
+        run: python -m unittest tests.test_booking_routes tests.test_tour_routes tests.test_access_diagnostics tests.test_category_classifier tests.test_scraper_headless_mode -v
 
   frontend-build:
     runs-on: ubuntu-latest
