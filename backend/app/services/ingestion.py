@@ -362,6 +362,7 @@ def _crawl_internal_pages(
     root_result: dict,
     website_id: int,
     db: Session,
+    progress_callback=None,
 ):
     """
     Breadth-first crawl of same-host internal links.
@@ -403,11 +404,14 @@ def _crawl_internal_pages(
         visited.add(page_url)
 
         try:
+            if progress_callback:
+                progress_callback("internal_page_started", "Scraping an internal page.", {"url": page_url, "depth": depth})
             page_result = access_website(
                 url=page_url,
                 website_id=website_id,
                 db=db,
                 crawl_products=False,
+                progress_callback=progress_callback,
             )
             final_url = _canonicalize_page_url(
                 page_result.get("url") or page_url
@@ -421,6 +425,13 @@ def _crawl_internal_pages(
 
             visited.add(final_url)
             successful_pages.append((final_url, page_result))
+            if progress_callback:
+                progress_callback("internal_page_extracted", "An internal page was extracted.", {
+                    "url": final_url,
+                    "title": page_result.get("title"),
+                    "images_found": len(page_result.get("images") or []),
+                    "products_found": len(page_result.get("products") or []),
+                })
 
             if depth < MAX_CRAWL_DEPTH:
                 for child_url in page_result.get("internal_links") or []:
@@ -495,6 +506,7 @@ def ingest_website(website_id: int, db: Session, progress_callback=None):
             root_result=crawl_seed_result,
             website_id=website_id,
             db=db,
+            progress_callback=emit,
         )
 
         emit("internal_crawl_completed", "Internal page crawl completed.", {
