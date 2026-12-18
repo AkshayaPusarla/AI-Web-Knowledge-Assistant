@@ -1566,6 +1566,7 @@ def scrape_website(
     url: str,
     crawl_products: bool = True,
     product_urls=None,
+    progress_callback=None,
 ):
     options = Options()
 
@@ -1586,11 +1587,20 @@ def scrape_website(
 
     driver = None
 
+    def emit(event_type, message, details=None):
+        if progress_callback:
+            try:
+                progress_callback(event_type, message, details or {})
+            except Exception:
+                pass
+
     try:
+        emit("browser_starting", "Starting Selenium browser extraction.", {"headless": False})
         driver = webdriver.Chrome(options=options)
         driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
         driver.set_script_timeout(20)
 
+        emit("browser_navigating", "Opening the website in Selenium.", {"url": url})
         print(f"\nOpening website: {url}")
         _navigate_with_timeout(driver, url, label="category page")
 
@@ -1634,6 +1644,14 @@ def scrape_website(
             soup = BeautifulSoup(html, 'html.parser')
 
         page_data = extract_page_data(html, current_url)
+        emit("browser_extracted", "Rendered page content extracted.", {
+            "url": current_url,
+            "title": page_data.get("title"),
+            "headings": (page_data.get("headings") or [])[:20],
+            "images_found": len(page_data.get("images") or []),
+            "products_found": len(products),
+            "reviews_found": len(page_data.get("reviews") or []),
+        })
 
         product_details = []
         if crawl_products and page_type == "category_page" and products:
