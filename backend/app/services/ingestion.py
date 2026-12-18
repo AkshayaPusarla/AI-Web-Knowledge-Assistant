@@ -446,7 +446,14 @@ def _crawl_internal_pages(
     return successful_pages, failed_pages, len(discovered)
 
 
-def ingest_website(website_id: int, db: Session):
+def ingest_website(website_id: int, db: Session, progress_callback=None):
+    def emit(event_type, message, details=None):
+        if progress_callback:
+            try:
+                progress_callback(event_type, message, details or {})
+            except Exception:
+                # Progress reporting must never interrupt a successful ingestion.
+                pass
     website = db.query(Website).filter(
         Website.id == website_id
     ).first()
@@ -455,13 +462,23 @@ def ingest_website(website_id: int, db: Session):
         raise ValueError("Website not found")
 
     try:
+        emit("access_check", "Checking robots.txt and website accessibility.", {"url": website.url})
         # The submitted URL is mandatory. If it is blocked, ingestion fails
         # clearly and no child links are attempted.
         root_result = access_website(
             url=website.url,
             website_id=website_id,
             db=db,
+            progress_callback=emit,
         )
+        emit("root_extracted", "The main website page was extracted.", {
+            "title": root_result.get("title"),
+            "headings": (root_result.get("headings") or [])[:20],
+            "images_found": len(root_result.get("images") or []),
+            "products_found": len(root_result.get("products") or []),
+            "reviews_found": len(root_result.get("reviews") or []),
+            "access_method": root_result.get("access_method"),
+        })
 
         # Product detail pages can expose useful same-site links (specifications,
         # sizing guides, shipping/returns pages, etc.). Add those links to the
@@ -473,11 +490,18 @@ def ingest_website(website_id: int, db: Session):
                 crawl_links.extend(detail.get("internal_links") or [])
         crawl_seed_result["internal_links"] = list(dict.fromkeys(crawl_links))
 
+        emit("internal_crawl_started", "Crawling permitted same-site links.")
         child_pages, child_pages_failed, links_discovered = _crawl_internal_pages(
             root_result=crawl_seed_result,
             website_id=website_id,
             db=db,
         )
+
+        emit("internal_crawl_completed", "Internal page crawl completed.", {
+            "pages_found": len(child_pages) + 1,
+            "pages_failed": child_pages_failed,
+            "links_discovered": links_discovered,
+        })
 
         # The root page plus every successfully fetched child page is saved.
         root_page_url = _canonicalize_page_url(
@@ -489,7 +513,11 @@ def ingest_website(website_id: int, db: Session):
         product_reviews = []
         all_product_details = []
 
+        emit("persisting", "Saving extracted pages, images, products and reviews.", {
+            "pages": len(pages_to_save),
+        })
         for page_url, page_result in pages_to_save:
+            emit("page_persisting", "Saving an extracted page.", {"url": page_url})
             page, page_image_count = _save_scraped_page(
                 website_id=website_id,
                 page_url=page_url,
@@ -610,6 +638,13 @@ def ingest_website(website_id: int, db: Session):
         website.last_scraped_at = datetime.now(timezone.utc)
 
         db.commit()
+        emit("saved", "Website content and extracted records were saved.", {
+            "pages": len(pages_to_save) + product_detail_pages_saved,
+            "images_saved": images_saved,
+            "products_saved": products_saved,
+            "reviews_saved": reviews_saved,
+            "category": website.category,
+        })
 
         products_found = sum(
             len(page_result.get("products") or [])
@@ -656,6 +691,7 @@ def ingest_website(website_id: int, db: Session):
         if website:
             website.status = "failed"
             db.commit()
+        emit("failed", "Website ingestion failed.", {"reason": str(error)[:1000]})
 
         # Preserve expected access failures so the API can return the
         # appropriate HTTP status (for example, 429 instead of 500).
