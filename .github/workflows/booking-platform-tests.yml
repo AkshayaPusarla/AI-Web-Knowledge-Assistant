@@ -1,0 +1,53 @@
+name: Booking platform checks # authenticated booking regression and frontend build
+
+on:
+  push:
+    branches:
+      - feature/demo-booking-platform
+      - feature/booking-ux-unification
+      - integration/full-project
+  pull_request:
+    branches:
+      - feature/review-persistence-api
+      - main
+      - feature/demo-booking-platform
+      - integration/full-project
+
+jobs:
+  booking-platform-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run booking platform regression tests
+        env:
+          PYTHONPATH: .
+        run: python -m unittest tests.test_booking_routes tests.test_tour_routes tests.test_category_classifier tests.test_ingestion_event_routes -v
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Build frontend
+        run: npm run build
