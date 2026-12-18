@@ -2976,3 +2976,54 @@ body{background:var(--workspace-canvas)!important;color:var(--workspace-ink)!imp
 .top-notifications .notification-list article p{margin:4px 0;color:#63786c;font-size:10px;line-height:1.5}
 .top-notifications .notification-list article small{color:#87948c;font-size:9px;text-transform:capitalize}
 .top-notifications .notification-empty{padding:20px;color:#718178;font-size:11px;line-height:1.6}
+
+
+/* Live ingestion event timeline */
+.ingestion-events-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0;
+  font-size: 12px;
+}
+.ingestion-events-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-color, #dbe4e2);
+  border-radius: 12px;
+  background: var(--surface-muted, rgba(100, 116, 139, 0.06));
+}
+.ingestion-event-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.ingestion-event-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #3b8b76;
+}
+.ingestion-event-row strong {
+  display: block;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.ingestion-event-row p {
+  margin: 3px 0;
+  font-size: 13px;
+}
+.ingestion-event-row small,
+.ingestion-event-row time,
+.ingestion-events-empty {
+  color: var(--text-muted, #64748b);
+  font-size: 11px;
+}
+.ingestion-event-row time {
+  white-space: nowrap;
+}
