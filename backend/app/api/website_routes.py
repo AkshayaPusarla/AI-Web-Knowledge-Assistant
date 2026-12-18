@@ -15,6 +15,7 @@ from app.schemas.review_schema import ReviewListResponse
 
 from app.services.ingestion import ingest_website
 from app.services.access_manager import WebsiteAccessError
+from app.services.ingestion_events import make_progress_callback, record_ingestion_event
 
 from app.models.website_access_log import WebsiteAccessLog
 from app.models.scraped_page import ScrapedPage
@@ -322,13 +323,16 @@ def _run_ingestion_job(job_id: int, website_id: int):
         db.commit()
 
         try:
-            ingest_website(website_id, db)
+            progress_callback = make_progress_callback(job_id, website_id)
+            progress_callback("started", "Website ingestion started.", {"website_id": website_id})
+            ingest_website(website_id, db, progress_callback=progress_callback)
             job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
             if job:
                 job.status = "completed"
                 job.completed_at = datetime.now(timezone.utc)
                 job.error_message = None
                 db.commit()
+                progress_callback("completed", "Website ingestion completed successfully.")
         except Exception as error:
             db.rollback()
             job = db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
@@ -340,6 +344,14 @@ def _run_ingestion_job(job_id: int, website_id: int):
             if website:
                 website.status = "failed"
             db.commit()
+            try:
+                record_ingestion_event(
+                    db, job_id, website_id, "failed",
+                    "Website ingestion could not be completed.",
+                    {"reason": str(error)[:1000]},
+                )
+            except Exception:
+                db.rollback()
     finally:
         db.close()
 
