@@ -46,6 +46,7 @@ export const api = {
   deleteWebsite: (id) => request(`/websites/${id}`, { method: "DELETE" }),
   getIngestionJobs: () => request("/websites/ingestion-jobs/?limit=30"),
   getLatestIngestionJob: (id) => request(`/websites/${id}/ingestion-jobs/latest`),
+  getIngestionEvents: (jobId, afterId = 0) => request(`/websites/jobs/${jobId}/events?after_id=${afterId}`),
   getConversations: (limit = 50) => request(`/chat/conversations/?limit=${limit}`),
   getConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`),
   deleteConversation: (id) => request(`/chat/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),
