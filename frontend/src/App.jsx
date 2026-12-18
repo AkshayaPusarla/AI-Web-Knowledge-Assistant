@@ -340,7 +340,10 @@ function IngestionJobs({ jobs, websites, onIngestAgain, refreshingWebsiteId }) {
           cursor = result.next_after_id ?? events[events.length - 1].id;
           setJobEvents((current) => ({
             ...current,
-            [expandedJobId]: [...(current[expandedJobId] || []), ...events],
+            [expandedJobId]: [
+              ...(current[expandedJobId] || []),
+              ...events.filter((event) => !(current[expandedJobId] || []).some((saved) => String(saved.id) === String(event.id))),
+            ],
           }));
         }
         if (["completed", "failed", "error"].includes(String(result?.status || "").toLowerCase()) && timer) {
