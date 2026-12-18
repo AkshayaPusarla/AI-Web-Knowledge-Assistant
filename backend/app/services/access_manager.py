@@ -505,7 +505,7 @@ def _get_httpx_response_with_retries(url, website_id, db):
     raise httpx.RequestError("HTTPX request failed without a response.")
 
 
-def access_website(url: str, website_id: int, db, crawl_products: bool = True):
+def access_website(url: str, website_id: int, db, crawl_products: bool = True, progress_callback=None):
     """
     Check robots.txt, try HTTPX with limited transient retries, then use
     Selenium if browser rendering is required.
@@ -513,8 +513,12 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
     Security responses such as CAPTCHA, login requirements, HTTP 403, and
     HTTP 429 are recorded and are not bypassed or retried.
     """
+    if progress_callback:
+        progress_callback("robots_check", "Checking robots.txt permissions.", {"url": url})
     _check_robots_permission(url, website_id, db)
 
+    if progress_callback:
+        progress_callback("httpx_request", "Trying direct HTTP access first.", {"url": url})
     httpx_error = None
     allow_selenium_fallback = False
 
@@ -692,7 +696,9 @@ def access_website(url: str, website_id: int, db, crawl_products: bool = True):
     # Browser rendering is only attempted for a detected JS app shell or
     # a known review widget that HTTPX could not render.
     try:
-        result = scrape_website(url, crawl_products=crawl_products)
+        if progress_callback:
+            progress_callback("browser_fallback", "JavaScript rendering is required; starting browser extraction.", {"url": url})
+        result = scrape_website(url, crawl_products=crawl_products, progress_callback=progress_callback)
 
         if not _is_useful_result(result):
             raise WebsiteAccessError(
