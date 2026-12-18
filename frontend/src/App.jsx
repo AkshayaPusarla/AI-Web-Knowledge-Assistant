@@ -324,6 +324,40 @@ function JobElapsed({ job }) {
 
 function IngestionJobs({ jobs, websites, onIngestAgain, refreshingWebsiteId }) {
   const [tab, setTab] = useState("not-started");
+  const [expandedJobId, setExpandedJobId] = useState(null);
+  const [jobEvents, setJobEvents] = useState({});
+  useEffect(() => {
+    if (expandedJobId == null) return undefined;
+    let cancelled = false;
+    let cursor = 0;
+    let timer = null;
+    const pollEvents = async () => {
+      try {
+        const result = await api.getIngestionEvents(expandedJobId, cursor);
+        if (cancelled) return;
+        const events = Array.isArray(result?.events) ? result.events : [];
+        if (events.length) {
+          cursor = result.next_after_id ?? events[events.length - 1].id;
+          setJobEvents((current) => ({
+            ...current,
+            [expandedJobId]: [...(current[expandedJobId] || []), ...events],
+          }));
+        }
+        if (["completed", "failed", "error"].includes(String(result?.status || "").toLowerCase()) && timer) {
+          window.clearInterval(timer);
+          timer = null;
+        }
+      } catch {
+        // Keep the job card usable if event polling is temporarily unavailable.
+      }
+    };
+    pollEvents();
+    timer = window.setInterval(pollEvents, 2500);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearInterval(timer);
+    };
+  }, [expandedJobId]);
   const visibleJobs = jobs;
   const isPending = (status) => ["pending", "queued", "not_started", "created"].includes(String(status || "").toLowerCase());
   const isRunning = (status) => ["running", "processing", "in_progress"].includes(String(status || "").toLowerCase());
@@ -367,6 +401,20 @@ function IngestionJobs({ jobs, websites, onIngestAgain, refreshingWebsiteId }) {
             <div className="ingestion-job-meta"><span>Job #{job.id}</span>{job.created_at && <span>Started {safeDate(job.started_at || job.created_at)}</span>}{running && <JobElapsed job={job}/>}</div>
             {job.error_message && <p className="ingestion-job-error">{job.error_message}</p>}
             {running && <div className="jobs-progress-track"><span/></div>}
+            <button type="button" className="text-button ingestion-events-toggle" onClick={() => setExpandedJobId((current) => String(current) === String(job.id) ? null : job.id)}>
+              {String(expandedJobId) === String(job.id) ? "Hide activity" : "View live activity"} <ChevronDown size={14}/>
+            </button>
+            {String(expandedJobId) === String(job.id) && <div className="ingestion-events-panel" aria-live="polite">
+              {(jobEvents[job.id] || []).length ? jobEvents[job.id].map((event) => {
+                const detail = event.details || {};
+                const context = [detail.title, detail.url, detail.pages_found != null ? `${detail.pages_found} pages` : null, detail.images_found != null ? `${detail.images_found} images` : null, detail.products_found != null ? `${detail.products_found} products` : null, detail.category].filter(Boolean).join(" · ");
+                return <div className="ingestion-event-row" key={event.id}>
+                  <span className="ingestion-event-dot"/>
+                  <div><strong>{String(event.event_type || "update").replaceAll("_", " ")}</strong><p>{event.message}</p>{context && <small>{context}</small>}</div>
+                  {event.created_at && <time>{safeDate(event.created_at)}</time>}
+                </div>;
+              }) : <p className="ingestion-events-empty">Waiting for scraping activity…</p>}
+            </div>}
           </div>
           {!pending && !running && <button className="button button-secondary job-reingest-button" onClick={() => onIngestAgain(job.website_id)} disabled={refreshingWebsiteId === job.website_id || !site}>
             <RefreshCw size={14} className={refreshingWebsiteId === job.website_id ? "spin" : ""}/>
