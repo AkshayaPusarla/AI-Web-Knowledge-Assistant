@@ -352,3 +352,12 @@
 .booking-platform-root .assistant-sources{display:grid;gap:6px;margin:10px 0;padding:10px 12px;border:1px solid #d5e5d9;border-radius:9px;background:#f4faf5}
 .booking-platform-root .assistant-sources b{font-size:10px;color:#426353}
 .booking-platform-root .assistant-sources a{font-size:10px;color:#176b58;text-decoration:underline;overflow-wrap:anywhere}
+
+/* Venue information panel (demo data, tee-sheet integration) */
+.venue-help-panel dl{margin:8px 0 0;display:grid;gap:6px}
+.venue-help-panel dl div{display:grid;grid-template-columns:150px 1fr;gap:10px;font-size:14px}
+.venue-help-panel dt{font-weight:600;color:#4b5b52}
+.venue-help-panel dd{margin:0}
+.venue-photo.spa{background:linear-gradient(135deg,#e9d9ef,#b8c9e6)}
+.detail-banner.spa{background:linear-gradient(135deg,#6b4c8a,#3f5f8f)}
+@media (max-width:640px){.venue-help-panel dl div{grid-template-columns:1fr}}

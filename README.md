@@ -119,7 +119,7 @@ uvicorn app.main:app --reload
 
 The backend runs at:
 
-- API base: http://127.0.0.1:8000
+- API base: http://127.0.0.1:8000 (use `--port 8100` when running next to The Greeter; see docs/GREETER_INTEGRATION.md)
 - Interactive API documentation: http://127.0.0.1:8000/docs
 - Health check: http://127.0.0.1:8000/health
 
@@ -138,6 +138,10 @@ npm run dev
 Open the Vite URL shown in the terminal (normally http://localhost:5173).
 
 The Vite development server proxies `/api` requests to the backend at `http://127.0.0.1:8000` by default. To use another backend origin, set `VITE_BACKEND_ORIGIN` before starting Vite.
+
+## Integration with The Greeter
+
+A read-only, key-protected API (`/integration/v1`), extra demo golf clubs and spas with tee sheets, and port 8100 for side-by-side running are described in [`docs/GREETER_INTEGRATION.md`](docs/GREETER_INTEGRATION.md).
 
 ## Running tests
 

@@ -26,6 +26,34 @@ SITES = [
     {"slug":"copper-canyon","name":"Copper Canyon Golf Resort","city":"Nashik","state":"Maharashtra","course":"Copper Canyon Valley Course","holes":9,"par":36,"price":1700,"rating":4.1,"reviews":16,"feature":"A scenic nine-hole option with beginner packages and equipment rental.","cleanliness":7.8,"cleanliness_note":"Course is playable and scenic; washrooms and rental storage need more frequent cleaning.","facilities":["Nine-hole valley course","Beginner packages","Club rental","Putting green","Small cafe","Changing rooms"],"nearest":[("Nashik Road Railway Station","13 km"),("Nashik Airport","24 km"),("Valley View Inn","2 km")],"availability":"Usually easy to book, with the most choice on weekday afternoons.","slots":[("06:40 AM",1700,"Available"),("08:30 AM",1800,"Available"),("12:40 PM",1500,"Available"),("03:20 PM",1600,"Available")],"cancellation":"Full refund up to 12 hours before play; 50% refund within 12 hours; no refund for no-shows.","reviews_data":[("Omkar Patil",4,"Affordable beginner course with nice valley scenery."),("Priti Deshmukh",4,"Easy booking and helpful rental staff."),("Sameer Kulkarni",3,"Good value, but washrooms need better cleaning."),("Asha Rao",2,"Basic facilities and limited food options.")]},
 ]
 
+def _greeter_sites() -> list[dict]:
+    """Public-style websites for the clubs The Greeter works with. All fictional. Their sample tee times are
+    deliberately a static snapshot: a scraped page, which is not the same as the live tee sheet."""
+    from app.services.tee_sheet import GOLF
+    symbols = {"USD": "$", "GBP": "£", "AED": "AED ", "CAD": "CA$", "AUD": "A$"}
+    countries = {"California": ("USA", "US"), "Colorado": ("USA", "US"), "Florida": ("USA", "US"), "Texas": ("USA", "US"), "Hawaii": ("USA", "US"),
+                 "Scotland": ("United Kingdom", "GB"), "Dubai": ("United Arab Emirates", "AE"), "Ontario": ("Canada", "CA"), "New South Wales": ("Australia", "AU")}
+    out = []
+    for i, g in enumerate(GOLF):
+        country, cc = countries[g["region"]]
+        base = g["price"]
+        out.append({
+            "slug": g["slug"], "name": g["name"], "city": g["city"], "state": g["region"], "course": f"{g['name']} Course", "holes": g["holes"], "par": g["par"],
+            "price": base, "rating": g["rating"], "reviews": 18 + i * 7, "country": country, "cc": cc, "sym": symbols[g["cur"]],
+            "feature": g["rules"].get("access") or g["rules"].get("ballot") or g["rules"].get("walk_up") or f"A {g['holes']}-hole course, {g['transport'].lower()}.",
+            "cleanliness": round(8.2 + (i % 7) * 0.2, 1), "cleanliness_note": "Well-kept clubhouse and locker rooms (fictional note).",
+            "facilities": ["Driving range", "Putting green", "Pro shop", "Clubhouse"] + (["Club rental"] if i % 2 == 0 else []),
+            "nearest": [(g["transport"], f"{g['km']} km from the resort")],
+            "availability": "Sample snapshot only. Check the club's live tee sheet before planning.",
+            "slots": [("07:30 AM", base, "Available"), ("09:10 AM", round(base * 1.15), "Limited"), ("11:00 AM", round(base * 1.1), "Available"), ("02:30 PM", round(base * 0.8), "Available")],
+            "cancellation": g["rules"]["cancellation"],
+            "reviews_data": [("Demo golfer", 5, "Well-kept course and a friendly pro shop."), ("Demo guest", 4, "Good value; the morning tee times go first."), ("Demo visitor", 3, "Lovely layout, but the pace of play was slow.")],
+        })
+    return out
+
+
+SITES = SITES + _greeter_sites()
+
 PHOTO_URLS = {
     "fairway-escape": [
         "https://images.unsplash.com/photo-1671904942522-8e2a0dbb709f?auto=format&fit=crop&w=1600&q=85",
@@ -125,7 +153,7 @@ def _page(site: dict, page: str) -> str:
     <meta name="description" content="{feature} Golf course, tee times, facilities and player reviews in {city}.">
     <script type="application/ld+json">{{
       "@context":"https://schema.org","@type":"SportsActivityLocation","name":"{name}",
-      "address":{{"@type":"PostalAddress","addressLocality":"{city}","addressRegion":"{escape(site['state'])}","addressCountry":"IN"}},
+      "address":{{"@type":"PostalAddress","addressLocality":"{city}","addressRegion":"{escape(site['state'])}","addressCountry":"{escape(site.get('cc', 'IN'))}"}},
       "aggregateRating":{{"@type":"AggregateRating","ratingValue":"{site['rating']}","reviewCount":"{site['reviews']}"}}
     }}</script>
     <style>
@@ -139,21 +167,21 @@ def _page(site: dict, page: str) -> str:
     article,.panel{{background:white;border:1px solid #d9e5dc;border-radius:12px;padding:18px;margin:12px 0}}
     .pill{{display:inline-block;background:#e1eee5;padding:5px 10px;border-radius:20px}}
     footer{{padding:24px;text-align:center;color:#62756a}}a{{color:#176b56}}
-    </style></head><body><header><h1>{name}</h1><p>{title} · {city}, India</p><span class="pill">Fictional demo website — test data only</span></header>
+    </style></head><body><header><h1>{name}</h1><p>{title} · {city}, {escape(site.get('country', 'India'))}</p><span class="pill">Fictional demo website — test data only</span></header>
     <nav>{nav}</nav><main>"""
     footer = f"""</main><footer>© 2026 {name} · Fictional demo data for VenueInsight AI testing.</footer></body></html>"""
-    hero_image = PHOTO_URLS[slug][0]
+    hero_image = (PHOTO_URLS.get(slug) or PHOTO_URLS["fairway-escape"])[0]
     hero = f'<section class="hero"><img src="{hero_image}" alt="Representative photographic golf-course landscape for {name}"><div class="pad"><h2>{title}</h2><p>{feature}</p><small>Representative course photography · Unsplash</small></div></section>'
     if page in ("", "index.html"):
         body = hero + f"""<section class="grid">
         <article><h2>Course at a glance</h2><p>{site['holes']} holes · Par {site['par']} · {city}</p></article>
         <article><h2>Player rating</h2><p>{site['rating']} out of 5 from {site['reviews']} demo reviews</p></article>
-        <article><h2>Green fee</h2><p>From ₹{site['price']:,} per player</p></article>
+        <article><h2>Green fee</h2><p>From {site.get('sym', '₹')}{site['price']:,} per player</p></article>
         <article><h2>Cleanliness</h2><p>{site['cleanliness']}/10 guest cleanliness score</p></article></section>
         <section class="panel"><h2>Welcome to {name}</h2><p>{feature} Compare course size, rates, cleanliness, facilities, nearby landmarks, tee-time availability and cancellation terms across our fictional demo clubs.</p><p><a href="course.html">Course & facilities</a> · <a href="tee-times.html">View tee times</a> · <a href="reviews.html">Read reviews</a></p></section>{reviews}"""
     elif page == "course.html":
         body = hero + f"""<section class="panel"><h2>Course information</h2><p>{title} is an {site['holes']}-hole, par {site['par']} layout in {city}, {escape(site['state'])}. {feature}</p>
-        <ul><li>Course type: {escape(site['feature'])}</li><li>Holes: {site['holes']}</li><li>Par: {site['par']}</li><li>Green fee from: ₹{site['price']:,} per player</li><li>Cleanliness score: {site['cleanliness']}/10</li><li>Cleanliness details: {escape(site['cleanliness_note'])}</li><li>Facilities: {escape(', '.join(site['facilities']))}</li><li>Dress code: Collared golf shirt and golf shoes recommended</li></ul></section>
+        <ul><li>Course type: {escape(site['feature'])}</li><li>Holes: {site['holes']}</li><li>Par: {site['par']}</li><li>Green fee from: {site.get('sym', '₹')}{site['price']:,} per player</li><li>Cleanliness score: {site['cleanliness']}/10</li><li>Cleanliness details: {escape(site['cleanliness_note'])}</li><li>Facilities: {escape(', '.join(site['facilities']))}</li><li>Dress code: Collared golf shirt and golf shoes recommended</li></ul></section>
         <section class="panel"><h2>Nearby places and distances</h2><ul>{''.join(f'<li>{escape(place)} — {escape(distance)}</li>' for place, distance in site['nearest'])}</ul></section>"""
     elif page == "tee-times.html":
         slots = site["slots"]

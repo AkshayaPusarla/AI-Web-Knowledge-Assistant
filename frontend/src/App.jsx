@@ -1210,7 +1210,7 @@ export default function App() {
       setWebsites(managerSites);
       if (selected) setSelected(managerSites.find((item) => item.id === selected.id) || null);
     } catch (err) {
-      setError(`${err.message}. Make sure the FastAPI backend is running at http://127.0.0.1:8000.`);
+      setError(`${err.message}. Make sure the FastAPI backend is running at http://127.0.0.1:8100.`);
     } finally { if (showLoading) setLoading(false); }
   }
 

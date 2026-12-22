@@ -15,6 +15,7 @@ from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Str
 from sqlalchemy.orm import Session, relationship
 
 from app.database.database import Base, get_db
+from app.services import tee_sheet as _tee_sheet  # noqa: F401  registers the tee-sheet tables
 
 try:
     from dotenv import load_dotenv
@@ -91,6 +92,7 @@ VENUE_SEED = [
     ("the-spice-room", "The Spice Room", "restaurant", "Chennai", "Tamil Nadu", "Regional tasting menus and comfortable private dining.", 4.7, 1250, "manager_spice"),
 ]
 SLOT_OPTIONS = {
+    "spa": [("10:00 AM", 140), ("12:00 PM", 140), ("03:00 PM", 160), ("05:00 PM", 160)],
     "golf": [("06:30 AM", 2400), ("07:40 AM", 2600), ("09:10 AM", 2800), ("03:20 PM", 2200)],
     "restaurant": [("12:00 PM", 900), ("01:30 PM", 1000), ("07:00 PM", 1200), ("08:30 PM", 1400)],
 }
@@ -122,6 +124,8 @@ def seed_demo_data(db: Session):
             db.add(DemoUser(username=manager, password="demo123", full_name=f"{name} Manager",
                             email=f"{manager}@demo.example", role="venue_manager", venue_id=venue.id))
     db.commit()
+    from app.services.tee_sheet import seed_venues
+    seed_venues(db)
 
 
 def venue_dict(v):
@@ -144,6 +148,7 @@ def booking_dict(b, db):
 
 
 def available_slots(venue, booking_date, db):
+    from app.services.tee_sheet import tee_slots
     booked = {b.slot for b in db.query(DemoBooking).filter(
         DemoBooking.venue_id == venue.id, DemoBooking.booking_date == booking_date,
         DemoBooking.status == "confirmed").all()}
@@ -152,6 +157,11 @@ def available_slots(venue, booking_date, db):
         DemoVenueSchedule.venue_id == venue.id,
         DemoVenueSchedule.schedule_date == booking_date
     ).order_by(DemoVenueSchedule.slot).all()
+    if not custom:
+        # Venues with a tee sheet (the Greeter-linked clubs and spas) use it; the rest keep the default demo slots.
+        sheet = tee_slots(db, venue, booking_date)
+        if sheet is not None:
+            return sheet
     source = [(item.slot, item.price, item.enabled) for item in custom] if custom else [
         (time, price, True) for time, price in SLOT_OPTIONS[venue.category]
     ]
@@ -209,13 +219,32 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
                      "venue_id": user.venue_id, "venue_name": venue.name if venue else None}}
 
 
+def _with_currency(db, rows):
+    profiles = {p.venue_id: p for p in db.query(_tee_sheet.DemoVenueProfile).all()}
+    for row in rows:
+        p = profiles.get(row["id"])
+        row["currency"] = p.currency if p else "INR"
+        row["greeter_demo"] = bool(p and p.greeter_resort_ref)
+    return rows
+
+
 @router.get("/venues")
 def list_venues(category: Optional[str] = None, db: Session = Depends(get_db)):
     seed_demo_data(db)
     query = db.query(DemoVenue).filter(DemoVenue.active.is_(True))
-    if category in ("golf", "restaurant"):
+    if category in ("golf", "restaurant", "spa"):
         query = query.filter(DemoVenue.category == category)
-    return [venue_dict(v) for v in query.order_by(DemoVenue.category, DemoVenue.name).all()]
+    return _with_currency(db, [venue_dict(v) for v in query.order_by(DemoVenue.category, DemoVenue.name).all()])
+
+
+@router.get("/venues/{venue_id}/profile")
+def venue_profile(venue_id: int, db: Session = Depends(get_db)):
+    """Public demo facts about a venue: hours, player limits, restrictions, how the club takes bookings."""
+    venue = db.query(DemoVenue).filter(DemoVenue.id == venue_id, DemoVenue.active.is_(True)).first()
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found.")
+    profile = _tee_sheet.profile_for(db, venue.id)
+    return _tee_sheet.profile_dict(profile) if profile else None
 
 
 @router.get("/venues/{venue_id}")
@@ -252,6 +281,8 @@ def create_booking(payload: BookingRequest, authorization: Optional[str] = Heade
     slot = next((s for s in available_slots(venue, payload.booking_date, db) if s["time"] == payload.slot), None)
     if not slot:
         raise HTTPException(status_code=409, detail="That slot is no longer available. Refresh availability.")
+    if slot.get("capacity") and payload.party_size > slot["capacity"]:
+        raise HTTPException(status_code=400, detail=f"This time fits at most {slot['capacity']} player(s).")
     booking = DemoBooking(confirmation_code="BK-" + token_hex(3).upper(),
                           user_id=user.id, venue_id=venue.id, booking_date=payload.booking_date,
                           slot=payload.slot, party_size=payload.party_size, amount=slot["price"])

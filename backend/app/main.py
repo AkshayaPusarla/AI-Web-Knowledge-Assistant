@@ -11,6 +11,7 @@ from app.api.demo_golf_routes import router as demo_golf_router
 from app.api.booking_routes import router as booking_router
 from app.api.tour_routes import router as tour_router
 from app.api.ingestion_event_routes import router as ingestion_event_router
+from app.api.integration_routes import router as integration_router
 
 import app.models
 from app.models.website_access_log import WebsiteAccessLog
@@ -66,6 +67,7 @@ app.include_router(demo_golf_router)
 app.include_router(booking_router)
 app.include_router(tour_router)
 app.include_router(ingestion_event_router)
+app.include_router(integration_router)
 
 
 @app.get("/")
