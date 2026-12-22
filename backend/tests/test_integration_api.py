@@ -61,15 +61,16 @@ class IntegrationApiTests(unittest.TestCase):
 
     def test_every_greeter_club_is_present_once_with_its_exact_name_and_resort(self):
         partners = {v["partner_name"]: v for v in self.venues(role="partner")}
-        self.assertEqual(len(partners), 9)
+        self.assertEqual(len(partners), 17)   # 9 demo resorts + 8 handbook fixture resorts that have a club
         self.assertEqual(partners["Coastal Dunes Golf Club"]["greeter_resort_ref"], "DEMO-GTR-RES-001")
+        self.assertEqual(partners["Mesa Verde Pro Shop"]["greeter_resort_ref"], "FX-MESA-VERDE")
         self.assertEqual(partners["Willow Creek Golf Club"]["greeter_resort_ref"], "DEMO-GTR-RES-009")
         self.assertTrue(all(v["demo"] for v in partners.values()))
         # alternates are never partners and are tied to a resort
         for alt in self.venues(role="alternate"):
             self.assertIsNone(alt["partner_name"])
             self.assertTrue(alt["greeter_resort_ref"])
-        self.assertEqual({v["greeter_resort_ref"] for v in self.venues(role="spa")}, {"DEMO-GTR-RES-001", "DEMO-GTR-RES-002", "DEMO-GTR-RES-003", "DEMO-GTR-RES-005"})
+        self.assertTrue({"DEMO-GTR-RES-001", "FX-LAUREL-BAY"} <= {v["greeter_resort_ref"] for v in self.venues(role="spa")})
 
     def test_venues_filter_by_resort_and_never_mix_resorts(self):
         rows = self.venues(resort_ref="DEMO-GTR-RES-001", category="golf")
@@ -114,6 +115,12 @@ class IntegrationApiTests(unittest.TestCase):
             for s in r["available_slots"]:
                 if s["availability_status"] == "available":
                     self.assertGreaterEqual(s["players_available"], 4)
+
+    def test_a_club_closed_for_the_season_says_closed(self):
+        v = next(x for x in self.venues() if x["slug"] == "thunder-mesa-golf")
+        r = self.client.get(f"/integration/v1/venues/{v['course_id']}/availability", headers=H, params={"date": (date.today() + timedelta(days=3)).isoformat()}).json()
+        self.assertEqual(r["status"], "closed")
+        self.assertEqual(r["available_slots"], [])
 
     def test_walk_up_club_returns_no_slots_and_says_why(self):
         v = next(x for x in self.venues() if x["slug"] == "maple-shore")

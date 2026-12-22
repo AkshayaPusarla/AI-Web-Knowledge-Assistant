@@ -30,9 +30,9 @@ def _greeter_sites() -> list[dict]:
     """Public-style websites for the clubs The Greeter works with. All fictional. Their sample tee times are
     deliberately a static snapshot: a scraped page, which is not the same as the live tee sheet."""
     from app.services.tee_sheet import GOLF
-    symbols = {"USD": "$", "GBP": "£", "AED": "AED ", "CAD": "CA$", "AUD": "A$"}
+    symbols = {"USD": "$", "GBP": "£", "AED": "AED ", "CAD": "CA$", "AUD": "A$", "EUR": "€"}
     countries = {"California": ("USA", "US"), "Colorado": ("USA", "US"), "Florida": ("USA", "US"), "Texas": ("USA", "US"), "Hawaii": ("USA", "US"),
-                 "Scotland": ("United Kingdom", "GB"), "Dubai": ("United Arab Emirates", "AE"), "Ontario": ("Canada", "CA"), "New South Wales": ("Australia", "AU")}
+                 "Scotland": ("United Kingdom", "GB"), "Maine": ("USA", "US"), "New York": ("USA", "US"), "Arizona": ("USA", "US"), "Andalusia": ("Spain", "ES"), "Mendoza": ("Argentina", "AR"), "Dubai": ("United Arab Emirates", "AE"), "Ontario": ("Canada", "CA"), "New South Wales": ("Australia", "AU")}
     out = []
     for i, g in enumerate(GOLF):
         country, cc = countries[g["region"]]

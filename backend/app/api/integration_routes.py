@@ -10,6 +10,7 @@ platform's own tee sheet at the moment of the call. Text scraped from a club's w
 only offered through /web-knowledge, never as slots.
 """
 import hmac
+import json
 import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
@@ -107,6 +108,9 @@ def availability(venue_id: int, day: date = Query(alias="date"), players: int = 
                 "message": f"This {'venue takes' if venue.category == 'spa' else 'club takes'} {profile.min_players} to {profile.max_players} players per booking."}
     if profile.booking_mode == "walk_up" or not profile.open_time:
         return {**base, "status": "no_tee_sheet", "message": "This club does not take advance tee times; guests walk up on the day. There is nothing to check."}
+    closed_until = (json.loads(profile.restrictions_json or "{}")).get("closed_until")
+    if closed_until and day.isoformat() < closed_until:
+        return {**base, "status": "closed", "message": f"The venue is closed until {closed_until}."}
     if day > date.today() + timedelta(days=ts.HORIZON_DAYS):
         return {**base, "status": "beyond_horizon", "message": f"The tee sheet opens {ts.HORIZON_DAYS} days ahead."}
     if str(day.weekday()) not in profile.open_days.split(","):

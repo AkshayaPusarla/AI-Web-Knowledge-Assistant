@@ -136,9 +136,75 @@ SPA = [
        open="08:00", close="19:00", km=0, transport="On site at the resort", mode="online", rating=4.9,
        rules={"cancellation": "Free until 48 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
 ]
+# The handbook's fixture resorts (FX-*): the same clubs The Greeter's test world uses, so the integration works on that world too.
+GOLF += [
+    _r(slug="harbor-pines", name="Harbor Pines Golf Desk", ref="FX-HARBOR-PINES", role="partner", city="Harbor Pines", region="Maine",
+       cur="USD", tz="America/New_York", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="request", price=150,
+       holes=18, par=72, km=1, transport="On the resort grounds", rating=4.5,
+       rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="mesa-verde", name="Mesa Verde Pro Shop", ref="FX-MESA-VERDE", role="partner", city="Mesa Verde", region="Colorado",
+       cur="USD", tz="America/Denver", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="phone", price=125,
+       holes=18, par=71, km=2, transport="Lodge shuttle", rating=4.4,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts mandatory before 10 am", "cancellation": "Free until 24 hours before", "advance_days": 21,
+              "handicap": "A handicap of 28 or under is required to play"}),
+    _r(slug="laurel-bay-links", name="Laurel Bay Links", ref="FX-LAUREL-BAY", role="partner", city="Laurel Bay", region="California",
+       cur="USD", tz="America/Los_Angeles", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="online", price=170,
+       holes=18, par=72, km=1, transport="Walkable", rating=4.6,
+       rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 45, "family": "Junior tees available"}),
+    _r(slug="club-de-golf-miramar", name="Club de Golf Miramar", ref="FX-CASA-MIRAMAR", role="partner", city="Miramar", region="Andalusia",
+       cur="EUR", tz="Europe/Madrid", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="request", price=110,
+       holes=18, par=72, km=3, transport="Hotel minibus", rating=4.5,
+       rules={"dress_code": "Collared shirts", "cart_policy": "Buggies for hire", "cancellation": "Free until 48 hours before", "advance_days": 30, "languages": "Spanish and English"}),
+    _r(slug="the-old-links", name="The Old Links", ref="FX-ST-RULES", role="partner", city="St Andrews", region="Scotland",
+       cur="GBP", tz="Europe/London", open="07:00", close="18:00", days="0123456", step=10, mn=2, mx=4, mode="ballot", price=160,
+       holes=18, par=72, km=1, transport="Five-minute walk", rating=4.9,
+       rules={"dress_code": "Jacket and tie in the clubhouse", "cart_policy": "Walking only", "cancellation": "Ballot entries can be withdrawn until the draw", "advance_days": 14,
+              "ballot": "Play is allocated by ballot; the draw closes 2 days before play"}),
+    _r(slug="willow-bend-public", name="Willow Bend Public Course", ref="FX-WILLOW-BEND", role="partner", city="Willow Bend", region="New York",
+       cur="USD", tz="America/New_York", open=None, close=None, days="0123456", step=30, mn=1, mx=4, mode="walk_up", price=55,
+       holes=18, par=70, km=1, transport="Across the road", rating=4.0,
+       rules={"dress_code": "Casual", "cart_policy": "Carts for hire", "cancellation": "Not applicable: no advance booking", "advance_days": 0, "walk_up": "First come, first served; quietest before 9:00. No tee times can be reserved."}),
+    _r(slug="club-estancia", name="Club Estancia", ref="FX-ESTANCIA", role="partner", city="Mendoza", region="Mendoza",
+       cur="USD", tz="America/Argentina/Buenos_Aires", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="members", price=90,
+       holes=18, par=72, km=2, transport="Hotel car", rating=4.5,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts included", "cancellation": "Free until 48 hours before", "advance_days": 30,
+              "access": "Hotel guests book through the hotel's golf desk; the club is members-only otherwise"}),
+    _r(slug="thunder-mesa-golf", name="Thunder Mesa Golf", ref="FX-THUNDER-MESA", role="partner", city="Thunder Mesa", region="Arizona",
+       cur="USD", tz="America/Phoenix", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="request", price=140,
+       holes=18, par=72, km=2, transport="Resort shuttle", rating=4.3,
+       rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 30,
+              "closed_until": "2027-07-01", "closed": "The course is closed for re-seeding until 1 July 2027"}),
+    # alternates near two fixture resorts
+    _r(slug="pine-hollow", name="Pine Hollow Golf Club", ref="FX-HARBOR-PINES", role="alternate", city="Pine Hollow", region="Maine",
+       cur="USD", tz="America/New_York", open="07:00", close="17:30", days="0123456", step=40, mn=1, mx=4, mode="online", price=130,
+       holes=18, par=71, km=14, transport="Taxi 20 minutes", rating=4.4,
+       rules={"dress_code": "Golf attire", "cart_policy": "Cart fee extra", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="canyon-wells", name="Canyon Wells Golf Club", ref="FX-MESA-VERDE", role="alternate", city="Canyon Wells", region="Colorado",
+       cur="USD", tz="America/Denver", open="07:00", close="17:30", days="0123456", step=40, mn=1, mx=4, mode="online", price=115,
+       holes=18, par=70, km=19, transport="Car, 25 minutes", rating=4.2,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 21}),
+]
+SPA += [
+    _r(slug="harbor-pines-spa", name="Harbor Pines Spa", ref="FX-HARBOR-PINES", city="Harbor Pines", region="Maine", cur="USD", tz="America/New_York", open="09:00", close="18:00", km=0,
+       transport="On site", mode="phone", rating=4.5, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="mesa-verde-spa", name="Mesa Verde Wellness Room", ref="FX-MESA-VERDE", city="Mesa Verde", region="Colorado", cur="USD", tz="America/Denver", open="10:00", close="18:00", km=0,
+       transport="On site", mode="request", rating=4.3, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 10 minutes early"}),
+    _r(slug="laurel-bay-spa", name="Laurel Bay Spa", ref="FX-LAUREL-BAY", city="Laurel Bay", region="California", cur="USD", tz="America/Los_Angeles", open="09:00", close="19:00", km=0,
+       transport="On site", mode="request", rating=4.7, rules={"cancellation": "Free until 24 hours before", "age": "Family resort: treatments for ages 16+; one adults-only treatment", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="casa-miramar-spa", name="Spa Casa Miramar", ref="FX-CASA-MIRAMAR", city="Miramar", region="Andalusia", cur="EUR", tz="Europe/Madrid", open="10:00", close="19:00", km=0,
+       transport="On site", mode="phone", rating=4.6, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early", "languages": "Spanish and English"}),
+    _r(slug="st-rules-spa", name="St Rule's House Spa", ref="FX-ST-RULES", city="St Andrews", region="Scotland", cur="GBP", tz="Europe/London", open="10:00", close="18:00", km=0,
+       transport="On site", mode="phone", rating=4.6, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="estancia-spa", name="Spa Estancia del Rio", ref="FX-ESTANCIA", city="Mendoza", region="Mendoza", cur="USD", tz="America/Argentina/Buenos_Aires", open="10:00", close="19:00", km=0,
+       transport="On site", mode="request", rating=4.5, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="thunder-mesa-spa", name="Thunder Mesa Spa", ref="FX-THUNDER-MESA", city="Thunder Mesa", region="Arizona", cur="USD", tz="America/Phoenix", open="09:00", close="18:00", km=0,
+       transport="On site", mode="request", rating=4.4, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+]
+
 TREATMENTS = [("Swedish massage, 60 min", 1.0, 1), ("Deep tissue massage, 90 min", 1.45, 1), ("Express facial, 45 min", 0.7, 1),
               ("Couples massage, 60 min", 1.9, 2), ("Hot stone therapy, 75 min", 1.25, 1)]
 SPA_BASE = {"USD": 140}
+SPA_CURRENCY_FACTOR = {"USD": 1.0, "EUR": 0.9, "GBP": 0.8, "AED": 3.6, "CAD": 1.35, "AUD": 1.5}
 
 
 def label_12h(hhmm: str) -> str:
@@ -214,7 +280,7 @@ def ensure_slots(db, venue, profile: DemoVenueProfile, day: date) -> None:
     spa = venue.category == "spa"
     rnd = random.Random(f"{venue.slug}|{day.isoformat()}")
     weekend = day.weekday() >= 5
-    base = int(SPA_BASE["USD"] if spa else next((g["price"] for g in GOLF if g["slug"] == venue.slug), venue.price_from))
+    base = int(SPA_BASE["USD"] * SPA_CURRENCY_FACTOR.get(profile.currency, 1.0) if spa else next((g["price"] for g in GOLF if g["slug"] == venue.slug), venue.price_from))
     rows = []
     for idx, t in enumerate(_times(profile, spa)):
         hour = int(t[:2])

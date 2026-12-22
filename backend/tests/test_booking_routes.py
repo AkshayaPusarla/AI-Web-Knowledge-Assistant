@@ -29,6 +29,11 @@ from app.api.booking_routes import (
 )
 
 
+from app.services.tee_sheet import GOLF, SPA
+
+TOTAL_VENUES = 12 + len(GOLF) + len(SPA)   # the 12 original demo venues + the Greeter-linked clubs and spas
+
+
 class BookingPlatformRouteTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine(
@@ -65,7 +70,7 @@ class BookingPlatformRouteTests(unittest.TestCase):
         self.assertIn("owner", usernames)
         self.assertIn("manager_fairway", usernames)
         self.assertIn("manager_spice", usernames)
-        self.assertEqual(len(usernames), 32)   # 2 shared + 30 venue managers (12 original + 18 Greeter-linked demo venues)
+        self.assertEqual(len(usernames), 2 + TOTAL_VENUES)   # customer + owner + one manager per venue
         manager_account = next(item for item in result["accounts"] if item["username"] == "manager_fairway")
         self.assertEqual(manager_account["venue_name"], self.venue.name)
         owner_account = next(item for item in result["accounts"] if item["username"] == "owner")
@@ -75,8 +80,8 @@ class BookingPlatformRouteTests(unittest.TestCase):
         seed_demo_data(self.db)
         slugs = {venue.slug for venue in self.db.query(DemoVenue).all()}
         self.assertTrue({"eagle-ridge", "sunrise-links", "birdie-bay", "pinecrest"}.issubset(slugs))
-        self.assertEqual(self.db.query(DemoVenue).count(), 30)
-        self.assertEqual(self.db.query(DemoUser).filter_by(role="venue_manager").count(), 30)
+        self.assertEqual(self.db.query(DemoVenue).count(), TOTAL_VENUES)
+        self.assertEqual(self.db.query(DemoUser).filter_by(role="venue_manager").count(), TOTAL_VENUES)
 
     def test_manager_can_update_date_specific_schedule_and_price(self):
         payload = ScheduleUpdateRequest(
@@ -296,8 +301,8 @@ class BookingPlatformRouteTests(unittest.TestCase):
 
     def test_owner_analytics_includes_all_venues(self):
         result = owner_analytics(self.owner.id, self.tokens[self.owner.id], self.db)
-        self.assertEqual(result["venue_count"], 30)
-        self.assertEqual(len(result["venues"]), 30)
+        self.assertEqual(result["venue_count"], TOTAL_VENUES)
+        self.assertEqual(len(result["venues"]), TOTAL_VENUES)
 
     def test_session_cannot_be_used_as_another_account(self):
         from fastapi import HTTPException
