@@ -32,7 +32,7 @@ def _greeter_sites() -> list[dict]:
     from app.services.tee_sheet import GOLF
     symbols = {"USD": "$", "GBP": "£", "AED": "AED ", "CAD": "CA$", "AUD": "A$", "EUR": "€"}
     countries = {"California": ("USA", "US"), "Colorado": ("USA", "US"), "Florida": ("USA", "US"), "Texas": ("USA", "US"), "Hawaii": ("USA", "US"),
-                 "Scotland": ("United Kingdom", "GB"), "Maine": ("USA", "US"), "New York": ("USA", "US"), "Arizona": ("USA", "US"), "Andalusia": ("Spain", "ES"), "Mendoza": ("Argentina", "AR"), "Dubai": ("United Arab Emirates", "AE"), "Ontario": ("Canada", "CA"), "New South Wales": ("Australia", "AU")}
+                 "Scotland": ("United Kingdom", "GB"), "Maine": ("USA", "US"), "New York": ("USA", "US"), "Arizona": ("USA", "US"), "Andalusia": ("Spain", "ES"), "Mendoza": ("Argentina", "AR"), "Dubai": ("United Arab Emirates", "AE"), "Ontario": ("Canada", "CA"), "New South Wales": ("Australia", "AU"), "Virginia": ("USA", "US"), "Illinois": ("USA", "US")}
     out = []
     for i, g in enumerate(GOLF):
         country, cc = countries[g["region"]]
