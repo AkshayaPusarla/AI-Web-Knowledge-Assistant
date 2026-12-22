@@ -136,6 +136,17 @@ SPA = [
        open="08:00", close="19:00", km=0, transport="On site at the resort", mode="online", rating=4.9,
        rules={"cancellation": "Free until 48 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
 ]
+# Fictional demo clubs for the Greeter's Hampton Inn Staunton (partner desk) and Lakeside Resort (online availability) routes.
+GOLF += [
+    _r(slug="staunton-golf", name="Staunton Golf Club", ref="RESEARCH-HAMPTON-INN-STAUNTON", role="partner", city="Staunton", region="Virginia",
+       cur="USD", tz="America/New_York", open="07:00", close="17:00", days="0123456", step=30, mn=1, mx=4, mode="phone", price=110,
+       holes=18, par=72, km=4, transport="Hotel shuttle on request", rating=4.4,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="lakeside-golf", name="Lakeside Golf Club", ref="DEMO-GTR-RES-010", role="partner", city="Lakeside", region="Illinois",
+       cur="USD", tz="America/Chicago", open="06:30", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="online", price=125,
+       holes=18, par=72, km=2, transport="Walkable from the resort", rating=4.5,
+       rules={"dress_code": "Collared shirts", "cart_policy": "Cart fee included", "cancellation": "Free until 24 hours before", "advance_days": 45}),
+]
 # The handbook's fixture resorts (FX-*): the same clubs The Greeter's test world uses, so the integration works on that world too.
 GOLF += [
     _r(slug="harbor-pines", name="Harbor Pines Golf Desk", ref="FX-HARBOR-PINES", role="partner", city="Harbor Pines", region="Maine",
