@@ -13,7 +13,8 @@ import json
 import random
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, inspect
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.database.database import Base
 
 HORIZON_DAYS = 120
@@ -53,7 +54,9 @@ class DemoTeeSlot(Base):
     capacity = Column(Integer, nullable=False, default=4)
     state = Column(String(12), nullable=False, default="open")           # open | reserved | blocked
     note = Column(String(160), nullable=True)
-    __table_args__ = (UniqueConstraint("venue_id", "slot_date", "slot_time", "label", name="uq_demo_tee_slot"),)
+    # The first rule never stopped a doubled golf time: golf has no label, and SQLite treats two empty labels as different. The index does.
+    __table_args__ = (UniqueConstraint("venue_id", "slot_date", "slot_time", "label", name="uq_demo_tee_slot"),
+                      Index("uq_demo_tee_slot_time", "venue_id", "slot_date", "slot_time", unique=True))
 
 
 # (slug, name, resort_ref, role, city, region, currency, tz, open, close, days, step, min, max, mode, base price,
@@ -278,9 +281,23 @@ def parse_12h(text: str) -> str | None:
         return None
 
 
+def one_slot_per_time(db) -> int:
+    """Upgrade a database made before uq_demo_tee_slot_time: remove doubled times (the first stays; bookings refer to the time, not to the
+    row), then add the index. Does nothing once the index is there. Returns how many rows were removed."""
+    index = next(i for i in DemoTeeSlot.__table__.indexes if i.name == "uq_demo_tee_slot_time")
+    if any(i["name"] == index.name for i in inspect(db.connection()).get_indexes(DemoTeeSlot.__tablename__)):
+        return 0
+    first = db.query(func.min(DemoTeeSlot.id)).group_by(DemoTeeSlot.venue_id, DemoTeeSlot.slot_date, DemoTeeSlot.slot_time)
+    removed = db.query(DemoTeeSlot).filter(DemoTeeSlot.id.not_in(first)).delete(synchronize_session=False)
+    index.create(db.connection(), checkfirst=True)
+    db.commit()
+    return removed
+
+
 def seed_venues(db) -> int:
     """Add the Greeter-linked golf and spa venues and their profiles. Idempotent. Returns how many were added."""
     from app.api.booking_routes import DemoVenue, DemoUser
+    one_slot_per_time(db)
     added = 0
     existing = {v.slug: v for v in db.query(DemoVenue).all()}
     profiles = {p.venue_id: p for p in db.query(DemoVenueProfile).all()}
@@ -364,8 +381,9 @@ def ensure_slots(db, venue, profile: DemoVenueProfile, day: date) -> None:
             state, note = "blocked", rnd.choice(["Maintenance window", "Tournament time", "Members only"]) if not spa else rnd.choice(["Therapist unavailable", "Treatment room cleaning"])
         elif roll < 0.05 + busy:
             state, note = "reserved", "Reserved by another party"
-        rows.append(DemoTeeSlot(venue_id=venue.id, slot_date=day, slot_time=t, label=label, price=price, capacity=capacity, state=state, note=note))
-    db.add_all(rows)
+        rows.append(dict(venue_id=venue.id, slot_date=day, slot_time=t, label=label, price=price, capacity=capacity, state=state, note=note))
+    if rows:        # another request may be making the same day right now: whoever is second adds nothing
+        db.execute(sqlite_insert(DemoTeeSlot).on_conflict_do_nothing(), rows)
     db.commit()
 
 

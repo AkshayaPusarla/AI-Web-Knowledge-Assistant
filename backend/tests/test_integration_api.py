@@ -1,11 +1,13 @@
 """Integration API: service key, venue mapping, tee sheets, honest answers for clubs that have no tee sheet."""
 import os
+import tempfile
+import threading
 import unittest
 from datetime import date, timedelta
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -95,6 +97,51 @@ class IntegrationApiTests(unittest.TestCase):
             slots = {x["time24"]: x for x in ts.tee_slots(s, venue, d)}
         self.assertGreater(len(slots), 50)
         self.assertEqual((slots["06:30"]["price"], slots["06:30"]["reason"]), (999, "Reserved by another party"))
+
+    def test_two_first_requests_at_once_make_each_time_once(self):
+        d = date.today() + timedelta(days=3)
+        with tempfile.TemporaryDirectory() as folder:
+            engine = create_engine(f"sqlite:///{folder}/t.db", connect_args={"check_same_thread": False})
+            Base.metadata.create_all(bind=engine)
+            Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+            with Session() as s:
+                br.seed_demo_data(s)
+            for slug in ("silver-ridge", "palm-bay-spa"):
+                gate, errors = threading.Barrier(4), []
+
+                def first_visit():
+                    try:
+                        with Session() as s:
+                            venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == slug).first()
+                            profile = ts.profile_for(s, venue.id)
+                            gate.wait(10)
+                            ts.ensure_slots(s, venue, profile, d)
+                    except Exception as exc:
+                        errors.append(exc)
+                threads = [threading.Thread(target=first_visit) for _ in range(4)]
+                [t.start() for t in threads]
+                [t.join() for t in threads]
+                self.assertEqual(errors, [])
+                with Session() as s:
+                    venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == slug).first()
+                    times = [x["time24"] for x in ts.tee_slots(s, venue, d)]
+                    expected = ts._times(ts.profile_for(s, venue.id), slug.endswith("spa"))
+                self.assertEqual(times, expected)
+            engine.dispose()
+
+    def test_a_database_with_doubled_times_is_repaired(self):
+        d = date.today() + timedelta(days=3)
+        with self.Session() as s:
+            venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == "silver-ridge").first()
+            before = ts.tee_slots(s, venue, d)
+            s.execute(text("DROP INDEX uq_demo_tee_slot_time"))
+            s.execute(text("INSERT INTO demo_tee_slots (venue_id, slot_date, slot_time, label, price, capacity, state, note) "
+                           "SELECT venue_id, slot_date, slot_time, label, price, capacity, state, note FROM demo_tee_slots"))
+            s.commit()
+            self.assertEqual(len(ts.tee_slots(s, venue, d)), 2 * len(before))
+            br.seed_demo_data(s)
+            self.assertEqual(ts.tee_slots(s, venue, d), before)
+            self.assertEqual(ts.one_slot_per_time(s), 0)
 
     def test_calendar_gives_each_day_as_availability_does(self):
         cedar = next(x for x in self.venues() if x["slug"] == "cedar-valley")      # takes 2 to 4 players, closed on Mondays
