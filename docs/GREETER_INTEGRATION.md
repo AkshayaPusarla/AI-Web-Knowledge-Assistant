@@ -26,8 +26,8 @@ API docs: http://127.0.0.1:8100/docs. Demo accounts (password `demo123`): `custo
 
 | Piece | Where |
 |---|---|
-| 18 demo venues: 9 clubs The Greeter works with, 5 alternative clubs near its resorts, 4 resort spas | `app/services/tee_sheet.py` |
-| Tee sheets: times through the day, prices by time and weekday, capacity per slot (2, 3 or 4), reserved and blocked slots, 120 days ahead, deterministic | `app/services/tee_sheet.py` |
+| Demo venues: the 19 clubs The Greeter works with, at least one alternative club and one spa for each of its 11 main resorts | `app/services/tee_sheet.py` |
+| Tee sheets: a tee time every 10 to 15 minutes, prices by time and weekday, capacity per slot (2, 3 or 4), reserved and blocked slots, 120 days ahead, deterministic | `app/services/tee_sheet.py` |
 | Venue facts: hours, player limits, dress code, carts, cancellation, ballot or walk-up rules, distance from the resort | `demo_venue_profiles` table, `GET /booking/venues/{id}/profile`, shown on each venue page |
 | Fictional websites for the same clubs (for the website ingestion demo) | `/demo-golf/<slug>/` |
 | Secured read-only API | `app/api/integration_routes.py` |
@@ -43,6 +43,7 @@ Every call needs `X-Service-Key: <INTEGRATION_API_KEY>`. With no key configured 
 | `GET /health` | status, venue count |
 | `GET /venues?category=golf\|spa&role=partner\|alternate\|spa&resort_ref=&q=` | venues with exact `partner_name`, `greeter_resort_ref`, `role`, distance |
 | `GET /venues/{id}/availability?date=YYYY-MM-DD&players=N` | the contract below |
+| `GET /venues/{id}/calendar?start=YYYY-MM-DD&days=N` | up to 42 days in one call, each day as `/availability` returns it |
 | `GET /venues/{id}/restrictions` | typed facts (hours, limits, rules) |
 | `GET /venues/{id}/web-knowledge` | what was **scraped** from the club's website: context only, never slots |
 
@@ -69,4 +70,4 @@ Every call needs `X-Service-Key: <INTEGRATION_API_KEY>`. With no key configured 
 cd backend
 python -m pytest tests/test_integration_api.py tests/test_booking_routes.py -q
 ```
-Twelve tests cover the key, the venue mapping, the full response contract, capacity, walk-up/closed/limit/horizon cases, and that a booking on this platform removes the slot.
+The tests cover the key, the venue mapping, the full response contract, capacity, walk-up/closed/limit/horizon cases, and that a booking on this platform removes the slot.

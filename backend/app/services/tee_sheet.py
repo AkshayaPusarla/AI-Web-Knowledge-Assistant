@@ -13,7 +13,8 @@ import json
 import random
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, inspect
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.database.database import Base
 
 HORIZON_DAYS = 120
@@ -53,7 +54,9 @@ class DemoTeeSlot(Base):
     capacity = Column(Integer, nullable=False, default=4)
     state = Column(String(12), nullable=False, default="open")           # open | reserved | blocked
     note = Column(String(160), nullable=True)
-    __table_args__ = (UniqueConstraint("venue_id", "slot_date", "slot_time", "label", name="uq_demo_tee_slot"),)
+    # The first rule never stopped a doubled golf time: golf has no label, and SQLite treats two empty labels as different. The index does.
+    __table_args__ = (UniqueConstraint("venue_id", "slot_date", "slot_time", "label", name="uq_demo_tee_slot"),
+                      Index("uq_demo_tee_slot_time", "venue_id", "slot_date", "slot_time", unique=True))
 
 
 # (slug, name, resort_ref, role, city, region, currency, tz, open, close, days, step, min, max, mode, base price,
@@ -64,60 +67,60 @@ def _r(**kw):
 
 GOLF = [
     _r(slug="coastal-dunes", name="Coastal Dunes Golf Club", ref="DEMO-GTR-RES-001", role="partner", city="Palm Bay", region="California",
-       cur="USD", tz="America/Los_Angeles", open="06:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="phone", price=165,
+       cur="USD", tz="America/Los_Angeles", open="06:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="phone", price=165,
        holes=18, par=72, km=3, transport="Resort shuttle every 30 minutes", rating=4.7,
        rules={"dress_code": "Collared shirts; soft spikes only", "cart_policy": "Carts included on weekdays; walking after 3 pm", "cancellation": "Free until 24 hours before; 50% inside 24 hours", "advance_days": 30}),
     _r(slug="silver-ridge", name="Silver Ridge Golf Links", ref="DEMO-GTR-RES-002", role="partner", city="Silver Ridge", region="Colorado",
-       cur="USD", tz="America/Denver", open="06:30", close="17:30", days="0123456", step=40, mn=1, mx=4, mode="phone", price=135,
+       cur="USD", tz="America/Denver", open="06:30", close="17:30", days="0123456", step=10, mn=1, mx=4, mode="phone", price=135,
        holes=18, par=71, km=6, transport="Taxi 10 minutes", rating=4.5,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts mandatory before 10 am (altitude and pace of play)", "cancellation": "Free until 48 hours before", "advance_days": 21}),
     _r(slug="azure-coast", name="Azure Coast Golf & Country Club", ref="DEMO-GTR-RES-003", role="partner", city="Azure Coast", region="Florida",
-       cur="USD", tz="America/New_York", open="06:00", close="19:00", days="0123456", step=30, mn=1, mx=4, mode="online", price=185,
+       cur="USD", tz="America/New_York", open="06:00", close="19:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=185,
        holes=18, par=72, km=2, transport="Walkable from the hotel", rating=4.6,
        rules={"dress_code": "Collared shirts; no denim", "cart_policy": "Cart fee included", "cancellation": "Free until 24 hours before", "advance_days": 60, "summer_note": "Afternoon thunderstorms are common June to September"}),
     _r(slug="cedar-valley", name="Cedar Valley Golf Course", ref="DEMO-GTR-RES-004", role="partner", city="Cedar Valley", region="Texas",
-       cur="USD", tz="America/Chicago", open="07:00", close="17:00", days="123456", step=36, mn=2, mx=4, mode="request", price=95,
+       cur="USD", tz="America/Chicago", open="07:00", close="17:00", days="123456", step=12, mn=2, mx=4, mode="request", price=95,
        holes=18, par=70, km=4, transport="Lodge courtesy car", rating=4.3,
        rules={"dress_code": "Relaxed; no tank tops", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 14, "closed": "Closed on Mondays for maintenance"}),
     _r(slug="coral-sands", name="Coral Sands Golf Club", ref="DEMO-GTR-RES-005", role="partner", city="Coral Sands", region="Hawaii",
-       cur="USD", tz="Pacific/Honolulu", open="06:00", close="18:30", days="0123456", step=30, mn=1, mx=4, mode="online", price=210,
+       cur="USD", tz="Pacific/Honolulu", open="06:00", close="18:30", days="0123456", step=10, mn=1, mx=4, mode="online", price=210,
        holes=18, par=72, km=5, transport="Shuttle on request", rating=4.8,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 72 hours before", "advance_days": 90, "wind_note": "Trade winds usually build after 11 am"}),
     _r(slug="highland-pines", name="Highland Pines Golf Society", ref="DEMO-GTR-RES-006", role="partner", city="Highland Pines", region="Scotland",
-       cur="GBP", tz="Europe/London", open="07:00", close="17:00", days="012345", step=20, mn=2, mx=4, mode="members", price=95,
+       cur="GBP", tz="Europe/London", open="07:00", close="17:00", days="012345", step=10, mn=2, mx=4, mode="members", price=95,
        holes=18, par=70, km=1, transport="On the estate", rating=4.6,
        rules={"dress_code": "Jacket not required; tailored shorts permitted", "cart_policy": "Trolleys only; no buggies", "cancellation": "Free until 7 days before", "advance_days": 28, "access": "Hotel guests book through the member services desk; members have priority before 10 am"}),
     _r(slug="desert-bloom", name="Desert Bloom Championship Course", ref="DEMO-GTR-RES-007", role="partner", city="Desert Bloom", region="Dubai",
-       cur="AED", tz="Asia/Dubai", open="05:30", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="ballot", price=520,
+       cur="AED", tz="Asia/Dubai", open="05:30", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="ballot", price=520,
        holes=18, par=72, km=8, transport="Resort car on request", rating=4.7,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Ballot entries can be withdrawn until the draw", "advance_days": 14, "ballot": "Prime times are allocated by ballot; the draw closes 2 days before play"}),
     _r(slug="maple-shore", name="Maple Shore Public Golf", ref="DEMO-GTR-RES-008", role="partner", city="Maple Shore", region="Ontario",
-       cur="CAD", tz="America/Toronto", open=None, close=None, days="0123456", step=30, mn=1, mx=4, mode="walk_up", price=70,
+       cur="CAD", tz="America/Toronto", open=None, close=None, days="0123456", step=10, mn=1, mx=4, mode="walk_up", price=70,
        holes=9, par=35, km=2, transport="10-minute walk", rating=4.1,
        rules={"dress_code": "Casual", "cart_policy": "Pull carts for hire", "cancellation": "Not applicable: no advance booking", "advance_days": 0, "walk_up": "First come, first served; quietest before 9:00. No tee times can be reserved."}),
     _r(slug="willow-creek", name="Willow Creek Golf Club", ref="DEMO-GTR-RES-009", role="partner", city="Willow Creek", region="New South Wales",
-       cur="AUD", tz="Australia/Sydney", open="06:30", close="17:00", days="0123456", step=30, mn=1, mx=4, mode="phone", price=110,
+       cur="AUD", tz="Australia/Sydney", open="06:30", close="17:00", days="0123456", step=10, mn=1, mx=4, mode="phone", price=110,
        holes=18, par=72, km=7, transport="Taxi 15 minutes", rating=4.4,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
     # alternates: real choices for a guest who does not want the resort's own club (not Greeter partners)
     _r(slug="pelican-point", name="Pelican Point Golf Links", ref="DEMO-GTR-RES-001", role="alternate", city="Pelican Point", region="California",
-       cur="USD", tz="America/Los_Angeles", open="06:30", close="17:30", days="0123456", step=40, mn=1, mx=4, mode="online", price=145,
+       cur="USD", tz="America/Los_Angeles", open="06:30", close="17:30", days="0123456", step=10, mn=1, mx=4, mode="online", price=145,
        holes=18, par=71, km=12, transport="Taxi 20 minutes", rating=4.4,
        rules={"dress_code": "Golf attire", "cart_policy": "Cart fee extra", "cancellation": "Free until 24 hours before", "advance_days": 30}),
     _r(slug="harbor-ridge", name="Harbor Ridge Golf Club", ref="DEMO-GTR-RES-001", role="alternate", city="Harbor Ridge", region="California",
-       cur="USD", tz="America/Los_Angeles", open="07:00", close="18:00", days="123456", step=30, mn=2, mx=4, mode="online", price=225,
+       cur="USD", tz="America/Los_Angeles", open="07:00", close="18:00", days="123456", step=10, mn=2, mx=4, mode="online", price=225,
        holes=18, par=72, km=27, transport="Car needed, 35 minutes", rating=4.9,
        rules={"dress_code": "Collared shirts; no denim", "cart_policy": "Carts included", "cancellation": "Free until 72 hours before", "advance_days": 45, "closed": "Closed on Mondays"}),
     _r(slug="rimrock-canyon", name="Rimrock Canyon Golf Club", ref="DEMO-GTR-RES-002", role="alternate", city="Rimrock", region="Colorado",
-       cur="USD", tz="America/Denver", open="06:30", close="17:00", days="0123456", step=45, mn=1, mx=4, mode="online", price=120,
+       cur="USD", tz="America/Denver", open="06:30", close="17:00", days="0123456", step=15, mn=1, mx=4, mode="online", price=120,
        holes=18, par=70, km=18, transport="Car, 25 minutes", rating=4.3,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 21}),
     _r(slug="bayfront-national", name="Bayfront National Golf Club", ref="DEMO-GTR-RES-003", role="alternate", city="Bayfront", region="Florida",
-       cur="USD", tz="America/New_York", open="06:30", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="online", price=150,
+       cur="USD", tz="America/New_York", open="06:30", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=150,
        holes=18, par=72, km=9, transport="Taxi 15 minutes", rating=4.5,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 30}),
     _r(slug="lava-point", name="Lava Point Golf Club", ref="DEMO-GTR-RES-005", role="alternate", city="Lava Point", region="Hawaii",
-       cur="USD", tz="Pacific/Honolulu", open="06:30", close="18:00", days="0123456", step=40, mn=1, mx=4, mode="online", price=175,
+       cur="USD", tz="Pacific/Honolulu", open="06:30", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=175,
        holes=18, par=72, km=14, transport="Car, 20 minutes", rating=4.6,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 48 hours before", "advance_days": 60}),
 ]
@@ -139,31 +142,31 @@ SPA = [
 # Fictional demo clubs for the Greeter's Hampton Inn Staunton (partner desk) and Lakeside Resort (online availability) routes.
 GOLF += [
     _r(slug="staunton-golf", name="Staunton Golf Club", ref="RESEARCH-HAMPTON-INN-STAUNTON", role="partner", city="Staunton", region="Virginia",
-       cur="USD", tz="America/New_York", open="07:00", close="17:00", days="0123456", step=30, mn=1, mx=4, mode="phone", price=110,
+       cur="USD", tz="America/New_York", open="07:00", close="17:00", days="0123456", step=10, mn=1, mx=4, mode="phone", price=110,
        holes=18, par=72, km=4, transport="Hotel shuttle on request", rating=4.4,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
     _r(slug="lakeside-golf", name="Lakeside Golf Club", ref="DEMO-GTR-RES-010", role="partner", city="Lakeside", region="Illinois",
-       cur="USD", tz="America/Chicago", open="06:30", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="online", price=125,
+       cur="USD", tz="America/Chicago", open="06:30", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=125,
        holes=18, par=72, km=2, transport="Walkable from the resort", rating=4.5,
        rules={"dress_code": "Collared shirts", "cart_policy": "Cart fee included", "cancellation": "Free until 24 hours before", "advance_days": 45}),
 ]
 # The handbook's fixture resorts (FX-*): the same clubs The Greeter's test world uses, so the integration works on that world too.
 GOLF += [
     _r(slug="harbor-pines", name="Harbor Pines Golf Desk", ref="FX-HARBOR-PINES", role="partner", city="Harbor Pines", region="Maine",
-       cur="USD", tz="America/New_York", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="request", price=150,
+       cur="USD", tz="America/New_York", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="request", price=150,
        holes=18, par=72, km=1, transport="On the resort grounds", rating=4.5,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 30}),
     _r(slug="mesa-verde", name="Mesa Verde Pro Shop", ref="FX-MESA-VERDE", role="partner", city="Mesa Verde", region="Colorado",
-       cur="USD", tz="America/Denver", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="phone", price=125,
+       cur="USD", tz="America/Denver", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="phone", price=125,
        holes=18, par=71, km=2, transport="Lodge shuttle", rating=4.4,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts mandatory before 10 am", "cancellation": "Free until 24 hours before", "advance_days": 21,
               "handicap": "A handicap of 28 or under is required to play"}),
     _r(slug="laurel-bay-links", name="Laurel Bay Links", ref="FX-LAUREL-BAY", role="partner", city="Laurel Bay", region="California",
-       cur="USD", tz="America/Los_Angeles", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="online", price=170,
+       cur="USD", tz="America/Los_Angeles", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=170,
        holes=18, par=72, km=1, transport="Walkable", rating=4.6,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 45, "family": "Junior tees available"}),
     _r(slug="club-de-golf-miramar", name="Club de Golf Miramar", ref="FX-CASA-MIRAMAR", role="partner", city="Miramar", region="Andalusia",
-       cur="EUR", tz="Europe/Madrid", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="request", price=110,
+       cur="EUR", tz="Europe/Madrid", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="request", price=110,
        holes=18, par=72, km=3, transport="Hotel minibus", rating=4.5,
        rules={"dress_code": "Collared shirts", "cart_policy": "Buggies for hire", "cancellation": "Free until 48 hours before", "advance_days": 30, "languages": "Spanish and English"}),
     _r(slug="the-old-links", name="The Old Links", ref="FX-ST-RULES", role="partner", city="St Andrews", region="Scotland",
@@ -172,26 +175,26 @@ GOLF += [
        rules={"dress_code": "Jacket and tie in the clubhouse", "cart_policy": "Walking only", "cancellation": "Ballot entries can be withdrawn until the draw", "advance_days": 14,
               "ballot": "Play is allocated by ballot; the draw closes 2 days before play"}),
     _r(slug="willow-bend-public", name="Willow Bend Public Course", ref="FX-WILLOW-BEND", role="partner", city="Willow Bend", region="New York",
-       cur="USD", tz="America/New_York", open=None, close=None, days="0123456", step=30, mn=1, mx=4, mode="walk_up", price=55,
+       cur="USD", tz="America/New_York", open=None, close=None, days="0123456", step=10, mn=1, mx=4, mode="walk_up", price=55,
        holes=18, par=70, km=1, transport="Across the road", rating=4.0,
        rules={"dress_code": "Casual", "cart_policy": "Carts for hire", "cancellation": "Not applicable: no advance booking", "advance_days": 0, "walk_up": "First come, first served; quietest before 9:00. No tee times can be reserved."}),
     _r(slug="club-estancia", name="Club Estancia", ref="FX-ESTANCIA", role="partner", city="Mendoza", region="Mendoza",
-       cur="USD", tz="America/Argentina/Buenos_Aires", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="members", price=90,
+       cur="USD", tz="America/Argentina/Buenos_Aires", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="members", price=90,
        holes=18, par=72, km=2, transport="Hotel car", rating=4.5,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts included", "cancellation": "Free until 48 hours before", "advance_days": 30,
               "access": "Hotel guests book through the hotel's golf desk; the club is members-only otherwise"}),
     _r(slug="thunder-mesa-golf", name="Thunder Mesa Golf", ref="FX-THUNDER-MESA", role="partner", city="Thunder Mesa", region="Arizona",
-       cur="USD", tz="America/Phoenix", open="07:00", close="18:00", days="0123456", step=30, mn=1, mx=4, mode="request", price=140,
+       cur="USD", tz="America/Phoenix", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="request", price=140,
        holes=18, par=72, km=2, transport="Resort shuttle", rating=4.3,
        rules={"dress_code": "Collared shirts", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 30,
               "closed_until": "2027-07-01", "closed": "The course is closed for re-seeding until 1 July 2027"}),
     # alternates near two fixture resorts
     _r(slug="pine-hollow", name="Pine Hollow Golf Club", ref="FX-HARBOR-PINES", role="alternate", city="Pine Hollow", region="Maine",
-       cur="USD", tz="America/New_York", open="07:00", close="17:30", days="0123456", step=40, mn=1, mx=4, mode="online", price=130,
+       cur="USD", tz="America/New_York", open="07:00", close="17:30", days="0123456", step=10, mn=1, mx=4, mode="online", price=130,
        holes=18, par=71, km=14, transport="Taxi 20 minutes", rating=4.4,
        rules={"dress_code": "Golf attire", "cart_policy": "Cart fee extra", "cancellation": "Free until 24 hours before", "advance_days": 30}),
     _r(slug="canyon-wells", name="Canyon Wells Golf Club", ref="FX-MESA-VERDE", role="alternate", city="Canyon Wells", region="Colorado",
-       cur="USD", tz="America/Denver", open="07:00", close="17:30", days="0123456", step=40, mn=1, mx=4, mode="online", price=115,
+       cur="USD", tz="America/Denver", open="07:00", close="17:30", days="0123456", step=10, mn=1, mx=4, mode="online", price=115,
        holes=18, par=70, km=19, transport="Car, 25 minutes", rating=4.2,
        rules={"dress_code": "Golf attire", "cart_policy": "Carts included", "cancellation": "Free until 24 hours before", "advance_days": 21}),
 ]
@@ -210,6 +213,54 @@ SPA += [
        transport="On site", mode="request", rating=4.5, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
     _r(slug="thunder-mesa-spa", name="Thunder Mesa Spa", ref="FX-THUNDER-MESA", city="Thunder Mesa", region="Arizona", cur="USD", tz="America/Phoenix", open="09:00", close="18:00", km=0,
        transport="On site", mode="request", rating=4.4, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+]
+# A second club near every resort that had only its own, so a guest who does not want the first one always has a choice.
+GOLF += [
+    _r(slug="prairie-oaks", name="Prairie Oaks Golf Club", ref="DEMO-GTR-RES-004", role="alternate", city="Prairie Oaks", region="Texas",
+       cur="USD", tz="America/Chicago", open="06:30", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=105,
+       holes=18, par=72, km=13, transport="Car, 15 minutes", rating=4.4,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="glen-morar", name="Glen Morar Golf Club", ref="DEMO-GTR-RES-006", role="alternate", city="Glen Morar", region="Scotland",
+       cur="GBP", tz="Europe/London", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=85,
+       holes=18, par=72, km=11, transport="Taxi 15 minutes", rating=4.4,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="palm-oasis", name="Palm Oasis Golf Club", ref="DEMO-GTR-RES-007", role="alternate", city="Palm Oasis", region="Dubai",
+       cur="AED", tz="Asia/Dubai", open="06:00", close="18:30", days="0123456", step=10, mn=1, mx=4, mode="online", price=440,
+       holes=18, par=72, km=15, transport="Resort car, 20 minutes", rating=4.5,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="birch-harbour", name="Birch Harbour Golf Club", ref="DEMO-GTR-RES-008", role="alternate", city="Birch Harbour", region="Ontario",
+       cur="CAD", tz="America/Toronto", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=95,
+       holes=18, par=72, km=8, transport="Taxi 10 minutes", rating=4.3,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="banksia-ridge", name="Banksia Ridge Golf Club", ref="DEMO-GTR-RES-009", role="alternate", city="Banksia Ridge", region="New South Wales",
+       cur="AUD", tz="Australia/Sydney", open="06:30", close="17:30", days="0123456", step=10, mn=1, mx=4, mode="online", price=125,
+       holes=18, par=72, km=16, transport="Car, 20 minutes", rating=4.5,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="cherry-hollow", name="Cherry Hollow Golf Club", ref="DEMO-GTR-RES-010", role="alternate", city="Cherry Hollow", region="Illinois",
+       cur="USD", tz="America/Chicago", open="06:30", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=110,
+       holes=18, par=72, km=10, transport="Taxi 15 minutes", rating=4.3,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+    _r(slug="blue-ridge-valley", name="Blue Ridge Valley Golf Club", ref="RESEARCH-HAMPTON-INN-STAUNTON", role="alternate", city="Blue Ridge Valley", region="Virginia",
+       cur="USD", tz="America/New_York", open="07:00", close="18:00", days="0123456", step=10, mn=1, mx=4, mode="online", price=120,
+       holes=18, par=72, km=17, transport="Car, 20 minutes", rating=4.5,
+       rules={"dress_code": "Golf attire", "cart_policy": "Carts optional", "cancellation": "Free until 24 hours before", "advance_days": 30}),
+]
+# A spa for every resort that had none.
+SPA += [
+    _r(slug="cedar-valley-spa", name="Cedar Valley Lodge Spa", ref="DEMO-GTR-RES-004", city="Cedar Valley", region="Texas", cur="USD", tz="America/Chicago", open="09:00", close="18:00", km=0,
+       transport="On site", mode="phone", rating=4.4, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="highland-pines-spa", name="Highland Pines Estate Spa", ref="DEMO-GTR-RES-006", city="Highland Pines", region="Scotland", cur="GBP", tz="Europe/London", open="10:00", close="19:00", km=0,
+       transport="On site", mode="phone", rating=4.6, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="desert-bloom-spa", name="Desert Bloom Oasis Spa", ref="DEMO-GTR-RES-007", city="Desert Bloom", region="Dubai", cur="AED", tz="Asia/Dubai", open="09:00", close="20:00", km=0,
+       transport="On site", mode="phone", rating=4.8, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="maple-shore-spa", name="Maple Shore Lakeside Spa", ref="DEMO-GTR-RES-008", city="Maple Shore", region="Ontario", cur="CAD", tz="America/Toronto", open="10:00", close="18:00", km=0,
+       transport="On site", mode="phone", rating=4.3, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="willow-creek-spa", name="Willow Creek Garden Spa", ref="DEMO-GTR-RES-009", city="Willow Creek", region="New South Wales", cur="AUD", tz="Australia/Sydney", open="09:00", close="18:00", km=0,
+       transport="On site", mode="phone", rating=4.5, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="lakeside-spa", name="Lakeside Resort Spa", ref="DEMO-GTR-RES-010", city="Lakeside", region="Illinois", cur="USD", tz="America/Chicago", open="09:00", close="19:00", km=0,
+       transport="On site", mode="phone", rating=4.5, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
+    _r(slug="staunton-spa", name="Staunton Wellness Rooms", ref="RESEARCH-HAMPTON-INN-STAUNTON", city="Staunton", region="Virginia", cur="USD", tz="America/New_York", open="10:00", close="18:00", km=0,
+       transport="On site", mode="phone", rating=4.2, rules={"cancellation": "Free until 24 hours before", "age": "Adults only (18+)", "arrive": "Arrive 15 minutes early"}),
 ]
 
 TREATMENTS = [("Swedish massage, 60 min", 1.0, 1), ("Deep tissue massage, 90 min", 1.45, 1), ("Express facial, 45 min", 0.7, 1),
@@ -230,9 +281,23 @@ def parse_12h(text: str) -> str | None:
         return None
 
 
+def one_slot_per_time(db) -> int:
+    """Upgrade a database made before uq_demo_tee_slot_time: remove doubled times (the first stays; bookings refer to the time, not to the
+    row), then add the index. Does nothing once the index is there. Returns how many rows were removed."""
+    index = next(i for i in DemoTeeSlot.__table__.indexes if i.name == "uq_demo_tee_slot_time")
+    if any(i["name"] == index.name for i in inspect(db.connection()).get_indexes(DemoTeeSlot.__tablename__)):
+        return 0
+    first = db.query(func.min(DemoTeeSlot.id)).group_by(DemoTeeSlot.venue_id, DemoTeeSlot.slot_date, DemoTeeSlot.slot_time)
+    removed = db.query(DemoTeeSlot).filter(DemoTeeSlot.id.not_in(first)).delete(synchronize_session=False)
+    index.create(db.connection(), checkfirst=True)
+    db.commit()
+    return removed
+
+
 def seed_venues(db) -> int:
     """Add the Greeter-linked golf and spa venues and their profiles. Idempotent. Returns how many were added."""
     from app.api.booking_routes import DemoVenue, DemoUser
+    one_slot_per_time(db)
     added = 0
     existing = {v.slug: v for v in db.query(DemoVenue).all()}
     profiles = {p.venue_id: p for p in db.query(DemoVenueProfile).all()}
@@ -257,6 +322,8 @@ def seed_venues(db) -> int:
                 open_time=spec["open"], close_time=spec["close"], open_days=",".join(spec.get("days", "0123456")),
                 step_minutes=spec.get("step", 60), min_players=spec.get("mn", 1), max_players=spec.get("mx", 2), booking_mode=spec["mode"],
                 restrictions_json=json.dumps({**spec["rules"], **({"holes": spec["holes"], "par": spec["par"]} if "holes" in spec else {})}), demo=True))
+        elif not is_spa and profiles[venue.id].step_minutes > spec["step"]:
+            profiles[venue.id].step_minutes = spec["step"]      # a database made before tee times were this close together
         mgr = "manager_" + spec["slug"].replace("-", "_")
         if mgr not in users:
             from app.api.booking_routes import DemoUser as U
@@ -281,19 +348,23 @@ def _times(profile: DemoVenueProfile, spa: bool) -> list[str]:
 
 
 def ensure_slots(db, venue, profile: DemoVenueProfile, day: date) -> None:
-    """Make the slots for one day, once. Same venue + same day always gives the same slots."""
-    if db.query(DemoTeeSlot.id).filter(DemoTeeSlot.venue_id == venue.id, DemoTeeSlot.slot_date == day).first():
-        return
+    """Make the slots for one day. Same venue, day and time always gives the same slot. A day made earlier with fewer times only gets the
+    missing ones added: its existing slots, and any booking on them, stay as they are."""
     if day < date.today() or day > date.today() + timedelta(days=HORIZON_DAYS):
         return
     if str(day.weekday()) not in profile.open_days.split(","):
         return
     spa = venue.category == "spa"
-    rnd = random.Random(f"{venue.slug}|{day.isoformat()}")
+    have = {t for (t,) in db.query(DemoTeeSlot.slot_time).filter(DemoTeeSlot.venue_id == venue.id, DemoTeeSlot.slot_date == day)}
+    if have and (spa or have.issuperset(_times(profile, spa))):
+        return
     weekend = day.weekday() >= 5
     base = int(SPA_BASE["USD"] * SPA_CURRENCY_FACTOR.get(profile.currency, 1.0) if spa else next((g["price"] for g in GOLF if g["slug"] == venue.slug), venue.price_from))
     rows = []
     for idx, t in enumerate(_times(profile, spa)):
+        if t in have:
+            continue
+        rnd = random.Random(f"{venue.slug}|{day.isoformat()}|{t}")
         hour = int(t[:2])
         if spa:
             name, factor, cap = TREATMENTS[(idx + day.toordinal()) % len(TREATMENTS)]
@@ -309,9 +380,10 @@ def ensure_slots(db, venue, profile: DemoVenueProfile, day: date) -> None:
         if roll < 0.05:
             state, note = "blocked", rnd.choice(["Maintenance window", "Tournament time", "Members only"]) if not spa else rnd.choice(["Therapist unavailable", "Treatment room cleaning"])
         elif roll < 0.05 + busy:
-            state, note = "reserved", "Reserved by another party (demo)"
-        rows.append(DemoTeeSlot(venue_id=venue.id, slot_date=day, slot_time=t, label=label, price=price, capacity=capacity, state=state, note=note))
-    db.add_all(rows)
+            state, note = "reserved", "Reserved by another party"
+        rows.append(dict(venue_id=venue.id, slot_date=day, slot_time=t, label=label, price=price, capacity=capacity, state=state, note=note))
+    if rows:        # another request may be making the same day right now: whoever is second adds nothing
+        db.execute(sqlite_insert(DemoTeeSlot).on_conflict_do_nothing(), rows)
     db.commit()
 
 
@@ -334,7 +406,7 @@ def tee_slots(db, venue, day: date) -> list[dict] | None:
         key = f"{text} · {r.label}" if r.label else text
         free = r.state == "open" and key not in taken
         status = "available" if free else "unavailable"
-        why = None if free else (r.note or ("Booked on this platform" if key in taken else "Not available"))
+        why = None if free else ((r.note or "").removesuffix(" (demo)") or ("Booked on this platform" if key in taken else "Not available"))
         out.append({"time": key, "time24": r.slot_time, "label": r.label, "price": r.price, "enabled": r.state != "blocked", "available": free,
                     "capacity": r.capacity, "players_available": r.capacity if free else 0, "availability_status": status, "reason": why})
     return out

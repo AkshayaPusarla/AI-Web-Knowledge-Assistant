@@ -1,11 +1,13 @@
 """Integration API: service key, venue mapping, tee sheets, honest answers for clubs that have no tee sheet."""
 import os
+import tempfile
+import threading
 import unittest
 from datetime import date, timedelta
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -61,7 +63,7 @@ class IntegrationApiTests(unittest.TestCase):
 
     def test_every_greeter_club_is_present_once_with_its_exact_name_and_resort(self):
         partners = {v["partner_name"]: v for v in self.venues(role="partner")}
-        self.assertEqual(len(partners), 17)   # 9 demo resorts + 8 handbook fixture resorts that have a club
+        self.assertEqual(len(partners), 19)   # 11 demo resorts + 8 handbook fixture resorts that have a club
         self.assertEqual(partners["Coastal Dunes Golf Club"]["greeter_resort_ref"], "DEMO-GTR-RES-001")
         self.assertEqual(partners["Mesa Verde Pro Shop"]["greeter_resort_ref"], "FX-MESA-VERDE")
         self.assertEqual(partners["Willow Creek Golf Club"]["greeter_resort_ref"], "DEMO-GTR-RES-009")
@@ -71,6 +73,87 @@ class IntegrationApiTests(unittest.TestCase):
             self.assertIsNone(alt["partner_name"])
             self.assertTrue(alt["greeter_resort_ref"])
         self.assertTrue({"DEMO-GTR-RES-001", "FX-LAUREL-BAY"} <= {v["greeter_resort_ref"] for v in self.venues(role="spa")})
+
+    def test_every_demo_resort_has_its_club_another_club_and_a_spa(self):
+        refs = [f"DEMO-GTR-RES-{n:03d}" for n in range(1, 11)] + ["RESEARCH-HAMPTON-INN-STAUNTON"]
+        for ref in refs:
+            self.assertEqual({v["role"] for v in self.venues(resort_ref=ref)}, {"partner", "alternate", "spa"}, ref)
+
+    def test_tee_times_are_close_together(self):
+        v = next(x for x in self.venues() if x["slug"] == "coastal-dunes")
+        r = self.client.get(f"/integration/v1/venues/{v['course_id']}/availability", headers=H, params={"date": (date.today() + timedelta(days=3)).isoformat()}).json()
+        self.assertEqual([s["time"] for s in r["available_slots"]][:4], ["06:00", "06:10", "06:20", "06:30"])
+        self.assertGreater(len(r["available_slots"]), 50)
+        self.assertFalse([s for s in r["available_slots"] if "demo" in (s["reason"] or "")])
+
+    def test_a_day_made_with_fewer_times_is_topped_up_and_keeps_its_slots(self):
+        d = date.today() + timedelta(days=3)
+        with self.Session() as s:
+            venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == "coastal-dunes").first()
+            ts.profile_for(s, venue.id).step_minutes = 30
+            s.add(ts.DemoTeeSlot(venue_id=venue.id, slot_date=d, slot_time="06:30", price=999, capacity=3, state="reserved", note="Reserved by another party (demo)"))
+            s.commit()
+            br.seed_demo_data(s)
+            slots = {x["time24"]: x for x in ts.tee_slots(s, venue, d)}
+        self.assertGreater(len(slots), 50)
+        self.assertEqual((slots["06:30"]["price"], slots["06:30"]["reason"]), (999, "Reserved by another party"))
+
+    def test_two_first_requests_at_once_make_each_time_once(self):
+        d = date.today() + timedelta(days=3)
+        with tempfile.TemporaryDirectory() as folder:
+            engine = create_engine(f"sqlite:///{folder}/t.db", connect_args={"check_same_thread": False})
+            Base.metadata.create_all(bind=engine)
+            Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+            with Session() as s:
+                br.seed_demo_data(s)
+            for slug in ("silver-ridge", "palm-bay-spa"):
+                gate, errors = threading.Barrier(4), []
+
+                def first_visit():
+                    try:
+                        with Session() as s:
+                            venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == slug).first()
+                            profile = ts.profile_for(s, venue.id)
+                            gate.wait(10)
+                            ts.ensure_slots(s, venue, profile, d)
+                    except Exception as exc:
+                        errors.append(exc)
+                threads = [threading.Thread(target=first_visit) for _ in range(4)]
+                [t.start() for t in threads]
+                [t.join() for t in threads]
+                self.assertEqual(errors, [])
+                with Session() as s:
+                    venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == slug).first()
+                    times = [x["time24"] for x in ts.tee_slots(s, venue, d)]
+                    expected = ts._times(ts.profile_for(s, venue.id), slug.endswith("spa"))
+                self.assertEqual(times, expected)
+            engine.dispose()
+
+    def test_a_database_with_doubled_times_is_repaired(self):
+        d = date.today() + timedelta(days=3)
+        with self.Session() as s:
+            venue = s.query(br.DemoVenue).filter(br.DemoVenue.slug == "silver-ridge").first()
+            before = ts.tee_slots(s, venue, d)
+            s.execute(text("DROP INDEX uq_demo_tee_slot_time"))
+            s.execute(text("INSERT INTO demo_tee_slots (venue_id, slot_date, slot_time, label, price, capacity, state, note) "
+                           "SELECT venue_id, slot_date, slot_time, label, price, capacity, state, note FROM demo_tee_slots"))
+            s.commit()
+            self.assertEqual(len(ts.tee_slots(s, venue, d)), 2 * len(before))
+            br.seed_demo_data(s)
+            self.assertEqual(ts.tee_slots(s, venue, d), before)
+            self.assertEqual(ts.one_slot_per_time(s), 0)
+
+    def test_calendar_gives_each_day_as_availability_does(self):
+        cedar = next(x for x in self.venues() if x["slug"] == "cedar-valley")      # takes 2 to 4 players, closed on Mondays
+        base = f"/integration/v1/venues/{cedar['course_id']}"
+        start = self.monday_ahead()
+        r = self.client.get(base + "/calendar", headers=H, params={"start": start.isoformat(), "days": 7}).json()
+        self.assertEqual([d["status"] for d in r["days"]], ["closed"] + ["ok"] * 6)
+        one = self.client.get(base + "/availability", headers=H, params={"date": r["days"][1]["date"], "players": 2}).json()
+        strip = lambda d: [(s["time"], s["price"], s["availability_status"]) for s in d["available_slots"]]
+        self.assertEqual(strip(r["days"][1]), strip(one))
+        self.assertEqual(self.client.get(base + "/calendar", headers=H, params={"start": start.isoformat(), "days": 43}).status_code, 422)
+        self.assertEqual(self.client.get(base + "/calendar", params={"start": start.isoformat()}).status_code, 401)
 
     def test_venues_filter_by_resort_and_never_mix_resorts(self):
         rows = self.venues(resort_ref="DEMO-GTR-RES-001", category="golf")
