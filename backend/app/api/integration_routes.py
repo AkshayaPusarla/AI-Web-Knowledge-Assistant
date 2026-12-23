@@ -23,7 +23,8 @@ from app.database.database import get_db
 from app.services import tee_sheet as ts
 
 router = APIRouter(prefix="/integration/v1", tags=["Integration (service-to-service)"])
-VERSION = "1.0"
+VERSION = "1.1"
+MAX_CALENDAR_DAYS = 42      # six weeks: the most a month view shows
 
 
 def require_service_key(x_service_key: Optional[str] = Header(default=None)):
@@ -92,12 +93,29 @@ def restrictions(venue_id: int, db: Session = Depends(get_db)):
 
 @router.get("/venues/{venue_id}/availability", dependencies=[Depends(require_service_key)])
 def availability(venue_id: int, day: date = Query(alias="date"), players: int = Query(default=1, ge=1, le=20), db: Session = Depends(get_db)):
+    venue, profile = _with_sheet(db, venue_id, day)
+    return _day(db, venue, profile, day, players)
+
+
+@router.get("/venues/{venue_id}/calendar", dependencies=[Depends(require_service_key)])
+def calendar(venue_id: int, start: date, days: int = Query(default=7, ge=1, le=MAX_CALENDAR_DAYS), db: Session = Depends(get_db)):
+    """Many days in one call, each exactly as /availability returns it, for the smallest party the venue takes."""
+    venue, profile = _with_sheet(db, venue_id, start)
+    return {"course_id": venue.id, "course_name": venue.name, "start": start.isoformat(), "demo": True, "notice": ts.DEMO_NOTICE,
+            "days": [_day(db, venue, profile, start + timedelta(days=n), profile.min_players) for n in range(days)]}
+
+
+def _with_sheet(db: Session, venue_id: int, day: date):
     venue = _venue(db, venue_id)
     profile = ts.profile_for(db, venue.id)
     if profile is None:
         raise HTTPException(status_code=404, detail="This venue has no tee sheet on the integration API.")
     if day < date.today():
         raise HTTPException(status_code=400, detail="That date is in the past.")
+    return venue, profile
+
+
+def _day(db: Session, venue, profile, day: date, players: int) -> dict:
     checked = _now()
     base = {"course_id": venue.id, "course_name": venue.name, "category": venue.category, "date": day.isoformat(), "players_requested": players,
             "currency": profile.currency, "timezone": profile.timezone, "booking_mode": profile.booking_mode, "source": "structured_booking_platform",
